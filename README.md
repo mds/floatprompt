@@ -1,4 +1,4 @@
-# FloatPrompt™
+# FloatPrompt
 
 [![npm version](https://img.shields.io/npm/v/floatprompt)](https://www.npmjs.com/package/floatprompt)
 [![MIT license](https://img.shields.io/npm/l/floatprompt)](LICENSE)
@@ -11,7 +11,14 @@ Have your agent add sliders, toggles, and color pickers to any component with `u
 
 ## Quick start
 
-Run this in the app folder containing `package.json` with Node.js 20 or newer.
+Paste this into your coding agent (Claude Code, Codex, Cursor, or any agent):
+
+```text
+Install and set up FloatPrompt in this project.
+Follow https://floatprompt.com/npm (or run `npx floatprompt init -y`), complete any setup steps it prints, and verify it works in dev.
+```
+
+Or run it yourself in the project folder containing `package.json` (Node.js 20 or newer):
 
 ```sh
 npx floatprompt init -y
@@ -137,7 +144,7 @@ Grateful to the tools and makers that inspired FloatPrompt:
 
 Built on [UI SDK](https://github.com/vercel-labs/ui) (Apache-2.0). See [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 
-MIT. The FloatPrompt name and ghost logo are trademarks of Studio MDS LLC and aren't covered by the license. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+MIT. The FloatPrompt™ name and ghost logo are trademarks of Studio MDS LLC and aren't covered by the license. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 Made by [MDS](https://x.com/mds)
 
