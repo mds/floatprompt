@@ -1,0 +1,670 @@
+/* Layer 04: Reusable building blocks: labels, tooltips, fields, sliders, switches, tabs, option lists, swatches, token pills, inputs, buttons, notices. */
+
+/* Labels: muted gray, regular weight, truncated with an ellipsis by default. */
+[data-floatprompt] .floatprompt-label {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--fp-row);
+  padding: 0 var(--fp-gap) 0 0;
+  border: 0;
+  background: none;
+  color: var(--fp-label);
+  text-align: left;
+  cursor: default;
+}
+[data-floatprompt] .floatprompt-row .floatprompt-label { color: var(--fp-heading); }
+/* Everything inside a sub-group's body (including nested switchgroups and nested collapsible sub-groups) uses
+   --fp-nested-label; direct depth-1 switchgroup headings stay --fp-heading. */
+[data-floatprompt] .floatprompt-well :is(floatprompt-collapsible-panel, .floatprompt-wellbody) .floatprompt-label,
+[data-floatprompt] .floatprompt-well .floatprompt-well .floatprompt-head { color: var(--fp-nested-label); }
+[data-floatprompt] .floatprompt-labeltext { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+[data-floatprompt] .floatprompt-labelicon { display: none; color: var(--fp-label); }
+[data-floatprompt][data-labels="icons"] .floatprompt-label:has(.floatprompt-labelicon) .floatprompt-labeltext { display: none; }
+[data-floatprompt][data-labels="icons"] .floatprompt-labelicon { display: flex; }
+[data-floatprompt][data-labels="wrap"] .floatprompt-row:not([data-row="switch"]) .floatprompt-label { height: auto; min-height: var(--fp-row); line-height: var(--fp-wrap-line); }
+[data-floatprompt][data-labels="wrap"] .floatprompt-row:not([data-row="switch"]) .floatprompt-labeltext {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+/* Top-level Spacing grips switch reads at heading weight. */
+[data-floatprompt] .floatprompt-band[data-kind="top"] > .floatprompt-row[data-row="switch"] .floatprompt-label { color: var(--fp-heading); font-weight: var(--fp-font-weight-heading); }
+[data-floatprompt] .floatprompt-tiplabel:focus-visible { outline: var(--fp-focus-outline); border-radius: var(--fp-inner-radius); }
+/* Inside a label part, the tooltip and its trigger take no box of their own, and the trigger's button looks like the
+   label's words, so the label still names its control. */
+[data-floatprompt] .floatprompt-label > floatprompt-tooltip,
+[data-floatprompt] .floatprompt-label > floatprompt-tooltip > floatprompt-tooltip-trigger { display: contents; }
+[data-floatprompt] .floatprompt-label .floatprompt-tiplabel {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: default;
+}
+
+/* Visually hidden popup title for screen readers: UI SDK names the dialog by its title. */
+[data-floatprompt] .floatprompt-hiddentitle { position: absolute; width: var(--fp-line-width); height: var(--fp-line-width); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Tooltips: compact solid black tag with no stroke. */
+[data-floatprompt] .floatprompt-tip {
+  max-width: var(--fp-tip-width);
+  margin: 0;
+  padding: var(--fp-tip-pad);
+  border: 0;
+  border-radius: var(--fp-inner-radius);
+  background: var(--fp-tip-bg);
+  color: var(--fp-menu-text);
+  box-shadow: var(--fp-tip-shadow);
+  font: var(--fp-font-weight) var(--fp-tip-size)/var(--fp-tip-line) var(--fp-font-family);
+}
+
+/* Fields: shared 22px control box using the control fill token. */
+[data-floatprompt] .floatprompt-field {
+  display: flex;
+  align-items: center;
+  gap: var(--fp-space-15);
+  min-width: 0;
+  height: var(--fp-row);
+  padding: 0 var(--fp-field-pad-x);
+  border: 0;
+  border-radius: var(--fp-control-radius);
+  background: var(--fp-control);
+  white-space: nowrap;
+  cursor: default;
+}
+[data-floatprompt]:not([data-pointer]) .floatprompt-field:not(.floatprompt-numberfield):is(:focus-visible, :has(:focus-visible)) { box-shadow: var(--fp-focus-ring); }
+[data-floatprompt] .floatprompt-quiet { justify-content: flex-end; background: none; color: var(--fp-secondary); text-align: right; }
+[data-floatprompt] .floatprompt-readonly { display: flex; align-items: center; justify-content: flex-end; padding: 0 var(--fp-field-pad-x); color: var(--fp-secondary); font-variant-numeric: tabular-nums; text-align: right; }
+[data-floatprompt] .floatprompt-unit { margin-left: var(--fp-unit-gap); color: var(--fp-secondary); }
+/* Bound token name in secondary gray: shown at a slider field's left over its fill and after a color's hex; long names
+   truncate with an ellipsis. */
+[data-floatprompt] .floatprompt-token {
+  overflow: hidden;
+  color: var(--fp-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+[data-floatprompt] [data-slot="slider"] > .floatprompt-token,
+[data-floatprompt] [data-slot="slider"] > .floatprompt-slider-icon {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--fp-field-pad-x);
+  display: flex;
+  align-items: center;
+  max-width: 50%;
+}
+[data-floatprompt] [data-slot="slider"] > .floatprompt-slider-icon {
+  color: var(--fp-icon);
+  pointer-events: none;
+}
+[data-floatprompt] .floatprompt-sidestoggle-box { display: flex; align-items: center; justify-content: center; }
+[data-floatprompt] .floatprompt-sidestoggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--fp-row);
+  height: var(--fp-row);
+  padding: 0;
+  border: 0;
+  border-radius: var(--fp-control-radius);
+  background: var(--fp-control);
+  color: var(--fp-icon);
+  cursor: pointer;
+}
+[data-floatprompt] .floatprompt-sidestoggle:hover { background: var(--fp-hover); color: var(--fp-text); }
+[data-floatprompt] .floatprompt-sidestoggle-box[data-pressed] .floatprompt-sidestoggle,
+[data-floatprompt] .floatprompt-sidestoggle[aria-pressed="true"] {
+  background: var(--fp-tab-on);
+  color: var(--fp-text);
+  box-shadow: var(--fp-tab-shadow);
+}
+[data-floatprompt] .floatprompt-colorfield .floatprompt-token { flex: 0 1 auto; margin-left: auto; }
+[data-floatprompt] .floatprompt-colorfield:has(.floatprompt-token[data-snaps]:not(:empty)) .floatprompt-hex { display: none; }
+[data-floatprompt] .floatprompt-colorfield:has(.floatprompt-token[data-snaps]:not(:empty)) .floatprompt-token[data-snaps] {
+  margin-left: 0;
+  color: var(--fp-text);
+}
+
+/* Slider: single field holding the fill bar, scrub grip, and exact readout value. */
+[data-floatprompt] [data-slot="slider"]:not(.floatprompt-scrubber) {
+  position: relative;
+  display: block;
+  height: var(--fp-row);
+  overflow: hidden;
+  border-radius: var(--fp-control-radius);
+  background: var(--fp-control);
+  transition: background var(--fp-fast);
+}
+[data-floatprompt] [data-slot="slider"]:not(.floatprompt-scrubber) [data-slot="slider-control"] { position: absolute; inset: 0; }
+[data-floatprompt] [data-slot="slider"]:not(.floatprompt-scrubber) [data-slot="slider-track"] { position: relative; width: 100%; height: 100%; }
+[data-floatprompt] [data-slot="slider"]:not(.floatprompt-scrubber) [data-slot="slider-indicator"] { background: var(--fp-hover); transition: background var(--fp-fast); }
+/* A range crossing zero fills outward from zero using UI SDK's computed indicator position. */
+[data-floatprompt] [data-slot="slider"][data-floatprompt-zero] [data-slot="slider-indicator"] {
+  inset-inline-start: min(var(--fp-live-zero), var(--slider-indicator-size)) !important;
+  width: max(calc(var(--slider-indicator-size) - var(--fp-live-zero)), calc(var(--fp-live-zero) - var(--slider-indicator-size))) !important;
+}
+[data-floatprompt] [data-slot="slider"]:not(.floatprompt-scrubber) [data-slot="slider-thumb"] {
+  top: 50%;
+  width: var(--fp-grip-width);
+  height: var(--fp-grip-height);
+  border-radius: var(--fp-grip-corner);
+  background: var(--fp-label);
+  transition: opacity var(--fp-fast), height var(--fp-grip-time);
+}
+/* The grip is hidden at rest; the rules below show it on hover, keyboard focus and drag. */
+[data-floatprompt] [data-slot="slider-thumb"] { opacity: 0; }
+[data-floatprompt] [data-slot="slider"]:not(.floatprompt-scrubber, [data-typing]):is(:hover, [data-dragging]),
+[data-floatprompt] [data-force="hover"] [data-slot="slider"],
+[data-floatprompt] [data-force="dragging"] [data-slot="slider"] { background: var(--fp-slider-hover); }
+[data-floatprompt] [data-slot="slider"]:not(.floatprompt-scrubber):is(:hover, [data-dragging]) [data-slot="slider-thumb"],
+[data-floatprompt] [data-slot="slider"]:not(.floatprompt-scrubber, [data-typing]):focus-within [data-slot="slider-thumb"],
+[data-floatprompt]:not([data-pointer]) [data-slot="slider"]:not(.floatprompt-scrubber):has(:focus-visible) [data-slot="slider-thumb"],
+[data-floatprompt] :is([data-force="hover"], [data-force="dragging"], [data-force="focus"]) [data-slot="slider-thumb"] { opacity: 1; }
+[data-floatprompt] [data-slot="slider"][data-dragging]:not(.floatprompt-scrubber) [data-slot="slider-thumb"],
+[data-floatprompt] [data-force="dragging"] [data-slot="slider-thumb"] { background: var(--fp-text); }
+[data-floatprompt] [data-slot="slider"][data-dragging]:not(.floatprompt-scrubber) [data-slot="slider-indicator"],
+[data-floatprompt] [data-force="dragging"] [data-slot="slider-indicator"] { background: var(--fp-slider-drag-fill); }
+/* Over the readout digits, the grip shrinks and dims while hovering or dragging, and hides completely at rest. */
+[data-floatprompt] [data-slot="slider"][data-floatprompt-under] [data-slot="slider-thumb"] { height: var(--fp-grip-height-under); }
+[data-floatprompt] [data-slot="slider"][data-floatprompt-under]:is(:hover, [data-dragging]) [data-slot="slider-thumb"] { opacity: var(--fp-grip-under); }
+[data-floatprompt] [data-slot="slider"][data-floatprompt-under]:not(:hover, [data-dragging]):focus-within [data-slot="slider-thumb"],
+[data-floatprompt]:not([data-pointer]) [data-slot="slider"][data-floatprompt-under]:not(:hover, [data-dragging]):has(:focus-visible) [data-slot="slider-thumb"] { opacity: 0; }
+/* Focused slider (single-click or keyboard): elevated surface pill matching the active Sides tab, with a full 360-degree
+   inner hairline painted over the fill and a subtle drop shadow. Dragging hides the elevated state until release. Keep
+   overflow: hidden so the indicator fill never squares off the rounded corners. */
+[data-floatprompt] [data-slot="slider"]:not(.floatprompt-scrubber)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 3;
+  box-shadow: none;
+}
+[data-floatprompt] [data-slot="slider"]:not(.floatprompt-scrubber, [data-dragging]):focus-within,
+[data-floatprompt] [data-force="focus"] [data-slot="slider"] {
+  background: var(--fp-slider-focus-bg);
+  box-shadow: var(--fp-slider-focus-shadow);
+}
+[data-floatprompt] [data-slot="slider"]:not(.floatprompt-scrubber, [data-dragging]):focus-within::after,
+[data-floatprompt] [data-force="focus"] [data-slot="slider"]::after { box-shadow: var(--fp-slider-focus-stroke); }
+[data-floatprompt] [data-slot="slider"]:not(.floatprompt-scrubber, [data-dragging]):focus-within [data-slot="slider-indicator"],
+[data-floatprompt] [data-force="focus"] [data-slot="slider"] [data-slot="slider-indicator"] { background: var(--fp-slider-focus-fill); }
+[data-floatprompt] [data-slot="slider"]:not(.floatprompt-scrubber, [data-dragging]):focus-within [data-slot="slider-thumb"],
+[data-floatprompt] [data-force="focus"] [data-slot="slider"] [data-slot="slider-thumb"] { background: var(--fp-text); }
+[data-floatprompt] .floatprompt-value {
+  position: absolute;
+  top: 0;
+  right: var(--fp-field-pad-x);
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+[data-floatprompt] .floatprompt-value[data-text-cursor],
+[data-floatprompt] [data-slot="slider"][data-typing] .floatprompt-value {
+  cursor: text;
+}
+/* Typing a value: clean elevated surface pill with inner hairline, fill and grip hidden, blinking caret, and track
+   scrubbing disabled while editing. */
+[data-floatprompt] [data-slot="slider"]:is([data-typing], [data-force="typing"] *),
+[data-floatprompt] [data-force="typing"] [data-slot="slider"] {
+  background: var(--fp-slider-focus-bg);
+  box-shadow: var(--fp-slider-focus-shadow);
+}
+[data-floatprompt] [data-slot="slider"]:is([data-typing], [data-force="typing"] *)::after,
+[data-floatprompt] [data-force="typing"] [data-slot="slider"]::after { box-shadow: var(--fp-slider-focus-stroke); }
+[data-floatprompt] :is([data-slot="slider"][data-typing], [data-force="typing"]) :is([data-slot="slider-indicator"], [data-slot="slider-thumb"]) { visibility: hidden; }
+[data-floatprompt] [data-slot="slider"][data-typing] [data-slot="slider-control"] { pointer-events: none; }
+[data-floatprompt] .floatprompt-value floatprompt-input { display: block; }
+[data-floatprompt] .floatprompt-typein {
+  min-width: 1ch;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--fp-text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  field-sizing: content;
+  caret-color: var(--fp-text);
+}
+[data-floatprompt] .floatprompt-typed { border-right: var(--fp-line-width) solid var(--fp-text); }
+
+/* Number field: scrubbable label, right-aligned value. */
+[data-floatprompt] .floatprompt-scrub { cursor: ew-resize; }
+[data-floatprompt] .floatprompt-numberfield { gap: 0; transition: background var(--fp-fast), box-shadow var(--fp-fast); }
+[data-floatprompt] .floatprompt-numberfield floatprompt-number-input-control { display: block; flex: 1; min-width: 0; }
+[data-floatprompt] .floatprompt-numberfield input { width: 100%; padding: 0; border: 0; outline: 0; background: none; font-variant-numeric: tabular-nums; text-align: right; }
+[data-floatprompt] .floatprompt-numberfield:focus-within {
+  background: var(--fp-slider-focus-bg);
+  box-shadow: var(--fp-input-focus-shadow);
+}
+[data-floatprompt] [data-slot="number-input-group"][data-scrubbing] { background: var(--fp-hover); }
+
+/* Switch: compact pill with 2.5px knob inset in both states, no stroke, --fp-hover off track and mono --fp-sw-on on
+   track; on-state knob center aligns on the right icon rail. */
+[data-floatprompt] [data-slot="switch"] {
+  position: relative;
+  display: block;
+  width: var(--fp-sw-w);
+  height: var(--fp-sw-h);
+  margin-right: var(--fp-switch-end);
+  border-radius: var(--fp-track-corner);
+  background: var(--fp-hover);
+  cursor: default;
+  transition: background-color var(--fp-switch-track-time);
+}
+[data-floatprompt] [data-slot="switch"][data-checked] { background: var(--fp-sw-on); }
+[data-floatprompt] [data-slot="switch-thumb"] {
+  position: absolute;
+  top: var(--fp-sw-pad);
+  left: var(--fp-sw-pad);
+  width: var(--fp-sw-kw);
+  height: var(--fp-knob-height);
+  border-radius: var(--fp-knob-corner);
+  background: var(--fp-knob-off);
+  box-shadow: none;
+  transition: left var(--fp-switch-time) var(--fp-switch-ease), background-color var(--fp-switch-track-time);
+}
+[data-floatprompt] [data-slot="switch-thumb"][data-checked] { left: var(--fp-knob-on-left); background: var(--fp-knob-on); }
+[data-floatprompt] [data-slot="switch"]:focus-visible { outline: var(--fp-focus-outline); outline-offset: var(--fp-focus-offset); }
+
+/* Segmented tabs (text and icon): stroke tabs where the active segment uses the panel surface with a 1px inset stroke. */
+[data-floatprompt] [data-slot="segmented-control"] {
+  position: relative;
+  display: flex;
+  height: var(--fp-row);
+  padding: 0;
+  border-radius: var(--fp-control-radius);
+  background: var(--fp-control);
+}
+[data-floatprompt] [data-slot="segmented-control-indicator"] {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--segmented-control-indicator-left, 0);
+  width: var(--segmented-control-indicator-width, 0);
+  border-radius: var(--fp-control-radius);
+  background: var(--fp-tab-stroke-bg);
+  box-shadow: var(--fp-tab-ring);
+  transition: left var(--fp-tab-time), width var(--fp-tab-time);
+}
+[data-floatprompt] [data-slot="segmented-control"] floatprompt-tooltip-trigger { display: contents; }
+[data-floatprompt] [data-slot="segmented-control-item"] {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-width: 0;
+  padding: 0 var(--fp-gap);
+  overflow: hidden;
+  border-radius: var(--fp-control-radius);
+  color: var(--fp-label);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: default;
+}
+/* Text tabs need block layout so text-overflow: ellipsis triggers while keeping tight side padding so 2-tab labels
+   like "Column" and "No wrap" fit cleanly at 236px. */
+[data-floatprompt] [data-slot="segmented-control-item"]:not(:has(svg)) {
+  display: block;
+  padding: 0 var(--fp-space-075);
+  line-height: var(--fp-row);
+  text-align: center;
+}
+[data-floatprompt] [data-slot="segmented-control-item"][data-checked] { color: var(--fp-text); }
+[data-floatprompt] [data-slot="segmented-control-item"]:focus-visible { outline: var(--fp-focus-outline); }
+
+/* Choice list: vertical radio list where the entire row is clickable and shares one selected highlight. */
+[data-floatprompt] .floatprompt-row [data-slot="radio-group"] { display: flex; flex-direction: column; gap: var(--fp-gap); min-width: 0; }
+[data-floatprompt] .floatprompt-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--fp-part-gap);
+  min-width: 0;
+  min-height: var(--fp-row);
+  padding: 0 var(--fp-field-pad-x);
+  border-radius: var(--fp-control-radius);
+  background: var(--fp-control);
+  color: var(--fp-label);
+  cursor: default;
+}
+[data-floatprompt] .floatprompt-option[data-two] { padding-top: var(--fp-option-pad-y); padding-bottom: var(--fp-option-pad-y); }
+[data-floatprompt] .floatprompt-option[data-thumb-option] { padding: var(--fp-field-pad-x); }
+[data-floatprompt] .floatprompt-option:has([data-slot="radio"][data-checked]) { background: var(--fp-hover); color: var(--fp-text); }
+[data-floatprompt]:not([data-pointer]) .floatprompt-option:has(:focus-visible) { box-shadow: var(--fp-focus-ring); }
+[data-floatprompt] .floatprompt-option[data-ruled-out] { opacity: var(--fp-dimmed); }
+/* The radio itself is hidden; it keeps its role and focus. */
+[data-floatprompt] .floatprompt-option [data-slot="radio"] { position: absolute; width: var(--fp-line-width); height: var(--fp-line-width); overflow: hidden; clip-path: inset(50%); }
+[data-floatprompt] .floatprompt-optiontext { display: flex; flex-direction: column; min-width: 0; }
+[data-floatprompt] .floatprompt-optiontext > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+[data-floatprompt] .floatprompt-optiontext small { color: var(--fp-secondary); font-size: var(--fp-font-size); }
+[data-floatprompt] .floatprompt-end { margin-left: auto; color: var(--fp-secondary); }
+[data-floatprompt] .floatprompt-choicehead { display: flex; align-items: center; min-height: var(--fp-list-heading); color: var(--fp-secondary); }
+[data-floatprompt] .floatprompt-swatch {
+  display: block;
+  flex: none;
+  width: var(--fp-swatch);
+  height: var(--fp-swatch);
+  border-radius: var(--fp-swatch-corner);
+  background: var(--fp-live-swatch);
+}
+[data-floatprompt] .floatprompt-swatch[data-swatch-shape="circle"] {
+  border-radius: var(--fp-radius-full);
+}
+[data-floatprompt]:not([data-theme="light"]) .floatprompt-swatch:is([data-swatch-edge="dark"], [data-swatch-edge="alpha"]),
+[data-floatprompt][data-theme="light"] .floatprompt-swatch:is([data-swatch-edge="light"], [data-swatch-edge="alpha"]) { box-shadow: var(--fp-swatch-edge); }
+/* A swatch or trailing note alongside a two-line option aligns with the option's first line. */
+[data-floatprompt] .floatprompt-option[data-two] > .floatprompt-swatch { align-self: flex-start; margin-top: var(--fp-swatch-to-line); }
+[data-floatprompt] .floatprompt-option[data-two] > .floatprompt-end { align-self: flex-start; }
+[data-floatprompt] .floatprompt-thumb {
+  display: block;
+  flex: none;
+  width: var(--fp-thumb-width);
+  height: var(--fp-thumb-height);
+  border-radius: var(--fp-inner-radius);
+  background: var(--fp-thumb);
+  background-size: cover;
+}
+[data-floatprompt] .floatprompt-thumb[data-swatch] { background: var(--fp-live-swatch); }
+[data-floatprompt] .floatprompt-thumb[data-thumb] { background-image: var(--fp-live-thumb); }
+[data-floatprompt] .floatprompt-optionicon { flex: none; color: currentColor; }
+/* Compact rows: single-line rows with a small thumbnail and name, no second line. */
+[data-floatprompt] [data-layout="compact"] .floatprompt-option[data-thumb-option] { padding: 0 var(--fp-field-pad-x); }
+[data-floatprompt] [data-layout="compact"] .floatprompt-thumb { width: var(--fp-thumb-small-width); height: var(--fp-thumb-small-height); border-radius: var(--fp-thumb-small-corner); }
+[data-floatprompt] [data-layout="compact"] .floatprompt-optiontext small { display: none; }
+[data-floatprompt] [data-layout="strip"] { flex-direction: row; }
+/* Icon-only choice tile grid: compact icon squares with tooltips. */
+[data-floatprompt] .floatprompt-row [data-slot="radio-group"][data-layout="icons"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--fp-row), 1fr));
+  gap: var(--fp-gap);
+}
+[data-floatprompt] [data-layout="icons"] .floatprompt-icontile {
+  justify-content: center;
+  min-width: var(--fp-row);
+  min-height: var(--fp-row);
+  padding: 0;
+}
+/* A list longer than its cap scrolls inside UI SDK's scroll area, with no scrollbar, the cut shaded while more sits
+   below. */
+[data-floatprompt] .floatprompt-scroll { position: relative; display: block; min-width: 0; }
+[data-floatprompt] .floatprompt-scroll > floatprompt-scroll-area-viewport {
+  display: block;
+  overflow-y: auto;
+  overscroll-behavior: none;
+  border-radius: var(--fp-control-radius);
+  scrollbar-width: none;
+}
+[data-floatprompt] .floatprompt-scroll > floatprompt-scroll-area-viewport::-webkit-scrollbar { display: none; }
+[data-floatprompt] .floatprompt-scroll floatprompt-scroll-area-content { display: block; }
+[data-floatprompt] .floatprompt-scroll[data-cap] > floatprompt-scroll-area-viewport {
+  max-height: var(--fp-live-list-height, calc(var(--fp-live-cap) * var(--fp-row) + (var(--fp-live-cap) - .5) * var(--fp-gap)));
+}
+[data-floatprompt] .floatprompt-scroll[data-strip] > floatprompt-scroll-area-viewport { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: none; }
+/* Clipped list edge uses a clean cut with no fade gradient; the clipped row itself signals more content below. */
+/* The edge is the handle: a band from the list's bottom down through the line under it (floatprompt-sizer). */
+[data-floatprompt] .floatprompt-row[data-sized] { position: relative; }
+[data-floatprompt] .floatprompt-sizer {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  display: block;
+  height: var(--fp-sizer-band);
+  cursor: ns-resize;
+  touch-action: none;
+}
+[data-floatprompt] .floatprompt-sizer:focus-visible { outline: var(--fp-focus-outline); border-radius: var(--fp-inner-radius); }
+/* The resize divider under a list stays quiet on hover, focus, and drag; the cursor communicates dragging and keyboard
+   focus shows its own focus ring. */
+
+/* Dropdown: value at the left, chevron on the icon line, list matching its trigger width. Uses inverted polarity
+   contrast against the panel with a neutral gray active highlight. */
+[data-floatprompt] .floatprompt-selectfield { width: 100%; padding-right: 0; color: var(--fp-text); text-align: left; }
+[data-floatprompt] .floatprompt-selectfield floatprompt-select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+[data-floatprompt] [data-slot="select-trigger"][data-open] { background: var(--fp-hover); }
+
+[data-floatprompt] [data-slot="select-item"] { display: flex; align-items: center; height: var(--fp-row); padding: 0 var(--fp-field-pad-x); border-radius: var(--fp-inner-radius); cursor: default; }
+[data-floatprompt] [data-slot="select-item"] + [data-slot="select-item"] { margin-top: var(--fp-item-gap); }
+[data-floatprompt] [data-slot="select-item"]:is([data-highlighted], [data-selected]) { background: var(--fp-menu-hover); }
+/* The highlight's gray is where the keys are, as in a menu: no ring on top of it. */
+[data-floatprompt] [data-slot="select-item"]:focus-visible { outline: none; }
+[data-floatprompt] [data-slot="select-group-label"] { display: flex; align-items: center; height: var(--fp-row); padding: 0 var(--fp-field-pad-x); color: var(--fp-menu-secondary); }
+[data-floatprompt] [data-slot="select-separator"] { height: var(--fp-line-width); margin: var(--fp-line-space) 0; background: var(--fp-menu-line); }
+
+/* Text and filter inputs: left-aligned text, filled on focus, multi-line textareas grow a line at a time. */
+[data-floatprompt] :is(floatprompt-input, floatprompt-textarea) { display: block; min-width: 0; }
+/* Exclude slider inline type-in inputs so they inherit the slider's own focused pill fill cleanly. */
+[data-floatprompt] .floatprompt-row :is(floatprompt-input input:not(:where(.floatprompt-typein, .floatprompt-padnum, .floatprompt-springcoord, .floatprompt-veredit)), floatprompt-textarea textarea) {
+  display: block;
+  width: 100%;
+  height: var(--fp-row);
+  padding: 0 var(--fp-field-pad-x);
+  border: 0;
+  border-radius: var(--fp-control-radius);
+  outline: 0;
+  background: var(--fp-control);
+  color: var(--fp-secondary);
+  transition: background var(--fp-fast), box-shadow var(--fp-fast), color var(--fp-fast);
+}
+/* Multi-line text inputs grow with their content up to five lines, then scroll internally. */
+[data-floatprompt] .floatprompt-row floatprompt-textarea textarea {
+  height: auto;
+  min-height: var(--fp-row);
+  max-height: var(--fp-text-most);
+  padding-top: var(--fp-gap);
+  padding-bottom: var(--fp-gap);
+  overflow-x: hidden;
+  overflow-y: auto;
+  resize: none;
+  white-space: pre-wrap;
+}
+[data-floatprompt] .floatprompt-row :is(floatprompt-input input:not(:where(.floatprompt-typein, .floatprompt-padnum, .floatprompt-springcoord, .floatprompt-veredit)), floatprompt-textarea textarea):focus {
+  background: var(--fp-slider-focus-bg);
+  box-shadow: var(--fp-input-focus-shadow);
+  color: var(--fp-text);
+}
+[data-floatprompt] .floatprompt-filter { position: relative; }
+/* Filter uses a search input with native browser clear decorations suppressed. */
+[data-floatprompt] .floatprompt-filter input[type="search"] { appearance: none; }
+[data-floatprompt] .floatprompt-filter input[type="search"]::-webkit-search-cancel-button,
+[data-floatprompt] .floatprompt-filter input[type="search"]::-webkit-search-decoration { appearance: none; }
+[data-floatprompt] .floatprompt-filtercount {
+  position: absolute;
+  top: 0;
+  right: var(--fp-field-pad-x);
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  color: var(--fp-secondary);
+  pointer-events: none;
+}
+
+
+[data-floatprompt] .floatprompt-addrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fp-label-gap);
+  width: 100%;
+  height: var(--fp-row);
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: default;
+}
+[data-floatprompt] .floatprompt-addrow:focus-visible {
+  outline: var(--fp-focus-outline);
+  outline-offset: var(--fp-focus-offset);
+  border-radius: var(--fp-inner-radius);
+}
+[data-floatprompt] .floatprompt-addplus {
+  color: var(--fp-icon);
+  transition: color var(--fp-fast);
+}
+[data-floatprompt] .floatprompt-addrow:hover .floatprompt-addplus { color: var(--fp-text); }
+
+[data-floatprompt] .floatprompt-tokenlead[hidden] { display: none; }
+
+/* Inline collapsible CSS Token Picker: full-width disclosure row with quiet value readout and Rail 1 chevron (matching
+   Spring & Easing -> Curve), expanding inline inside the panel. */
+[data-floatprompt] .floatprompt-tokenbox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fp-gap);
+  min-width: 0;
+}
+[data-floatprompt] .floatprompt-tokenrow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+[data-floatprompt] .floatprompt-tokentrigwrap {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+[data-floatprompt] .floatprompt-tokentrig {
+  color: var(--fp-heading);
+  font-weight: var(--fp-font-weight);
+}
+[data-floatprompt] .floatprompt-well .floatprompt-well .floatprompt-tokentrig {
+  color: var(--fp-nested-label);
+}
+[data-floatprompt] .floatprompt-tokenval {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fp-gap);
+  min-width: 0;
+  padding: var(--fp-token-pill-pad-y) var(--fp-token-pill-pad-x);
+  border-radius: var(--fp-token-pill-radius);
+  background: var(--fp-control);
+  box-shadow: var(--fp-token-pill-ring);
+  color: var(--fp-secondary);
+  font-weight: var(--fp-font-weight);
+  font-variant-numeric: tabular-nums;
+  transition: background var(--fp-fast), box-shadow var(--fp-fast), color var(--fp-fast);
+}
+[data-floatprompt] .floatprompt-tokentrig:hover .floatprompt-tokenval {
+  background: var(--fp-hover);
+  color: var(--fp-text);
+}
+[data-floatprompt] .floatprompt-tokenval:has(.floatprompt-tokenlead:not([hidden])) {
+  padding-left: var(--fp-token-pill-pad-swatch);
+}
+[data-floatprompt] .floatprompt-tokenval .floatprompt-swatch {
+  width: var(--fp-token-swatch-sm);
+  height: var(--fp-token-swatch-sm);
+  border-radius: var(--fp-radius-full);
+}
+[data-floatprompt] .floatprompt-tokenlead { display: inline-flex; flex: none; align-items: center; }
+[data-floatprompt] .floatprompt-tokdot {
+  width: var(--fp-token-dot);
+  height: var(--fp-token-dot);
+  border-radius: var(--fp-radius-full);
+  background: var(--fp-secondary);
+}
+[data-floatprompt] .floatprompt-tokenname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-floatprompt] .floatprompt-tokenbody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fp-gap);
+  min-width: 0;
+  padding-bottom: var(--fp-gap);
+}
+[data-floatprompt] .floatprompt-tokenbody[hidden] { display: none; }
+[data-floatprompt] .floatprompt-tokenbox:last-child .floatprompt-tokenbody { padding-bottom: 0; }
+[data-floatprompt] .floatprompt-tokengroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fp-gap);
+  min-width: 0;
+}
+[data-floatprompt] .floatprompt-tokopt {
+  background: transparent;
+}
+[data-floatprompt] .floatprompt-tokopt .floatprompt-swatch {
+  border-radius: var(--fp-radius-full);
+}
+[data-floatprompt] .floatprompt-tokopt:has([data-slot="radio"][data-checked]) {
+  background: var(--fp-hover);
+  color: var(--fp-text);
+}
+
+/* Actions, footer, notices, and notes. Buttons are 32px with +4px vertical air next to non-button siblings. */
+[data-floatprompt] .floatprompt-buttonbox { display: block; }
+[data-floatprompt] :not(.floatprompt-buttonbox) + .floatprompt-buttonbox,
+[data-floatprompt] .floatprompt-buttonbox + :not(.floatprompt-buttonbox) { margin-top: var(--fp-gap); }
+[data-floatprompt] .floatprompt-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--fp-space-15);
+  width: 100%;
+  height: var(--fp-button);
+  padding: 0;
+  border: 0;
+  border-radius: var(--fp-control-radius);
+  background: var(--fp-control);
+  cursor: default;
+  transition: background-color var(--fp-fast);
+}
+[data-floatprompt] .floatprompt-button:hover { background: var(--fp-hover); }
+[data-floatprompt] .floatprompt-button[data-primary] { background: var(--fp-text); color: var(--fp-surface); font-weight: var(--fp-font-weight-strong); }
+[data-floatprompt] .floatprompt-button:focus-visible { outline: var(--fp-focus-outline); outline-offset: var(--fp-focus-offset); }
+[data-floatprompt] .floatprompt-button:is([data-pending], [aria-busy="true"]) { color: var(--fp-secondary); }
+[data-floatprompt] .floatprompt-spinner {
+  width: var(--fp-spinner);
+  height: var(--fp-spinner);
+  border: var(--fp-spinner-ring) solid var(--fp-icon);
+  border-top-color: var(--fp-text);
+  border-radius: var(--fp-round);
+  animation: floatprompt-spin var(--fp-spinner-time) linear infinite;
+}
+@keyframes floatprompt-spin { to { transform: rotate(1turn); } }
+[data-floatprompt] :is(.floatprompt-count, .floatprompt-statusline) { display: flex; align-items: center; min-height: var(--fp-row); color: var(--fp-secondary); }
+/* Inline undo link: text color, no background fill, underlined on hover. */
+[data-floatprompt] .floatprompt-undobox { display: contents; }
+[data-floatprompt] .floatprompt-undo { margin-left: var(--fp-gap); padding: 0; border: 0; background: none; color: var(--fp-text); font: inherit; cursor: default; }
+[data-floatprompt] .floatprompt-undo:hover { text-decoration: underline; }
+[data-floatprompt] .floatprompt-undo:focus-visible { border-radius: var(--fp-control-radius); outline: var(--fp-focus-outline); }
+
+[data-floatprompt] .floatprompt-note { color: var(--fp-label); }
+[data-floatprompt] .floatprompt-hint {
+  display: flex;
+  align-items: center;
+  min-height: var(--fp-row);
+  padding-top: var(--fp-line-space);
+  border-top: var(--fp-line-width) dashed var(--fp-line-dashed, var(--fp-line));
+}
+[data-floatprompt] .floatprompt-notice { padding: var(--fp-notice-pad); border-radius: var(--fp-control-radius); background: var(--fp-control); }
+/* The detail keeps its line breaks, so text copied from it by hand (Copy values' record) is the text itself. */
+[data-floatprompt] .floatprompt-notice[data-shown] code { max-height: 24vh; overflow: auto; }
+[data-floatprompt] .floatprompt-notice code { display: block; margin-top: var(--fp-gap); color: var(--fp-secondary); font: var(--fp-detail-font); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Waiting prompt under the header while Target waits for an element pick: single row in helper gray. */
+/* Select an element… under it, as Values' count sits under Values. */
+[data-floatprompt] .floatprompt-waithint { display: flex; align-items: center; color: var(--fp-secondary); line-height: var(--fp-line-height); }
+
+/* Pick element button uses the standard active highlight while picking. */
+[data-floatprompt] .floatprompt-buttonbox[data-picking] .floatprompt-button { background: var(--fp-hover); color: var(--fp-text); }

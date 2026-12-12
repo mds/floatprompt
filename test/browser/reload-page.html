@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FloatPrompt late targets and hot reload test</title>
+<style id="app">
+  /* The app's stylesheet, as hot reload rewrites it: the tests replace this element's text. */
+  .card { padding: 24px; border-radius: 12px; }
+  .later { display: flex; padding: 20px; gap: 4px; }
+</style>
+<style>
+  body { margin: 0; padding: 24px; background: #333; display: flex; gap: 24px; align-items: flex-start; }
+  .card, .later { width: 120px; height: 60px; background: #a78bfa; flex: none; }
+</style>
+</head>
+<body>
+<main id="app-root"><div class="card"></div></main>
+<script src="../../dist/floatprompt.global.js"></script>
+</body>
+</html>

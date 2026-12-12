@@ -1,0 +1,1220 @@
+<!doctype html>
+<html lang="en" data-canvas-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FloatPrompt Component Gallery</title>
+  <style>
+    :root {
+      --lab-bg: #141414;
+      --lab-bar: rgba(20, 20, 20, 0.92);
+      --lab-border: rgba(255, 255, 255, 0.08);
+      --lab-ink: #f4f4f5;
+      --lab-muted: #a1a1aa;
+      --lab-surface: #18181b;
+      --lab-col-w: 236px;
+      --lab-gap: 16px;
+    }
+    html[data-canvas-theme="light"] {
+      --lab-bg: #f4f4f5;
+      --lab-bar: rgba(244, 244, 245, 0.92);
+      --lab-border: rgba(15, 23, 42, 0.09);
+      --lab-ink: #111827;
+      --lab-muted: #52525b;
+      --lab-surface: #ffffff;
+    }
+    html[data-lab-size="13"] { --lab-col-w: 279px; }
+    html[data-lab-size="15"] { --lab-col-w: 322px; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font: 12px/1.4 -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
+      color: var(--lab-ink);
+      background: var(--lab-bg);
+      min-height: 100vh;
+    }
+
+    /* Ultra-clean Top Bar */
+    .bar {
+      position: sticky;
+      top: 0;
+      z-index: 10000;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+      height: 48px;
+      padding: 0 20px;
+      background: var(--lab-bar);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+      padding: 2px;
+      border-radius: 7px;
+      background: color-mix(in srgb, var(--lab-ink) 6%, transparent);
+      border: 1px solid var(--lab-border);
+    }
+    .seg button {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--lab-muted);
+      font: 500 11px/1 inherit;
+      padding: 4px 9px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .seg button:hover { color: var(--lab-ink); }
+    .seg button[aria-pressed="true"] {
+      background: var(--lab-surface);
+      color: var(--lab-ink);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    }
+
+    /* Uniform-Width 5-Column Bento Wall (exact same width & 16px gutter on every single panel) */
+    .wall {
+      display: grid;
+      grid-template-columns: repeat(5, var(--lab-col-w));
+      justify-content: safe center;
+      align-items: start;
+      gap: var(--lab-gap);
+      padding: 20px 20px 64px;
+    }
+    @media (max-width: 1320px) {
+      .wall { grid-template-columns: repeat(4, var(--lab-col-w)); }
+    }
+    @media (max-width: 1050px) {
+      .wall { grid-template-columns: repeat(3, var(--lab-col-w)); }
+    }
+    @media (max-width: 790px) {
+      .wall { grid-template-columns: repeat(2, var(--lab-col-w)); }
+    }
+    @media (max-width: 530px) {
+      .wall { grid-template-columns: var(--lab-col-w); }
+    }
+    @media (max-width: 1520px) {
+      html[data-lab-size="13"] .wall { grid-template-columns: repeat(4, var(--lab-col-w)); }
+    }
+    @media (max-width: 1220px) {
+      html[data-lab-size="13"] .wall { grid-template-columns: repeat(3, var(--lab-col-w)); }
+    }
+    @media (max-width: 920px) {
+      html[data-lab-size="13"] .wall { grid-template-columns: repeat(2, var(--lab-col-w)); }
+    }
+    @media (max-width: 1740px) {
+      html[data-lab-size="15"] .wall { grid-template-columns: repeat(4, var(--lab-col-w)); }
+    }
+    @media (max-width: 1400px) {
+      html[data-lab-size="15"] .wall { grid-template-columns: repeat(3, var(--lab-col-w)); }
+    }
+    @media (max-width: 1050px) {
+      html[data-lab-size="15"] .wall { grid-template-columns: repeat(2, var(--lab-col-w)); }
+    }
+    .col {
+      display: flex;
+      flex-direction: column;
+      gap: var(--lab-gap);
+      width: var(--lab-col-w);
+      min-width: 0;
+    }
+
+    /* Every card sits at exact --lab-col-w with zero extra wrapper chrome; each FloatPrompt surface owns its own shadow and stroke. */
+    .tile {
+      width: var(--lab-col-w);
+      position: relative;
+    }
+    .tile > [data-floatprompt] {
+      width: var(--fp-width, 236px) !important;
+      border-radius: var(--fp-radius);
+    }
+
+    /* Launcher-backed panels (Full Panel, Grid, Target): keep real FloatPrompt dimensions & ghost position untouched */
+    .tile.inflow [data-floatprompt="launcher"] {
+      position: relative !important;
+      inset: auto !important;
+      top: auto !important;
+      left: auto !important;
+      right: auto !important;
+      bottom: auto !important;
+      translate: none !important;
+      transform: none !important;
+      width: var(--lab-col-w) !important;
+      z-index: 1 !important;
+      filter: none !important;
+      border-radius: var(--fp-radius);
+      box-shadow: var(--fp-shadow);
+    }
+    .tile.inflow [data-floatprompt="launcher"] > floatprompt-popover-content[data-floatprompt] {
+      position: relative !important;
+      inset: auto !important;
+      translate: none !important;
+      transform: none !important;
+      max-height: none !important;
+    }
+    .tile.inflow floatprompt-scroll-area,
+    .tile.inflow floatprompt-scroll-area-viewport {
+      max-height: none !important;
+      overflow: visible !important;
+    }
+    .tile.inflow .floatprompt-band:is([data-kind="header"], [data-kind="foot"]) {
+      position: relative !important;
+    }
+    .tile.inflow [data-floatprompt="launcher"] > .floatprompt-edge { display: none !important; }
+    .hidden-launcher-source,
+    .hidden-launcher-source [data-floatprompt="launcher"] { display: none !important; }
+
+    /* Solo built-in section tiles (Grid-only, Comments-only): hide outer header/foot chrome cleanly */
+    .tile.solo-section [data-kind="header"],
+    .tile.solo-section [data-kind="foot"],
+    .tile.solo-section .floatprompt-chip {
+      display: none !important;
+    }
+
+    /* Consistent hairline border on EVERY panel surface across Light & Dark */
+    .tile.inflow .floatprompt-surface {
+      box-shadow: var(--fp-surface-edge) !important;
+    }
+
+    /* Open Color Picker Flyout tile: exact same width, radius, shadow & stroke as real .floatprompt-popup */
+    .tile.color-flyout-tile > [data-floatprompt] {
+      width: var(--fp-width, 236px) !important;
+      padding: var(--fp-popup-pad, 12px);
+      border-radius: var(--fp-radius);
+      background: var(--fp-surface);
+      border: 0;
+      box-shadow: var(--fp-popup-shadow);
+    }
+    .tile.color-flyout-tile floatprompt-color-picker { width: 100%; }
+    .tile.color-flyout-tile .floatprompt-hidden-source { display: none !important; }
+
+    /* Light-surface reference node for WCAG contrast curve orientation matching Figma light canvas */
+    #cp-light-ref {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+      background: #ffffff;
+      color: #d2c4ff;
+    }
+  </style>
+</head>
+<body>
+  <div id="cp-light-ref" aria-hidden="true"></div>
+
+  <header class="bar">
+    <div class="seg" role="group" aria-label="Theme">
+      <button type="button" data-theme-btn="dark" aria-pressed="false">Dark</button>
+      <button type="button" data-theme-btn="light" aria-pressed="true">Light</button>
+    </div>
+    <div class="seg" role="group" aria-label="Size">
+      <button type="button" data-size-btn="11" aria-pressed="true">Small</button>
+      <button type="button" data-size-btn="13" aria-pressed="false">Medium</button>
+      <button type="button" data-size-btn="15" aria-pressed="false">Large</button>
+    </div>
+  </header>
+
+  <main class="wall" id="wall">
+    <div class="col" data-col="0"></div>
+    <div class="col" data-col="1"></div>
+    <div class="col" data-col="2"></div>
+    <div class="col" data-col="3"></div>
+    <div class="col" data-col="4"></div>
+  </main>
+
+  <script src="../dist/floatprompt.global.js"></script>
+  <script>
+    const FP = window.FloatPrompt
+    const cols = [...document.querySelectorAll(".col")]
+    const mountedRoots = []
+    const mountedLaunchers = []
+
+    try {
+      localStorage.removeItem("floatprompt:settings-position")
+      localStorage.setItem("floatprompt:indicator-corner", "tl")
+      localStorage.removeItem("floatprompt:place")
+      localStorage.removeItem("floatprompt:grid")
+    } catch {}
+
+    function addPanel(colIdx, declaration, opts = {}) {
+      const tile = document.createElement("div")
+      tile.className = "tile" + (opts.tileClass ? ` ${opts.tileClass}` : "")
+      const host = document.createElement("div")
+      tile.append(host)
+      cols[colIdx].append(tile)
+
+      const store = new FP.FloatStore()
+      const view = FP.renderPanel(host, declaration, store, {
+        theme: opts.theme ?? "light",
+        ...(opts.renderOpts ?? {}),
+      })
+      mountedRoots.push(view.root)
+      if (view.launcher) mountedLaunchers.push(view.launcher)
+      if (opts.afterMount) opts.afterMount(view, tile, store)
+      return { view, tile, store }
+    }
+
+    // =========================================================================
+    // COLUMN 0: FULL PANEL · OPEN GRID · TARGET PICKED · COMMENTS (1-LINE) · MOTION
+    // =========================================================================
+    // 1. Full assembled FloatPrompt panel (Header + Picked Element + Dirty Footer)
+    addPanel(0, {
+      panel: "FloatPrompt",
+      header: true,
+      pick: true,
+      grid: true,
+      corner: "tl",
+      status: "connected",
+      foot: { count: 2 },
+      groups: [
+        {
+          label: "h1.headline",
+          open: true,
+          reset: true,
+          controls: {
+            hSize: { type: "slider", label: "Size", value: 48, min: 16, max: 96, unit: "px" },
+            hLead: { type: "slider", label: "Line", value: 1.08, min: 0.9, max: 2, step: 0.02 },
+            hTrack: { type: "slider", label: "Tracking", value: -0.03, min: -0.1, max: 0.15, step: 0.01, unit: "em" },
+            hColor: { type: "color", label: "Color", value: "#F4F4F5" },
+          },
+        },
+        {
+          label: "Card",
+          open: true,
+          controls: {
+            cRad: { type: "slider", label: "Radius", value: 16, min: 0, max: 48, unit: "px" },
+            cBg: { type: "color", label: "Fill", value: "#18181B" },
+          },
+        },
+      ],
+    }, {
+      tileClass: "inflow",
+      afterMount: (view) => {
+        view.setOpen(true)
+        view.applyValue("hSize", 56)
+        view.applyValue("cRad", 20)
+      },
+    })
+
+    // 2. Built-in Grid Panel (open)
+    addPanel(0, {
+      panel: "Grid",
+      header: true,
+      grid: true,
+      corner: "tl",
+      foot: { count: 0 },
+      groups: [],
+    }, {
+      tileClass: "inflow solo-section",
+      afterMount: (view, tile) => {
+        view.setOpen(true)
+        for (const el of tile.querySelectorAll('[data-kind="header"], [data-kind="foot"]')) el.hidden = true
+        const gridBand = tile.querySelector("[data-grid-section]")
+        if (gridBand) {
+          gridBand.hidden = false
+          requestAnimationFrame(() => {
+            gridBand.api?.setOpen?.(true)
+            gridBand.setAttribute("data-first", "")
+            gridBand.setAttribute("data-last", "")
+            gridBand.dataset.line = "none"
+            const panel = gridBand.querySelector("floatprompt-collapsible-panel")
+            if (panel) {
+              panel.hidden = false
+              panel.dataset.tail = "edge"
+            }
+          })
+        }
+      },
+    })
+
+    // 3. Target Picked Panel (with Edit all instances + Get FloatPrompt bar + clean footer)
+    addPanel(0, {
+      panel: "Target",
+      header: true,
+      pick: true,
+      grid: true,
+      corner: "tl",
+      status: "off",
+      picked: "article.card",
+      same: { count: 3, on: true },
+      foot: { count: 0 },
+      groups: [
+        {
+          label: "Layout",
+          open: true,
+          controls: {
+            tGap: { type: "slider", label: "Gap", value: 16, min: 0, max: 48, unit: "px" },
+            tCols: { type: "number", label: "Columns", value: 3, min: 1, max: 6, step: 1 },
+          },
+        },
+      ],
+    }, {
+      tileClass: "inflow",
+      afterMount: (view) => view.setOpen(true),
+    })
+
+    // 4. Real Built-in Comments Section (single-line rows, zero dotted borders; isolated from empty page store)
+    addPanel(0, {
+      panel: "Comments",
+      header: true,
+      grid: false,
+      corner: "tl",
+      foot: { count: 0 },
+      groups: [],
+    }, {
+      tileClass: "inflow solo-section",
+      afterMount: (view, tile) => {
+        view.setOpen(true)
+        const liveList = tile.querySelector(".floatprompt-comments-list")
+        if (!liveList) return
+        for (const el of tile.querySelectorAll('[data-kind="header"], [data-kind="foot"]')) el.hidden = true
+        // Detach from the page-wide empty Comments store so hovering or toggling never clears this gallery tile.
+        const list = liveList.cloneNode(true)
+        list.removeAttribute("data-closed")
+        list.setAttribute("default-open", "")
+        list.setAttribute("data-open", "")
+        list.setAttribute("data-first", "")
+        list.setAttribute("data-last", "")
+        list.dataset.line = "none"
+        list.dataset.start = "closed"
+        list.dataset.end = "closed"
+        for (const el of list.querySelectorAll("[data-closed]")) {
+          el.removeAttribute("data-closed")
+          el.setAttribute("data-open", "")
+        }
+        liveList.replaceWith(list)
+        list.hidden = false
+        const count = list.querySelector("[data-comment-count]")
+        const empty = list.querySelector("[data-comment-empty]")
+        const rows = list.querySelector("[data-comment-rows]")
+        const eyeWrap = list.querySelector("[data-comment-eye-wrap]")
+        const clearWrap = list.querySelector("[data-comment-clear-wrap]")
+        const panel = list.querySelector("floatprompt-collapsible-panel")
+        if (panel) panel.dataset.tail = "edge"
+        const initial = [
+          { id: "c1", text: "Tighten hero headline tracking" },
+          { id: "c2", text: "Align card buttons on baseline" },
+          { id: "c3", text: "Match icon stroke to 1.1px" },
+          { id: "c4", text: "Drop pill shadow in light mode" },
+          { id: "c5", text: "Keep 16px gutter across cards" },
+          { id: "c6", text: "Check WCAG AA on muted copy" },
+        ]
+        let items = initial.map((r) => ({ ...r }))
+        const renderSample = () => {
+          if (count) count.textContent = items.length ? String(items.length) : ""
+          if (empty) empty.hidden = items.length > 0
+          if (eyeWrap) eyeWrap.hidden = items.length === 0
+          if (clearWrap) clearWrap.hidden = items.length === 0
+          if (!rows) return
+          rows.hidden = items.length === 0
+          rows.innerHTML = items.map((r) =>
+            `<div class="floatprompt-comment-row" data-id="${r.id}">` +
+            `<floatprompt-button class="floatprompt-comment-pickbox" data-id="${r.id}"><button type="button" class="floatprompt-comment-pick" data-id="${r.id}"><span>${r.text}</span></button></floatprompt-button>` +
+            `<floatprompt-tooltip><floatprompt-tooltip-trigger><floatprompt-button class="floatprompt-reset" data-clear data-id="${r.id}"><button type="button" class="floatprompt-resetbtn floatprompt-comment-del" data-clear data-id="${r.id}" aria-label="Clear comment">${`<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" data-fp-icon="stroke" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg>`}</button></floatprompt-button></floatprompt-tooltip-trigger><floatprompt-tooltip-content class="floatprompt-tip">Clear comment</floatprompt-tooltip-content></floatprompt-tooltip>` +
+            `</div>`
+          ).join("")
+          for (const delBox of rows.querySelectorAll("floatprompt-button[data-clear]")) {
+            delBox.addEventListener("action", () => {
+              const id = delBox.dataset.id
+              items = items.filter((r) => r.id !== id)
+              if (!items.length) items = initial.map((r) => ({ ...r }))
+              renderSample()
+            })
+          }
+        }
+        renderSample()
+        const clearBox = list.querySelector("[data-comment-clear-box]")
+        clearBox?.addEventListener("action", () => {
+          items = initial.map((r) => ({ ...r }))
+          renderSample()
+        })
+        requestAnimationFrame(() => {
+          list.api?.setOpen?.(true)
+          if (panel) panel.hidden = false
+        })
+      },
+    })
+
+    // 5. Playback & Motion
+    addPanel(0, {
+      groups: [{
+        label: "Motion",
+        open: true,
+        controls: {
+          play: { type: "playback", label: "Timeline", value: 1.45, max: 3.2 },
+          speed: { type: "slider", label: "Speed", value: 1, min: 0.1, max: 2, step: 0.1, unit: "x" },
+          hoverSpring: { type: "spring", label: "Hover", open: false, value: { type: "spring", stiffness: 500, damping: 32, mass: 1 } },
+        },
+      }],
+    })
+
+    // =========================================================================
+    // COLUMN 1: TYPOGRAPHY · 3 SEPARATE SPACING PANELS · BORDER (ALL & INDIVIDUAL)
+    // =========================================================================
+    // 6. Typography Inspector
+    addPanel(1, {
+      groups: [{
+        label: "Typography",
+        open: true,
+        controls: {
+          fontFamily: {
+            type: "select",
+            label: "Font",
+            value: "Inter, sans-serif",
+            faces: {
+              "Inter, sans-serif": "Inter, sans-serif",
+              "Georgia, serif": "Georgia, serif",
+              "ui-monospace, monospace": "ui-monospace, monospace",
+            },
+            groups: [
+              { label: "Sans-serif", options: [{ label: "Inter", value: "Inter, sans-serif" }, { label: "System UI", value: "system-ui, sans-serif" }] },
+              { label: "Serif", options: [{ label: "Georgia", value: "Georgia, serif" }] },
+              { label: "Monospace", options: [{ label: "SF Mono", value: "ui-monospace, monospace" }] },
+            ],
+          },
+          fontWeight: {
+            type: "select",
+            label: "Weight",
+            value: "600",
+            options: [
+              { label: "Regular", value: "400" },
+              { label: "Medium", value: "500" },
+              { label: "Semibold", value: "600" },
+              { label: "Bold", value: "700" },
+            ],
+          },
+          fontSize: { type: "slider", label: "Size", value: 48, min: 10, max: 96, step: 1, unit: "px" },
+          lineHeight: { type: "slider", label: "Line height", value: 1.15, min: 0.8, max: 2.4, step: 0.05 },
+          letterSpacing: { type: "slider", label: "Letter", value: -0.02, min: -0.1, max: 0.25, step: 0.01, unit: "em" },
+          textAlign: {
+            type: "tabs",
+            label: "Align",
+            options: [{ label: "Left", value: "left" }, { label: "Center", value: "center" }, { label: "Right", value: "right" }, { label: "Justify", value: "justify" }],
+            icons: { left: "align-start", center: "align-center", right: "align-end", justify: "align-justify" },
+            value: "left",
+          },
+          textCase: {
+            type: "tabs",
+            label: "Case",
+            options: [{ label: "None", value: "none" }, { label: "Upper", value: "uppercase" }, { label: "Lower", value: "lowercase" }, { label: "Title", value: "capitalize" }],
+            icons: { none: "case-none", uppercase: "case-upper", lowercase: "case-lower", capitalize: "case-title" },
+            value: "none",
+          },
+          textDeco: {
+            type: "tabs",
+            label: "Decoration",
+            options: [{ label: "None", value: "none" }, { label: "Underline", value: "underline" }, { label: "Strike", value: "line-through" }],
+            icons: { none: "deco-none", underline: "deco-underline", "line-through": "deco-strike" },
+            value: "none",
+          },
+          fontStyle: {
+            type: "tabs",
+            label: "Style",
+            options: [{ label: "Normal", value: "normal" }, { label: "Italic", value: "italic" }],
+            icons: { normal: "style-normal", italic: "style-italic" },
+            value: "normal",
+          },
+        },
+      }],
+    })
+
+    // 7. Spacing Panel A - All Sides
+    addPanel(1, {
+      groups: [{
+        label: "Padding",
+        open: true,
+        controls: {
+          padding: {
+            type: "slider",
+            label: "All",
+            property: "padding",
+            value: 20,
+            min: 0,
+            max: 64,
+            unit: "px",
+            sidesMode: "all",
+            sides: [
+              { id: "padding-top", type: "slider", label: "Top", value: 20, min: 0, max: 64, unit: "px" },
+              { id: "padding-right", type: "slider", label: "Right", value: 20, min: 0, max: 64, unit: "px" },
+              { id: "padding-bottom", type: "slider", label: "Bottom", value: 20, min: 0, max: 64, unit: "px" },
+              { id: "padding-left", type: "slider", label: "Left", value: 20, min: 0, max: 64, unit: "px" },
+            ],
+          },
+        },
+      }],
+    })
+
+    // 8. Spacing Panel B - X / Y Axes
+    addPanel(1, {
+      groups: [{
+        label: "Margin",
+        open: true,
+        controls: {
+          margin: {
+            type: "slider",
+            label: "All",
+            property: "margin",
+            value: 16,
+            min: -32,
+            max: 64,
+            unit: "px",
+            sidesMode: "axes",
+            sides: [
+              { id: "margin-top", type: "slider", label: "Top", value: 12, min: -32, max: 64, unit: "px" },
+              { id: "margin-right", type: "slider", label: "Right", value: 24, min: -32, max: 64, unit: "px" },
+              { id: "margin-bottom", type: "slider", label: "Bottom", value: 12, min: -32, max: 64, unit: "px" },
+              { id: "margin-left", type: "slider", label: "Left", value: 24, min: -32, max: 64, unit: "px" },
+            ],
+          },
+        },
+      }],
+    })
+
+    // 9. Spacing Panel C - Each Side
+    addPanel(1, {
+      groups: [{
+        label: "Corners",
+        open: true,
+        controls: {
+          corners: {
+            type: "slider",
+            label: "All",
+            property: "border-radius",
+            value: 16,
+            min: 0,
+            max: 48,
+            unit: "px",
+            sidesMode: "sides",
+            sides: [
+              { id: "corners-top", type: "slider", label: "Top left", value: 16, min: 0, max: 48, unit: "px" },
+              { id: "corners-right", type: "slider", label: "Top right", value: 16, min: 0, max: 48, unit: "px" },
+              { id: "corners-bottom", type: "slider", label: "Bottom right", value: 8, min: 0, max: 48, unit: "px" },
+              { id: "corners-left", type: "slider", label: "Bottom left", value: 8, min: 0, max: 48, unit: "px" },
+            ],
+          },
+        },
+      }],
+    })
+
+    // 10. NEW #3: Border (All Sides vs Individual Sides)
+    addPanel(1, {
+      groups: [{
+        label: "Border",
+        open: true,
+        controls: {
+          borderAll: { type: "border", label: "Border", value: "1px solid #9BE7FF", mode: "all" },
+        },
+      }],
+    })
+
+    addPanel(1, {
+      groups: [{
+        label: "Border (Per Side)",
+        open: true,
+        controls: {
+          borderSides: { type: "border", label: "Border", value: "0px 0px 1px 0px dashed #FFC2DC", mode: "sides" },
+        },
+      }],
+    })
+
+    // =========================================================================
+    // COLUMN 2: OPEN COLOR PICKER · NEW #1 GRADIENT · FILL & MEDIA · SLIDERS · NUMBERS
+    // =========================================================================
+    // 11. OPEN Color Picker Flyout (pointing at #cp-light-ref so failing dot grid sits top-left like Figma)
+    let colorFlyoutPop = null
+    {
+      const tile = document.createElement("div")
+      tile.className = "tile color-flyout-tile"
+      const surface = document.createElement("div")
+      surface.setAttribute("data-floatprompt", "")
+      surface.dataset.theme = "light"
+      const hiddenHost = document.createElement("div")
+      hiddenHost.className = "floatprompt-hidden-source"
+      surface.append(hiddenHost)
+      tile.append(surface)
+      cols[2].append(tile)
+      mountedRoots.push(surface)
+
+      const store = new FP.FloatStore()
+      FP.renderPanel(hiddenHost, {
+        groups: [{
+          label: "Color",
+          open: true,
+          controls: {
+            flyoutDemo: {
+              type: "color",
+              label: "Accent",
+              value: "#B3D4FF",
+              target: "#cp-light-ref",
+              property: "color",
+              tokens: {
+                "--sky": "#9BE7FF",
+                "--lavender": "#D2C4FF",
+                "--orchid": "#F0BDF5",
+                "--blush": "#FFC2DC",
+                "--peach": "#FFD6C2",
+                "--mint": "#E8FFD0",
+              },
+            },
+          },
+        }],
+      }, store, { theme: "light" })
+
+      const picker = hiddenHost.querySelector("floatprompt-color-picker")
+      colorFlyoutPop = hiddenHost.querySelector("floatprompt-popover")
+      if (picker) {
+        surface.append(picker)
+        requestAnimationFrame(() => {
+          colorFlyoutPop?.dispatchEvent(new CustomEvent("openchange", { detail: { value: true } }))
+        })
+      }
+    }
+
+    // 12. NEW #1: Interactive Gradient Editor
+    addPanel(2, {
+      groups: [{
+        label: "Gradient",
+        open: true,
+        controls: {
+          heroGrad: {
+            type: "gradient",
+            label: "Fill",
+            value: "linear-gradient(135deg, #9BE7FF 0%, #F0BDF5 50%, #FFD6C2 100%)",
+            open: true,
+          },
+        },
+      }],
+    })
+
+    // 13. Fill & Media
+    addPanel(2, {
+      groups: [{
+        label: "Fill & Media",
+        open: true,
+        controls: {
+          accent: { type: "color", label: "Sky", value: "#9BE7FF", tokens: { Sky: "#9BE7FF", Lavender: "#D2C4FF", Blush: "#FFC2DC", Peach: "#FFD6C2", Butter: "#FFF0B8", Mint: "#E8FFD0" } },
+          paper: { type: "color", label: "Lavender", value: "#D2C4FF" },
+          ink: { type: "color", label: "Blush", value: "#FFC2DC" },
+          glass: { type: "color", label: "Tint", value: "#F0BDF566", alpha: true },
+          backdrop: { type: "image", label: "Image", value: 0, images: ["#9BE7FF", "#D2C4FF", "#FFD6C2"] },
+        },
+      }],
+    })
+
+    // 14. Sliders & States
+    addPanel(2, {
+      groups: [{
+        label: "Sliders & States",
+        open: true,
+        controls: {
+          rest: { type: "slider", label: "Radius", value: 16, min: 0, max: 48, unit: "px" },
+          hover: { type: "slider", label: "Hover", value: 28, min: 0, max: 64, unit: "px", state: "hover" },
+          focus: { type: "slider", label: "Focus", value: 40, min: 0, max: 64, unit: "px", state: "focus" },
+          dragging: { type: "slider", label: "Dragging", value: 48, min: 0, max: 64, unit: "px", state: "dragging" },
+          typing: { type: "slider", label: "Typing", value: 24, min: 0, max: 64, unit: "px", state: "typing", typed: "24" },
+          dimmed: { type: "slider", label: "Dimmed", value: 12, min: 0, max: 64, unit: "px", reason: "Controlled by parent flex container." },
+          rotate: { type: "slider", label: "Rotate", value: 12, min: -180, max: 180, unit: "deg" },
+          tokenGap: { type: "slider", label: "Gap", value: 16, min: 0, max: 48, step: 4, unit: "px", token: "--space-4" },
+          snapped: {
+            type: "slider",
+            label: "Scale",
+            value: 16,
+            min: 4,
+            max: 48,
+            unit: "px",
+            snaps: [{ value: 8, name: "sm" }, { value: 16, name: "md" }, { value: 24, name: "lg" }, { value: 32, name: "xl" }],
+          },
+        },
+      }],
+    })
+
+    // =========================================================================
+    // COLUMN 3: OPEN SETTINGS · NEW #2 SHADOWS STACK · NEW #4 TRANSFORM DIAL · SPRING & XY PAD
+    // =========================================================================
+    // 15. Open Settings Panel
+    {
+      const tile = document.createElement("div")
+      tile.className = "tile settings-solo"
+      const hiddenWrap = document.createElement("div")
+      hiddenWrap.className = "hidden-launcher-source"
+      const hiddenHost = document.createElement("div")
+      hiddenWrap.append(hiddenHost)
+      document.body.append(hiddenWrap)
+      cols[3].append(tile)
+
+      const store = new FP.FloatStore()
+      const sv = FP.renderPanel(hiddenHost, {
+        panel: "Settings Specimen",
+        header: true,
+        pick: true,
+        grid: true,
+        corner: "tl",
+        foot: { count: 0 },
+        groups: [{ label: "Demo", open: true, controls: { pad: { type: "slider", label: "Padding", value: 16, min: 0, max: 48, unit: "px" } } }],
+      }, store, { theme: "light" })
+      if (sv.launcher) {
+        sv.launcher.hidden = true
+        sv.launcher.style.display = "none"
+      }
+      // Remove any phantom grid overlay spawned by the hidden Settings Specimen source panel
+      const gridOverlays = [...document.querySelectorAll('[data-floatprompt="grid-overlay"]')]
+      gridOverlays[gridOverlays.length - 1]?.remove()
+      const inline = sv.root.querySelector("[data-settings-inline]")
+      if (inline) {
+        const card = document.createElement("div")
+        card.setAttribute("data-floatprompt", "")
+        card.dataset.theme = "light"
+        const surf = document.createElement("div")
+        surf.className = "floatprompt-surface"
+        const band = document.createElement("section")
+        band.className = "floatprompt-band floatprompt-settings-band"
+        band.dataset.kind = "settings"
+        band.setAttribute("data-appearance", "")
+        band.append(...inline.children)
+        surf.append(band)
+        card.append(surf)
+        tile.className = "tile inflow"
+        tile.append(card)
+        mountedRoots.push(card)
+      }
+    }
+
+    // 16. NEW #2: Multi-Layer Shadow / Effects Stack
+    addPanel(3, {
+      groups: [{
+        label: "Elevation",
+        open: true,
+        controls: {
+          shadowStack: {
+            type: "shadows",
+            label: "Shadows",
+            value: "0px 2px 6px 0px #0000001F, 0px 14px 32px -4px #00000040",
+          },
+        },
+      }],
+    })
+
+    // 17. Transform (reusing the 2D Grid Pad for 2D Rotate / Tilt + Scale + Skew)
+    addPanel(3, {
+      groups: [{
+        label: "Transform",
+        open: true,
+        controls: {
+          tilt: {
+            type: "pad",
+            label: "Rotate",
+            x: { label: "X", min: -45, max: 45, step: 1, unit: "°", value: 12 },
+            y: { label: "Y", min: -45, max: 45, step: 1, unit: "°", value: -8 },
+          },
+          scale: { type: "slider", label: "Scale", value: 1, min: 0.25, max: 2, step: 0.05, unit: "x" },
+          skewX: { type: "slider", label: "Skew X", value: 0, min: -45, max: 45, step: 1, unit: "°" },
+        },
+      }],
+    })
+
+    // 18. Single unified Spring & Easing Curve editor (switch Time / Physics / Cubic right inside)
+    addPanel(3, {
+      groups: [{
+        label: "Spring & Easing",
+        open: true,
+        controls: {
+          dockSpring: { type: "spring", label: "Curve", open: true, value: { type: "spring", visualDuration: 0.35, bounce: 0.18 } },
+        },
+      }],
+    })
+
+    // 19. Auto-Layout & Flex Inspector (placed in Col 0)
+    addPanel(0, {
+      groups: [{
+        label: "Auto Layout",
+        open: true,
+        controls: {
+          direction: { type: "tabs", label: "Direction", options: ["Row", "Column"], value: "Row" },
+          justify: { type: "select", label: "Justify", options: ["Start", "Center", "End", "Space between"], value: "Space between" },
+          alignItems: { type: "select", label: "Align", options: ["Start", "Center", "End", "Stretch"], value: "Center" },
+          gap: { type: "slider", label: "Gap", value: 12, min: 0, max: 48, unit: "px" },
+          wrap: { type: "switch", label: "Wrap items", value: false },
+          clip: { type: "switch", label: "Clip overflow", value: true },
+        },
+      }],
+    })
+
+    // =========================================================================
+    // COLUMN 4: NEW #5 TOKEN PICKER · SEGMENTED · 3 SEPARATE CHOICES · CONTENT · PRESETS · 2D PAD
+    // =========================================================================
+    // 20. Design Tokens (3 inline collapsible token pickers: Color open, Spacing & Radius collapsed)
+    const COLOR_TOKENS = [
+      { name: "--sky", value: "#9BE7FF", group: "Colors", swatch: "#9BE7FF" },
+      { name: "--lavender", value: "#D2C4FF", group: "Colors", swatch: "#D2C4FF" },
+      { name: "--blush", value: "#FFC2DC", group: "Colors", swatch: "#FFC2DC" },
+      { name: "--peach", value: "#FFD6C2", group: "Colors", swatch: "#FFD6C2" },
+      { name: "--mint", value: "#E8FFD0", group: "Colors", swatch: "#E8FFD0" },
+    ]
+    addPanel(4, {
+      groups: [{
+        label: "Design Tokens",
+        open: true,
+        controls: {
+          colorTok: {
+            type: "token",
+            label: "Color",
+            value: "--sky",
+            open: true,
+            tokens: COLOR_TOKENS,
+          },
+          spaceTok: {
+            type: "token",
+            label: "Spacing",
+            value: "--space-4",
+            tokens: [
+              { name: "--space-0", value: "0px", group: "Spacing" },
+              { name: "--space-1", value: "4px", group: "Spacing" },
+              { name: "--space-2", value: "8px", group: "Spacing" },
+              { name: "--space-3", value: "12px", group: "Spacing" },
+              { name: "--space-4", value: "16px", group: "Spacing" },
+              { name: "--space-5", value: "20px", group: "Spacing" },
+              { name: "--space-6", value: "24px", group: "Spacing" },
+              { name: "--space-8", value: "32px", group: "Spacing" },
+              { name: "--space-10", value: "40px", group: "Spacing" },
+              { name: "--space-12", value: "48px", group: "Spacing" },
+              { name: "--space-16", value: "64px", group: "Spacing" },
+            ],
+          },
+          radiusTok: {
+            type: "token",
+            label: "Radius",
+            value: "--radius-md",
+            tokens: [
+              { name: "--radius-sm", value: "6px", group: "Radius" },
+              { name: "--radius-md", value: "12px", group: "Radius" },
+              { name: "--radius-lg", value: "16px", group: "Radius" },
+              { name: "--radius-full", value: "999px", group: "Radius" },
+            ],
+          },
+        },
+      }],
+    })
+
+    // 21. Segmented Controls
+    addPanel(4, {
+      groups: [{
+        label: "Segmented Controls",
+        open: true,
+        controls: {
+          dir: { type: "tabs", label: "Flow", options: ["Row", "Column"], value: "Row" },
+          viewport: {
+            type: "tabs",
+            label: "Viewport",
+            options: [{ label: "Desktop", value: "desktop" }, { label: "Mobile", value: "mobile" }],
+            icons: { desktop: "monitor", mobile: "smartphone" },
+            value: "desktop",
+          },
+          themeIcons: {
+            type: "tabs",
+            label: "Mode",
+            options: [{ label: "System", value: "system" }, { label: "Light", value: "light" }, { label: "Dark", value: "dark" }],
+            icons: { system: "monitor", light: "sun", dark: "moon" },
+            value: "dark",
+          },
+          sizeIcons: {
+            type: "tabs",
+            label: "Size",
+            options: [{ label: "Small", value: "11" }, { label: "Medium", value: "13" }, { label: "Large", value: "15" }],
+            icons: { "11": "size-sm", "13": "size-md", "15": "size-lg" },
+            value: "11",
+          },
+          gridIcons: {
+            type: "tabs",
+            label: "Guide",
+            options: [{ label: "Grid", value: "grid" }, { label: "Columns", value: "columns" }, { label: "Rows", value: "rows" }],
+            icons: { grid: "grid-lines", columns: "cols-lines", rows: "rows-lines" },
+            value: "columns",
+          },
+        },
+      }],
+    })
+
+    // 22. Choice Panel A - Choice List (collapsible sub-groups on 108px spine)
+    addPanel(4, {
+      groups: [{
+        label: "Choice List",
+        open: true,
+        controls: {
+          elevationGroup: {
+            type: "group",
+            label: "Elevation",
+            open: true,
+            controls: {
+              elevation: {
+                type: "choice",
+                label: "Surface",
+                layout: "compact",
+                value: "elevated",
+                options: [
+                  {
+                    label: "Flat",
+                    value: "flat",
+                    icon: `<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5"/></svg>`,
+                  },
+                  {
+                    label: "Elevated",
+                    value: "elevated",
+                    icon: `<svg viewBox="0 0 24 24"><path d="m12 3 9 4.5-9 4.5-9-4.5Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>`,
+                  },
+                  {
+                    label: "Glass",
+                    value: "glass",
+                    icon: `<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="m8.5 12.5 4-4"/><path d="m11.5 15.5 4-4"/></svg>`,
+                  },
+                ],
+              },
+            },
+          },
+          swatchesGroup: {
+            type: "group",
+            label: "Swatches",
+            open: true,
+            controls: {
+              swatches: {
+                type: "choice",
+                label: "Color",
+                layout: "compact",
+                value: "#9be7ff",
+                options: [
+                  { label: "Holo Sky", value: "#9be7ff" },
+                  { label: "Lavender", value: "#d2c4ff" },
+                  { label: "Warm Peach", value: "#ffd6c2" },
+                ],
+              },
+            },
+          },
+        },
+      }],
+    })
+
+    // 23. Choice Panel B - Thumbnail Strip
+    addPanel(4, {
+      groups: [{
+        label: "Thumbnail Strip",
+        open: true,
+        controls: {
+          stripList: {
+            type: "choice",
+            label: "Cover",
+            layout: "strip",
+            value: "sunset",
+            options: [
+              {
+                label: "Sunset",
+                value: "sunset",
+                thumb: "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b2667"/><stop offset="0.52" stop-color="#ff5e7e"/><stop offset="1" stop-color="#ffb86c"/></linearGradient></defs><rect width="48" height="48" fill="url(#g)"/><circle cx="31" cy="24" r="8" fill="#ffe29a" opacity="0.92"/><path d="M0 34 Q14 26 28 33 T48 30 V48 H0Z" fill="#2a1647" opacity="0.82"/><path d="M0 40 Q18 35 34 40 T48 38 V48 H0Z" fill="#180d2c"/></svg>`),
+              },
+              {
+                label: "Ocean",
+                value: "ocean",
+                thumb: "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f2057"/><stop offset="0.55" stop-color="#2563eb"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs><rect width="48" height="48" fill="url(#g)"/><path d="M0 24 Q12 18 24 24 T48 22 V48 H0Z" fill="#1d4ed8" opacity="0.7"/><path d="M0 32 Q14 26 28 32 T48 30 V48 H0Z" fill="#0ea5e9" opacity="0.65"/><path d="M0 40 Q16 36 32 40 T48 39 V48 H0Z" fill="#e0f2fe" opacity="0.35"/></svg>`),
+              },
+              {
+                label: "Mint",
+                value: "mint",
+                thumb: "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#064e3b"/><stop offset="0.5" stop-color="#10b981"/><stop offset="1" stop-color="#a7f3d0"/></linearGradient></defs><rect width="48" height="48" fill="url(#g)"/><ellipse cx="14" cy="14" rx="18" ry="12" fill="#34d399" opacity="0.5"/><path d="M-4 36 C12 20 30 34 52 16 V48 H-4Z" fill="#047857" opacity="0.65"/><path d="M0 42 C18 32 32 42 48 34 V48 H0Z" fill="#022c22" opacity="0.75"/></svg>`),
+              },
+              {
+                label: "Amber",
+                value: "amber",
+                thumb: "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c2d12"/><stop offset="0.5" stop-color="#f59e0b"/><stop offset="1" stop-color="#fef08a"/></linearGradient></defs><rect width="48" height="48" fill="url(#g)"/><circle cx="15" cy="14" r="7" fill="#fef9c3" opacity="0.88"/><path d="M0 32 Q16 24 32 31 T48 28 V48 H0Z" fill="#b45309" opacity="0.78"/><path d="M0 40 Q20 33 38 39 T48 37 V48 H0Z" fill="#451a03" opacity="0.82"/></svg>`),
+              },
+            ],
+          },
+        },
+      }],
+    })
+
+    // 24. Choice Panel C - Icon List (icon + name on the 108px spine)
+    addPanel(4, {
+      groups: [{
+        label: "Icon Picker",
+        open: true,
+        controls: {
+          iconGrid: {
+            type: "choice",
+            label: "Icon",
+            value: "focus",
+            options: [
+              { label: "Focus", value: "focus", icon: "focus" },
+              { label: "Target", value: "target", icon: "target" },
+              { label: "Crosshair", value: "crosshair", icon: "crosshair" },
+              { label: "Grid 2x2", value: "grid-2x2", icon: "grid-2x2" },
+              { label: "Grid 3x3", value: "grid-3x3", icon: "grid-3x3" },
+              { label: "Columns", value: "columns-3", icon: "columns-3" },
+              { label: "Rows", value: "rows-3", icon: "rows-3" },
+              { label: "Dots", value: "dot-grid", icon: "dot-grid" },
+            ],
+          },
+        },
+      }],
+    })
+
+    // 25. Content, Filter, Actions & Notices
+    addPanel(4, {
+      top: [{ type: "filter", id: "demo-filter", value: "", count: "6 of 6" }],
+      groups: [{
+        label: "Content & Actions",
+        open: true,
+        controls: {
+          headingText: { type: "text", label: "Headline", value: "Quiet tools for loud ideas." },
+          bodyCopy: { type: "textarea", label: "Summary", value: "Auto-resizing textarea powered by floatprompt-textarea." },
+          ro: { type: "readonly", label: "Display", value: "grid (3 cols)" },
+          mx: { type: "mixed", label: "Font size" },
+          runBtn: { type: "action", id: "trigger-pulse", label: "Run preview" },
+          busyBtn: { type: "action", id: "syncing", label: "Syncing…", pending: true },
+        },
+      }],
+    })
+
+    // 26. 2D Focal Point Pad (2-column spine matching Transform & Spring)
+    addPanel(2, {
+      groups: [{
+        label: "Focal Point",
+        open: true,
+        controls: {
+          focal: {
+            type: "pad",
+            label: "Position",
+            invertY: true,
+            x: { label: "X", min: 0, max: 100, step: 1, unit: "%", value: 62 },
+            y: { label: "Y", min: 0, max: 100, step: 1, unit: "%", value: 38 },
+          },
+        },
+      }],
+    })
+
+    // 27. Effects (Switch-Group nested sub-panels: toggleable Backdrop Blur & Glow)
+    addPanel(3, {
+      groups: [{
+        label: "Effects",
+        open: true,
+        controls: {
+          backdropBlur: {
+            type: "switchgroup",
+            label: "Backdrop blur",
+            value: true,
+            controls: {
+              blurAmount: { type: "slider", label: "Blur", value: 16, min: 0, max: 48, unit: "px" },
+              saturate: { type: "slider", label: "Saturate", value: 140, min: 50, max: 200, unit: "%" },
+            },
+          },
+          outerGlow: {
+            type: "switchgroup",
+            label: "Outer glow",
+            value: false,
+            controls: {
+              glowSize: { type: "slider", label: "Spread", value: 24, min: 0, max: 64, unit: "px" },
+            },
+          },
+        },
+      }],
+    })
+
+    addPanel(4, {
+      modes: { Desktop: "(min-width: 768px)", Mobile: "(max-width: 767px)" },
+      presets: { Crisp: { pad: 16, rad: 8 }, Airy: { pad: 32, rad: 20 }, Pill: { pad: 24, rad: 99 } },
+      groups: [
+        {
+          label: "Nested Surface",
+          open: true,
+          reset: true,
+          controls: {
+            pad: { type: "slider", label: "Padding", value: 16, min: 0, max: 48, unit: "px" },
+            rad: { type: "slider", label: "Radius", value: 8, min: 0, max: 99, unit: "px" },
+            deep: {
+              type: "group",
+              label: "Inner Well",
+              open: true,
+              controls: { innerGap: { type: "slider", label: "Gap", value: 12, min: 0, max: 32, unit: "px" } },
+            },
+          },
+        },
+        {
+          label: "Extra",
+          open: false,
+          changed: 3,
+          reset: true,
+          controls: { hid: { type: "slider", label: "Opacity", value: 80, min: 0, max: 100, unit: "%" } },
+        },
+      ],
+    })
+
+    addPanel(4, {
+      panel: "Scoped Versions",
+      groups: [
+        {
+          label: "Magazine",
+          open: true,
+          versions: true,
+          controls: {
+            magTilt: { type: "slider", label: "Tilt", value: 12, min: 0, max: 45, unit: "deg" },
+            magSpread: { type: "switch", label: "Spread", value: true },
+          },
+        },
+        {
+          label: "Paper",
+          open: true,
+          versions: true,
+          presets: {
+            Crisp: { paperDamping: 0.4, paperKick: 0.14 },
+            Heavy: { paperDamping: 0.85, paperKick: 0.06 },
+          },
+          controls: {
+            paperTurn: {
+              type: "group",
+              label: "Turn",
+              open: true,
+              controls: {
+                paperDamping: { type: "slider", label: "Damping", value: 0.4, min: 0, max: 1, step: 0.05 },
+                paperKick: { type: "slider", label: "Turn kick", value: 0.14, min: 0, max: 0.5, step: 0.02 },
+              },
+            },
+          },
+        },
+      ],
+    })
+
+    // =========================================================================
+    // TOP BAR SWITCHERS (Theme & Size - uniformly scales every panel & column)
+    // =========================================================================
+    document.querySelectorAll("[data-theme-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const theme = btn.getAttribute("data-theme-btn")
+        document.documentElement.dataset.canvasTheme = theme
+        document.querySelectorAll("[data-theme-btn]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)))
+        mountedRoots.forEach((root) => { root.dataset.theme = theme })
+      })
+    })
+
+    document.querySelectorAll("[data-size-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const size = btn.getAttribute("data-size-btn")
+        document.querySelectorAll("[data-size-btn]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)))
+        if (size === "11") delete document.documentElement.dataset.labSize
+        else document.documentElement.dataset.labSize = size
+        mountedRoots.forEach((root) => {
+          if (size === "11") delete root.dataset.size
+          else root.dataset.size = size
+        })
+        mountedLaunchers.forEach((l) => {
+          if (size === "11") delete l.dataset.size
+          else l.dataset.size = size
+        })
+        requestAnimationFrame(() => {
+          colorFlyoutPop?.dispatchEvent(new CustomEvent("openchange", { detail: { value: true } }))
+        })
+      })
+    })
+  </script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest an improvement for the floatprompt npm package
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This tracker is for the open-source `floatprompt` npm package only.
+        For FloatPrompt Mac app requests or support, please use [floatprompt.com/support](https://floatprompt.com/support).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or workflow
+      description: What are you trying to adjust or hand off to your coding agent on a local dev page?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: How should the panel, custom controls, or CLI behave?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or context
+      description: Any workarounds, framework constraints, or screenshots.

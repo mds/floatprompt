@@ -1,0 +1,123 @@
+/* FloatPrompt's stylesheet. Every rule is scoped under [data-floatprompt] and styles UI SDK's parts from their data-slot
+   and state attributes, and FloatPrompt's own parts from their floatprompt- classes and data- states. Every value is a
+   var(--fp-*): a token from tokens/tokens.json, or a value derived from tokens. */
+
+@layer ui-sdk;
+
+/* Derived: values computed from tokens only, never a number of their own. */
+[data-floatprompt] {
+  /* A right-hand icon's box: twice the icon inset wide, so the icon centered in it sits on the icon line. */
+  --fp-icon-box: calc(2 * var(--fp-icon-inset));
+  /* What a stack that opens adds after open rows: up to the 12px above a line, or to the panel's edge. */
+  --fp-open-step: calc(var(--fp-line-above) - var(--fp-line-space));
+  --fp-open-step-well: calc(var(--fp-open-step) - var(--fp-gap));
+  /* Open stack at a surface's bottom edge gets +4px (12px total) so bottom rows match the 12px left heading inset. */
+  --fp-open-step-edge: var(--fp-gap);
+  --fp-stack-top: calc(var(--fp-gap) / 2);
+  /* Takes back a stack's gap. */
+  --fp-gap-back: calc(-1 * var(--fp-gap));
+  /* The live label column: keeps every control locked to the exact 50/50 center spine (120px at 236px, scaling
+     proportionally down to 200px) while preserving the 4px --fp-text-inset on H1 headings and +8px steps per nested
+     level. */
+  --fp-live-content: calc(var(--fp-live-width, var(--fp-width)) - 2 * var(--fp-edge-x));
+  --fp-live-col: calc(min(var(--fp-label-col), calc((var(--fp-live-content) - var(--fp-label-gap)) / 2)) - var(--fp-text-inset));
+  /* The label column at each depth: shorter by the indent, so controls start on one line. */
+  --fp-label-col-1: calc(var(--fp-live-col) - var(--fp-indent));
+  --fp-label-col-2: calc(var(--fp-live-col) - 2 * var(--fp-indent));
+  --fp-label-col-3: calc(var(--fp-live-col) - 3 * var(--fp-indent));
+  --fp-label-col-4: calc(var(--fp-live-col) - 4 * var(--fp-indent));
+  /* The switch: its knob's height and corners, where it sits when on, and the margin that puts its on center on the
+     icon line. */
+  --fp-knob-height: calc(var(--fp-sw-h) - 2 * var(--fp-sw-pad));
+  --fp-knob-corner: calc(var(--fp-knob-height) / 2);
+  --fp-track-corner: calc(var(--fp-sw-h) / 2);
+  --fp-knob-on-left: calc(var(--fp-sw-w) - var(--fp-sw-pad) - var(--fp-sw-kw));
+  --fp-switch-end: calc(var(--fp-icon-inset) - var(--fp-sw-pad) - var(--fp-sw-kw) / 2 - var(--fp-sw-shift));
+  /* Heading eye and reset align on the exact 24px vertical icon rails under Grid and Target:
+     Rail 1 (12px): chevron / Comment / Close; Rail 2 (36px): Reset / Target / Comments count; Rail 3 (60px): Eye / Grid. */
+  --fp-reset-right: var(--fp-icon-box);
+  --fp-eye-right: calc(2 * var(--fp-icon-box));
+  --fp-switchend-eye-gap: calc(var(--fp-gap-back) + var(--fp-eye-gap));
+  /* The ghost's button reaches past the content edge by half its spare room and its drawing's own inset, so the ghost's
+     ink starts on the 12px text edge directly over H1 headings. Renders at 15px on Small
+     and caps at 16px on Medium and Large. */
+  --fp-ghost-ink-render: calc(var(--fp-ghost-ink) / var(--fp-scale, 1));
+  --fp-ghost-pull: calc((var(--fp-ghost-render) - var(--fp-head-btn)) / 2 - var(--fp-ghost-ink-render));
+  --fp-left-icon-pull: calc(var(--fp-ghost-pull) + var(--fp-text-inset));
+  --fp-chev-w: calc(var(--fp-chevron-width) * var(--fp-icon-cap, 1));
+  --fp-chev-h: calc(var(--fp-chevron-height) * var(--fp-icon-cap, 1));
+  --fp-tab-icon-size: calc(var(--fp-tab-icon) * var(--fp-icon-cap, 1));
+  --fp-plus-size: calc(var(--fp-spinner) * var(--fp-icon-cap, 1));
+  --fp-stack-inset: calc(var(--fp-indent) + var(--fp-text-inset));
+  /* Edit on: the grips' pink at 16% behind it. */
+  --fp-edit-on: color-mix(in srgb, var(--fp-grip) var(--fp-edit-on-mix), transparent);
+  /* Focused slider: elevated surface pill inner hairline and bar fill. */
+  --fp-slider-focus-stroke-color: color-mix(in srgb, var(--fp-text) var(--fp-slider-focus-stroke-mix), transparent);
+  --fp-slider-focus-stroke: inset 0 0 0 var(--fp-line-width) var(--fp-slider-focus-stroke-color);
+  --fp-input-focus-shadow: var(--fp-slider-focus-stroke), var(--fp-slider-focus-shadow);
+  --fp-slider-focus-fill: color-mix(in srgb, var(--fp-text) var(--fp-slider-focus-fill-mix), transparent);
+  /* The last mode's room past the icon line, and the gap between mode buttons so Grid, Comment, and Target stay locked
+     to the exact 3 vertical icon rails above Eye, Reset, and Chevron at every scale. */
+  --fp-mode-end: calc(var(--fp-icon-inset) - var(--fp-head-btn) / 2);
+  --fp-mode-pitch-gap: calc(var(--fp-icon-box) - var(--fp-head-btn));
+  /* The page's overlays (the pick's stroke and tag, the grips) sit one layer under the launcher, so they never draw over
+     the panel, whatever order their nodes are in. */
+  --fp-overlay-layer: calc(var(--fp-launcher-layer) - 1);
+  /* The spacing grips' colors, derived from the grips' pink. */
+  --fp-grip-dash: color-mix(in srgb, var(--fp-grip) var(--fp-grip-outline), transparent);
+  --fp-grip-mark-edge: 0 0 0 calc(1.5 * var(--fp-line-width)) var(--fp-pick-ink);
+  --fp-grip-mark-corner: calc(var(--fp-grip-mark-short) / 2);
+  /* A band's two long edges: top and bottom for a top or bottom side, left and right for a side. */
+  /* Under the foot's helper text, down to its buttons: two gaps. */
+  --fp-foot-step: calc(2 * var(--fp-gap));
+  /* With nothing changed, "Matches code" ends where the Reset glyph ends once something changes: the foot's gap plus the
+     Reset square's inset to its glyph, so Reset fading out never covers the words. */
+  --fp-foot-clean-gap: calc(var(--fp-gap) + (var(--fp-row) - var(--fp-mode-glyph)) / 2);
+  --fp-foot-eye-gap: calc(var(--fp-gap) / 2);
+  /* The color picker's parts are inset half a thumb, so a thumb at either end sits flush. */
+  --fp-picker-inset: calc(var(--fp-picker-thumb) / 2);
+  --fp-picker-paint: calc(-1 * var(--fp-picker-inset));
+  --fp-area-inner: calc(var(--fp-area-height) - 2 * var(--fp-picker-inset));
+  /* The closed chip, as a clip: everything but the chip's square in its corner. */
+  /* The ghost in the chip: its button centered in the chip's square. Open, it slides from the chip's middle to its
+     place in the header: 4px left of the content edge in a left corner (its ink on the edge), on the icon line in a
+     right one, in the middle of the header row at the top or the bottom. */
+  --fp-chip-inner: calc((var(--fp-chip-box) - var(--fp-head-btn)) / 2);
+  /* Several lines of text at their tallest: five lines and the field's padding. */
+  --fp-text-most: calc(5 * var(--fp-line-height) + 2 * var(--fp-gap));
+  /* The closed chip's box: its ground at rest (28px) with room all around to grow by --fp-chip-grow under the pointer, at
+     the open panel's corner. The ghost sits in its middle, still, hovered or not. */
+  --fp-chip-box: calc(var(--fp-chip) + 2 * var(--fp-chip-grow));
+  --fp-ghost-left: calc(var(--fp-edge-x) + var(--fp-left-icon-pull) + var(--fp-head-btn) / 2 - var(--fp-chip-box) / 2);
+  --fp-ghost-right: calc(var(--fp-chip-box) / 2 - var(--fp-edge-x) - var(--fp-icon-box) / 2);
+  --fp-ghost-top: calc(var(--fp-edge-y) + var(--fp-row) / 2 - var(--fp-chip-box) / 2);
+  --fp-ghost-bottom: calc(var(--fp-chip-box) / 2 - var(--fp-edge-y) - var(--fp-row) / 2);
+  /* The long list's edge: from the list's bottom down through the line under it. */
+  --fp-sizer-band: calc(var(--fp-line-above) + var(--fp-line-width));
+  /* A swatch beside two lines sits centered on the first line. */
+  --fp-swatch-to-line: calc((var(--fp-line-height) - var(--fp-swatch)) / 2);
+  /* Single vertical rail for every 12px swatch in the control column (6px concentric inside 24px rows). */
+  --fp-swatch-rail: calc((var(--fp-row) - var(--fp-swatch)) / 2);
+  /* A popup as wide as the panel's content. */
+  --fp-content-width: calc(var(--fp-width) - 2 * var(--fp-edge-x));
+  /* The tallest a launcher's panel gets: the window, less the launcher's inset at both ends. */
+  --fp-panel-max: calc(100dvh - 2 * var(--fp-launcher-inset));
+  /* From a band's content all the way to the panel's outer edge (full-bleed). */
+  --fp-gutter-back: calc(-1 * var(--fp-edge-x));
+  /* An open panel's edge strip: 8px wide straddling the edge (4px outside, 4px inside), cursor-only with no visible
+     grip pill. */
+  --fp-edge-out: calc(var(--fp-edge-grab) / -2);
+  --fp-edge-span: var(--fp-edge-grab);
+  /* The same, from a group inside a picked element: back past its stack inset too. */
+  --fp-gutter-back-inner: calc(var(--fp-gutter-back) - var(--fp-stack-inset));
+  /* Up over a band's own line: the header's line is never drawn, so its ground covers it too. */
+  --fp-line-back: calc(-1 * var(--fp-line-width));
+}
+
+
+/* Divider hierarchy: solid dividers sit at 8% contrast against surface, dashed well/hint dividers at 12% so dashed reads evenly. */
+[data-floatprompt],
+[data-floatprompt][data-theme="light"] {
+  --fp-line: color-mix(in srgb, var(--fp-sw-edge-to) 8%, var(--fp-surface));
+  --fp-line-dashed: color-mix(in srgb, var(--fp-sw-edge-to) 12%, var(--fp-surface));
+}

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FloatPrompt Playground</title>
+  <style>
+    :root {
+      --bg: #fafafa;
+      --ink: #111111;
+      --muted: #555555;
+      --accent: #3d5afe;
+      --card-bg: #ffffff;
+      --card-radius: 16px;
+      --card-pad: 24px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    .page { max-width: 960px; margin: 0 auto; padding: 64px 28px 96px; }
+    .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin: 0 0 12px; }
+    h1 { font-size: 48px; line-height: 1.05; letter-spacing: -0.03em; margin: 0 0 16px; }
+    .lead { font-size: 18px; line-height: 1.5; color: var(--muted); max-width: 560px; margin: 0 0 40px; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      border-radius: var(--card-radius);
+      padding: var(--card-pad);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+    }
+    .card h2 { font-size: 18px; margin: 0 0 8px; }
+    .card p { font-size: 14px; line-height: 1.5; color: var(--muted); margin: 0 0 18px; }
+    .btn {
+      display: inline-block;
+      padding: 9px 16px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <p class="eyebrow">FloatPrompt Playground</p>
+    <h1>Show your agent what you mean.</h1>
+    <p class="lead">FloatPrompt design tools open automatically on localhost. Click any element to tweak styles live, drop comments, snap guides, and copy structured values for your coding agent. Hide any time with <code>?float=hide</code> or <code>Cmd+Shift+F</code>.</p>
+    <section class="grid">
+      <article class="card">
+        <h2>Click any element</h2>
+        <p>Edit spacing, typography, color, layout, and text live with zero pre-wiring.</p>
+        <a class="btn" href="#try">Try Target</a>
+      </article>
+      <article class="card">
+        <h2>Drop comments</h2>
+        <p>Pin instructions, drag areas, or highlight text right on the running page.</p>
+        <a class="btn" href="#comments">Try Comments</a>
+      </article>
+      <article class="card">
+        <h2>Copy once</h2>
+        <p>Experiment live at zero token cost, then paste exact changes to your agent.</p>
+        <a class="btn" href="#copy">Try Copy</a>
+      </article>
+    </section>
+  </main>
+  <script src="../dist/floatprompt.global.js"></script>
+  <script>
+    if (window.FloatPrompt && window.FloatPrompt.floatPrompt.enabled()) {
+      window.FloatPrompt.floatPrompt("playground", {
+        panel: "FloatPrompt",
+        header: true,
+        pick: true,
+        foot: { count: 0 },
+        controls: {},
+      }, { floatprompt: false })
+    }
+  </script>
+</body>
+</html>

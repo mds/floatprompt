@@ -1,0 +1,226 @@
+{
+  "top": [
+    {
+      "type": "switch",
+      "id": "spacing",
+      "label": "Spacing grips",
+      "value": true
+    }
+  ],
+  "groups": [
+    {
+      "label": "Breakpoints",
+      "controls": [
+        {
+          "type": "slider",
+          "id": "bp-large",
+          "label": "Large",
+          "value": 1280,
+          "min": 320,
+          "max": 1920,
+          "unit": "px"
+        },
+        {
+          "type": "slider",
+          "id": "bp-medium",
+          "label": "Medium",
+          "value": 768,
+          "min": 320,
+          "max": 1920,
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "label": "Layout",
+      "controls": [
+        {
+          "type": "slider",
+          "id": "padding",
+          "label": "Padding",
+          "value": 40,
+          "min": 0,
+          "max": 96,
+          "unit": "px"
+        },
+        {
+          "type": "number",
+          "id": "columns",
+          "label": "Columns",
+          "value": 3,
+          "min": 1,
+          "max": 12
+        },
+        {
+          "type": "tabs",
+          "id": "width",
+          "label": "Width",
+          "options": [
+            "Fixed",
+            "Fill"
+          ],
+          "value": "Fixed"
+        }
+      ]
+    },
+    {
+      "label": "Typography",
+      "controls": [
+        {
+          "type": "select",
+          "id": "font",
+          "label": "Font",
+          "options": [
+            "Söhne",
+            "Söhne Mono",
+            "SF Pro",
+            "New York",
+            "Georgia"
+          ],
+          "value": "Söhne"
+        },
+        {
+          "type": "text",
+          "id": "title",
+          "label": "Title",
+          "value": "Pricing"
+        },
+        {
+          "type": "tabs",
+          "id": "align",
+          "label": "Align",
+          "options": [
+            "Left",
+            "Center",
+            "Right"
+          ],
+          "value": "Left",
+          "icons": {
+            "Left": "align-start",
+            "Center": "align-center",
+            "Right": "align-end"
+          }
+        }
+      ]
+    },
+    {
+      "label": "Fill",
+      "controls": [
+        {
+          "type": "color",
+          "id": "accent",
+          "label": "Accent",
+          "value": "#3D5AFE"
+        },
+        {
+          "type": "image",
+          "id": "image",
+          "label": "Image",
+          "images": [
+            "#3d5afe",
+            "#a77bf0",
+            "#e5484d"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Card",
+      "controls": [
+        {
+          "type": "slider",
+          "id": "radius",
+          "label": "Radius",
+          "value": 8,
+          "min": 0,
+          "max": 32,
+          "unit": "px"
+        },
+        {
+          "type": "switchgroup",
+          "id": "shadow",
+          "label": "Shadow",
+          "value": true,
+          "controls": [
+            {
+              "type": "slider",
+              "id": "shadow-y",
+              "label": "Offset Y",
+              "value": 4,
+              "min": 0,
+              "max": 24,
+              "unit": "px"
+            },
+            {
+              "type": "slider",
+              "id": "shadow-blur",
+              "label": "Blur",
+              "value": 28,
+              "min": 0,
+              "max": 64,
+              "unit": "px"
+            }
+          ]
+        },
+        {
+          "type": "switchgroup",
+          "id": "border",
+          "label": "Border",
+          "value": false,
+          "controls": [
+            {
+              "type": "slider",
+              "id": "border-width",
+              "label": "Width",
+              "value": 1,
+              "min": 0,
+              "max": 8,
+              "unit": "px"
+            }
+          ]
+        },
+        {
+          "type": "switch",
+          "id": "badge",
+          "label": "Badge",
+          "value": true
+        }
+      ]
+    },
+    {
+      "label": "Effects",
+      "open": false,
+      "changed": 1,
+      "controls": [
+        {
+          "type": "slider",
+          "id": "blur",
+          "label": "Blur",
+          "value": 12,
+          "min": 0,
+          "max": 40,
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "label": "Motion",
+      "open": false,
+      "controls": [
+        {
+          "type": "slider",
+          "id": "duration",
+          "label": "Duration",
+          "value": 300,
+          "min": 0,
+          "max": 1000,
+          "unit": "ms",
+          "step": 10
+        }
+      ]
+    }
+  ],
+  "foot": {
+    "count": 0
+  }
+}

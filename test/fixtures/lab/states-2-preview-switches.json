@@ -1,0 +1,31 @@
+{
+  "rows": [
+    {
+      "type": "select",
+      "id": "zoom",
+      "label": "Zoom",
+      "value": "2×",
+      "options": [
+        "1×",
+        "2×",
+        "4×"
+      ]
+    },
+    {
+      "type": "switch",
+      "id": "less-motion",
+      "label": "Less motion",
+      "value": false
+    },
+    {
+      "type": "switch",
+      "id": "grid",
+      "label": "Grid",
+      "value": true
+    },
+    {
+      "type": "note",
+      "text": "Hold C to see the code's look."
+    }
+  ]
+}

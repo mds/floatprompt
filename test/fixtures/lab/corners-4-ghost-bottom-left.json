@@ -1,0 +1,47 @@
+{
+  "header": true,
+  "simple": true,
+  "status": "connected",
+  "notice": "pill",
+  "corner": "bl",
+  "top": [
+    {
+      "type": "switch",
+      "id": "gcbl-sp",
+      "label": "Spacing grips",
+      "value": true
+    }
+  ],
+  "groups": [
+    {
+      "label": "Layout",
+      "open": false,
+      "controls": [
+        {
+          "type": "slider",
+          "id": "gcbl-pad",
+          "label": "Padding",
+          "value": 40,
+          "min": 0,
+          "max": 96,
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "label": "Typography",
+      "open": false,
+      "controls": [
+        {
+          "type": "slider",
+          "id": "gcbl-size",
+          "label": "Size",
+          "value": 16,
+          "min": 8,
+          "max": 72,
+          "unit": "px"
+        }
+      ]
+    }
+  ]
+}

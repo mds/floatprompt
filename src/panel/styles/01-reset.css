@@ -1,0 +1,70 @@
+/* Layer 01: Root typography, page-style isolation, [hidden] guarantees, SVG strokes, and reduced motion. */
+
+/* The root and its surface. Nothing in the panel selects, except typed inputs and notice code blocks. */
+[data-floatprompt] {
+  display: block;
+  width: max-content;
+  color: var(--fp-text);
+  font: var(--fp-font-weight) var(--fp-font-size)/var(--fp-line-height) var(--fp-font-family);
+  -webkit-user-select: none;
+  user-select: none;
+  color-scheme: dark;
+  /* A page's rules on plain elements (the root is a div) don't reach it either. */
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  /* Text settings a page sets on its body don't reach in. */
+  font-style: normal;
+  direction: ltr;
+  writing-mode: horizontal-tb;
+  white-space: normal;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+  text-align: start;
+  text-transform: none;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-indent: 0;
+}
+/* Host modal libraries (such as Radix Dialog) set `body { pointer-events: none !important }`; keep the panel
+   interactive while passive full-viewport overlays stay click-through. */
+[data-floatprompt]:not([data-floatprompt-overlay]) { pointer-events: auto !important; }
+[data-floatprompt][data-theme="light"] { color-scheme: light; }
+[data-floatprompt] *, [data-floatprompt] *::before, [data-floatprompt] *::after {
+  box-sizing: border-box;
+  letter-spacing: normal;
+  text-transform: none;
+  word-spacing: normal;
+  text-indent: 0;
+}
+/* The page's own styles never reach the panel's structure. A page rule on plain elements (`section + section { margin-top:
+   96px }`, `p { margin }`, `a { color }`) is undone here: [data-floatprompt] with :where() is 0,1,0, above any rule of
+   element names alone, and FloatPrompt's own rules come after it so page element margins never open gaps under headers. */
+[data-floatprompt] :where(section, div, span, p, h1, h2, h3, h4, h5, h6, ul, ol, li, label, a, i, small, code, strong, em) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+}
+[data-floatprompt] :is(input, textarea, [contenteditable="true"], .floatprompt-notice code) { -webkit-user-select: text; user-select: text; }
+[data-floatprompt] :is(button, input, textarea) { margin: 0; color: inherit; font: inherit; }
+[data-floatprompt] :where(button, input, textarea, svg) { min-width: 0; min-height: 0; box-shadow: none; }
+/* Hidden always hides, whatever display a part has. */
+[data-floatprompt][hidden],
+[data-floatprompt] [hidden] { display: none !important; }
+[data-floatprompt] svg { display: block; flex: none; }
+/* Unified non-scaling icon strokes: every stroked UI icon renders at the exact same pixel
+   stroke width across all viewBoxes (24, 27, 8x5) and panel sizes (Small, Medium, Large). */
+[data-floatprompt] svg[data-fp-icon="stroke"] :is(path, rect, circle, ellipse, line, polyline, polygon):not([stroke="none"]) {
+  vector-effect: non-scaling-stroke;
+  stroke-width: var(--fp-icon-stroke);
+}
+
+/* Reduced motion snaps every transition and animation. */
+@media (prefers-reduced-motion: reduce) {
+  [data-floatprompt], [data-floatprompt] *, [data-floatprompt] *::before, [data-floatprompt] *::after { transition: none !important; animation: none !important; }
+}

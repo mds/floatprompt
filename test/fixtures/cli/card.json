@@ -1,0 +1,11 @@
+{
+  "panel": "Card",
+  "controls": {
+    "padding": { "label": "Padding", "type": "slider", "value": 24, "min": 0, "max": 96, "unit": "px", "source": "src/card.css:8" },
+    "radius": { "label": "Corner radius", "type": "slider", "value": 12, "min": 0, "max": 64, "unit": "px", "source": "src/card.css:9" },
+    "visible": true,
+    "accent": { "label": "Accent", "type": "color", "value": "#3D5AFE", "source": "src/theme.css:4" },
+    "gap": { "label": "Gap", "type": "slider", "value": 16, "min": 0, "max": 64, "unit": "px", "source": "src/card.css:40" },
+    "blur": { "label": "Blur", "type": "slider", "value": 16, "min": 0, "max": 80, "unit": "px", "source": "the card's shadow" }
+  }
+}

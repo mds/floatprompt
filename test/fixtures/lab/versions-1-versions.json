@@ -1,0 +1,45 @@
+{
+  "groups": [
+    {
+      "label": "Versions",
+      "controls": [
+        {
+          "type": "choice",
+          "id": "version",
+          "name": "Versions",
+          "options": [
+            {
+              "label": "Code",
+              "desc": "As the code has it",
+              "thumb": {
+                "color": "#3d5afe",
+                "light": true
+              }
+            },
+            {
+              "label": "Version 1",
+              "desc": "3:58 PM",
+              "thumb": {
+                "color": "#111",
+                "light": true
+              }
+            },
+            {
+              "label": "Version 2",
+              "desc": "4:06 PM, edited",
+              "thumb": {
+                "color": "#a77bf0",
+                "light": true
+              }
+            }
+          ],
+          "value": "Version 2"
+        },
+        {
+          "type": "action",
+          "label": "Save version"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "top": [
+    {
+      "type": "switch",
+      "id": "f-spacing",
+      "label": "Spacing grips",
+      "value": true
+    },
+    {
+      "type": "filter",
+      "value": "rad",
+      "count": "2 of 24"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Layout",
+      "controls": [
+        {
+          "type": "slider",
+          "id": "f-corner",
+          "label": "Corner radius",
+          "value": 8,
+          "min": 0,
+          "max": 32,
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "label": "Card",
+      "controls": [
+        {
+          "type": "slider",
+          "id": "f-radius",
+          "label": "Radius",
+          "value": 12,
+          "min": 0,
+          "max": 32,
+          "unit": "px"
+        }
+      ]
+    }
+  ]
+}

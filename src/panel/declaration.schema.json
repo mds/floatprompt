@@ -1,0 +1,1601 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:floatprompt:declaration",
+  "title": "FloatPrompt declaration",
+  "description": "A plain description of a panel's controls. An agent writes it, FloatPrompt validates it against this schema before drawing, and renders each control with UI SDK parts. Pick each control by value type: a color is always a color control, a length is a slider with its unit, two short options are tabs, three or more are a vertical choice list.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "Points an editor at this schema, for checking and autocomplete.",
+      "type": "string"
+    },
+    "panel": {
+      "description": "The panel's name. A panel for one element is named for that element (Card). A panel with several is named for the page or the component.",
+      "type": "string",
+      "minLength": 1
+    },
+    "controls": {
+      "description": "The panel's controls. An object whose keys are the FloatValues' ids, or a list of controls that each carry an id.",
+      "$ref": "#/$defs/controlSet"
+    },
+    "top": {
+      "description": "Rows at the very top of the panel, above the groups: the Spacing grips switch, the filter, Pick element.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/control"
+      }
+    },
+    "groups": {
+      "description": "The panel's top-level groups, in a design tool's order: Layout, Spacing, Typography, Fill, Stroke, Effects, Motion. Each draws a ui-collapsible with its heading and chevron.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/topGroup"
+      }
+    },
+    "rows": {
+      "description": "Rows with no group around them, drawn in one stack after the groups.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/control"
+      }
+    },
+    "foot": {
+      "$ref": "#/$defs/foot"
+    },
+    "presets": {
+      "description": "Named sets of values, applied together. Each preset maps FloatValue ids to values.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/plainValue"
+        }
+      }
+    },
+    "modes": {
+      "description": "The panel's modes, each a CSS media query, like desktop and phone. Each mode keeps its own values. Two modes draw as two tabs; three or more as a vertical choice list.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "labels": {
+      "description": "How labels longer than the 72px label column show: cut with an ellipsis (the default), wrap onto two lines, fit (the column widens to the longest label), or icons for known properties.",
+      "enum": [
+        "cut",
+        "wrap",
+        "fit",
+        "icons"
+      ]
+    },
+    "header": {
+      "description": "Draws the header row: the ghost at the left and FloatPrompt's status at the right.",
+      "type": "boolean"
+    },
+    "grid": {
+      "description": "Draws the built-in Figma-style Grid layout guide section at the top of the panel. Defaults to true on panels with a header and foot; set false to omit it.",
+      "type": "boolean"
+    },
+    "motion": {
+      "description": "Dynamically adds a built-in Motion section (Play/Pause and Speed) when CSS @keyframes, WAAPI animations, playing <video>, or GSAP timelines are detected on the page. Set false to omit it.",
+      "type": "boolean"
+    },
+    "versions": {
+      "description": "Draws the built-in collapsible Versions section for saving, switching, renaming, and deleting named value snapshots. Auto-enabled when presets are declared, or toggleable anytime in Settings. Set false to omit it.",
+      "type": "boolean"
+    },
+    "pick": {
+      "description": "Draws Pick element as the panel's first row, a ui-button: press it, then click an element on the page, and the panel's contents become that element's panel (declareFrom), Pick element still first. Escape or the button again stops. Pointer-only for now.",
+      "type": "boolean"
+    },
+    "picked": {
+      "description": "The picked element's name, heading its own groups: its tag and id or classes, like h1.headline. FloatPrompt sets it when a person picks an element.",
+      "type": "string",
+      "minLength": 1
+    },
+    "same": {
+      "description": "How many elements are like the picked one, and whether its values change them all (the default) or it alone. FloatPrompt sets it when a person picks an element.",
+      "type": "object",
+      "properties": {
+        "count": { "type": "integer", "minimum": 1 },
+        "on": { "type": "boolean" }
+      },
+      "required": ["count", "on"],
+      "additionalProperties": false
+    },
+    "status": {
+      "description": "FloatPrompt's connection state shown in the header: connected, recording, off, missing, update, or hidden. With a header, the page client's live state replaces this value.",
+      "enum": [
+        "connected",
+        "recording",
+        "off",
+        "missing",
+        "update",
+        "hidden"
+      ]
+    },
+    "notice": {
+      "description": "How the header shows Get the app when FloatPrompt doesn't answer. Pill is the default.",
+      "enum": [
+        "pill"
+      ]
+    },
+    "noticeDismissed": {
+      "description": "Get the app was hidden with its x, so only the arrow that brings it back shows.",
+      "type": "boolean"
+    },
+    "corner": {
+      "description": "The corner the launcher starts in: tl, tr, br or bl. Where the person last left it on this origin wins (FloatPrompt's page client keeps it under floatprompt:indicator-corner), and with neither it starts bottom left, as the page client does. The header mirrors for the right-hand corners and moves to the bottom for the bottom corners.",
+      "enum": [
+        "tl",
+        "tr",
+        "br",
+        "bl"
+      ]
+    },
+    "simple": {
+      "description": "The simple status model: no installed check, only the status pill or Get the app. The lab draws every panel this way.",
+      "type": "boolean"
+    },
+    "pill": {
+      "description": "Shows the status as a pill with no hint row under the header.",
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "plainValue": {
+      "description": "A value as the code writes it: a number, a string, a boolean, a 2D pad { x, y }, or a spring/easing curve object.",
+      "anyOf": [
+        {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" }
+          },
+          "required": ["x", "y"],
+          "additionalProperties": false
+        },
+        {
+          "$ref": "#/$defs/springValue"
+        }
+      ]
+    },
+    "controlSet": {
+      "description": "Controls as an object keyed by id, or as a list.",
+      "type": [
+        "object",
+        "array"
+      ],
+      "if": {
+        "type": "array"
+      },
+      "then": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/control"
+        }
+      },
+      "else": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/control"
+        }
+      }
+    },
+    "foot": {
+      "description": "The panel's last rows, after a line: the count, a notice, Copy values and Set as default, then a status line once something is true.",
+      "type": "object",
+      "properties": {
+        "count": {
+          "description": "How many values differ from the code. Draws one row: \"1 value differs from the code\", or \"Every value matches the code\" at 0.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "copied": {
+          "description": "Copy values says Copied, as it does for 1.6 seconds after a click.",
+          "type": "boolean"
+        },
+        "status": {
+          "description": "The status line under Set as default, once it's true: \"Set as default at 6:42 PM\".",
+          "type": "string",
+          "minLength": 1
+        },
+        "notice": {
+          "description": "Something went wrong. Draws a notice box above the buttons.",
+          "type": "object",
+          "$ref": "#/$defs/noticeText",
+          "unevaluatedProperties": false
+        },
+        "buttons": {
+          "description": "False leaves out Copy values and Set as default.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "noticeText": {
+      "description": "Draws a notice: a box with 6px corners and the words, then a detail line in monospace. For something that went wrong.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "What happened and what to do, in plain words: \"The clipboard refused. Copy this by hand:\".",
+          "type": "string",
+          "minLength": 1
+        },
+        "detail": {
+          "description": "A detail line under it in monospace: a file:line or the exact value.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "control": {
+      "description": "One control. Its type determines which control renders for the value.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "description": "What the control draws. slider: a length, size, duration, angle, amount or ratio. number: a number that needs exact typing. switch: on or off. tabs: two short text options (<= 9 chars each), or options that are icons. choice: a vertical list of three or more options (or two options with labels > 9 chars or rich parts). select: one of many plain options, like a font family. color: any color. text and textarea: free words. filter: the panel's filter field. image: an image or background. playback: play, pause and scrub an animation. pad: a 2D X/Y pad ({ x, y }). group: a group that opens and closes. switchgroup: a group with a switch in its heading. action: a button. readonly: a value shown, not set. mixed: several picked elements disagree. note, hint and notice: words.",
+          "enum": [
+            "slider",
+            "number",
+            "switch",
+            "tabs",
+            "choice",
+            "select",
+            "color",
+            "text",
+            "textarea",
+            "filter",
+            "image",
+            "playback",
+            "pad",
+            "spring",
+            "gradient",
+            "shadows",
+            "border",
+            "token",
+            "group",
+            "switchgroup",
+            "action",
+            "readonly",
+            "mixed",
+            "note",
+            "hint",
+            "notice"
+          ]
+        },
+        "id": {
+          "description": "The FloatValue's id. In a controls object the key is the id, so an id here is for controls in a list.",
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "description": "The row's label, in the person's own words (Corner radius, not borderRadius). With no label, the key is the label.",
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "description": "Where the value lives: the file and line (src/card.css:12), or the element and CSS property it binds to. It becomes UI SDK's data-review-loc, and a FloatPrompt capture shows it beside the value.",
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "description": "A CSS selector for the element this value binds to, instead of a line of code, like .card.",
+          "type": "string",
+          "minLength": 1
+        },
+        "property": {
+          "description": "The CSS property or CSS variable this value sets on its target, like border-radius or --accent.",
+          "type": "string",
+          "minLength": 1
+        },
+        "rule": {
+          "description": "The style rule the element's value comes from, as the browser says: its selector, its stylesheet (a file's path, or <style> n), and how many elements it styles. More uses than the elements edited means a shared rule: change it only if every use should change.",
+          "type": "object",
+          "properties": {
+            "selector": { "type": "string", "minLength": 1 },
+            "sheet": { "type": "string" },
+            "uses": { "type": "integer", "minimum": 0 },
+            "context": { "type": "array", "items": { "type": "string" } },
+            "local": { "type": "string" },
+            "module": { "type": "string" },
+            "others": { "type": "array", "items": { "type": "string" } },
+            "raw": { "type": "string" },
+            "inherited": { "type": "boolean" },
+            "uncertain": { "type": "boolean" },
+            "utilityClass": { "type": "string" }
+          },
+          "required": ["selector", "sheet", "uses"],
+          "additionalProperties": false
+        },
+        "tokenRaw": { "description": "The token's text when the panel read it: the code's own form.", "type": "string" },
+        "tokenAlias": { "description": "The token the element's own rule names, when the one set is a token it's built on (--radius-lg on --radius).", "type": "string", "pattern": "^--[A-Za-z0-9_-]+$" },
+        "tokenMedia": { "description": "A token the value follows that changes in a media query: left alone, so the value is the element's own. Don't flatten the token; change it per breakpoint, or this element's own value.", "type": "string", "pattern": "^--[A-Za-z0-9_-]+$" },
+        "element": { "description": "For a token's value, the element it was picked from: target says where the token is defined, rule which of the element's rules names it.", "type": "string" },
+        "tokenSheet": { "description": "The stylesheet the token's definition is in.", "type": "string" },
+        "tokenAlso": { "description": "Other rules that define the token (a .dark override): a change to its definition here leaves them as they are.", "type": "array", "items": { "type": "string" } },
+        "tokenUnthemed": { "description": "A theme the page is in (a selector on <html>, like .dark) that doesn't define the token: changing it in :root changes the other theme too. To change only this theme, add the token under that selector.", "type": "string" },
+        "inline": { "description": "The element's own inline declaration, as written (a JSX style prop, style=\"margin-left: 12px\"): the place to change it.", "type": "string" },
+        "instances": { "description": "How many elements share the element's tag and classes, when more than the ones edited: the page showed the edited ones, but a source edit to a shared class or component changes them all.", "type": "integer", "minimum": 1 },
+        "fromBrowser": { "description": "No rule the page could read and no inline style sets this value. true: the browser's own default, so there's no line to change; add a rule where the element's styles live. \"unreadable\": the page has stylesheets FloatPrompt can't read (another origin's), and one of them may set it.", "enum": [true, "unreadable"] },
+        "tokenUses": { "description": "How many of the page's rules use the token: a change to it changes all of them.", "type": "integer", "minimum": 0 },
+        "via": {
+          "description": "How the value reaches its token when that isn't the token's own form: a color token's form, a length token's unit, a derived token's offset (the element's value less the offset is the token's).",
+          "type": "object",
+          "properties": {
+            "format": { "enum": ["oklch", "hsl-channels", "hex"] },
+            "unit": { "enum": ["px", "rem", "em"] },
+            "offset": { "type": "number" }, "em": { "type": "number" }, "lightDark": { "type": "object", "properties": { "side": { "enum": [0, 1] }, "other": { "type": "string" } }, "required": ["side", "other"], "additionalProperties": false }
+          },
+          "additionalProperties": false
+        },
+        "token": {
+          "description": "The page's token this value comes from, a CSS variable like --card-pad, when the element's own rule sets it with var(): the value then sets that token on :root, so everything using it changes, and the panel shows its name.",
+          "type": "string",
+          "pattern": "^--[A-Za-z0-9_-]+$"
+        },
+        "unit": {
+          "description": "The value's CSS unit, like px, rem, ms or deg. It shows after the number in the secondary gray. Empty for a unitless value.",
+          "type": "string"
+        },
+        "help": {
+          "description": "One short line of help, shown in a ui-tooltip on the row's label.",
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "description": "Why the row is dimmed: a value the page can't reach. The row draws at 40%, and this shows in a ui-tooltip on its label.",
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "description": "Holds the row in one look, for a reference page: hover, dragging, typing or focus.",
+          "enum": [
+            "hover",
+            "dragging",
+            "typing",
+            "focus"
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "slider"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/slider"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "number"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/number"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "switch"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/switch"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tabs"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/tabs"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "choice"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/choice"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "select"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/select"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "color"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/color"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "text"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "textarea"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "filter"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/filter"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "image"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/image"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "playback"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/playback"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "pad"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/pad"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "spring"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/spring"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "gradient"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/gradient"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "shadows"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/shadows"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "border"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/border"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "token"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/token"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "group"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/groupFields",
+            "required": [
+              "controls"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "switchgroup"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/switchgroup"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "action"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/action"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "readonly"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/readonly"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "note"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/note"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "hint"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/hint"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "notice"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/noticeText"
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "slider": {
+      "description": "Draws ui-slider in a ui-field: one 24px field holding the fill, a small grip and the exact value, right-aligned with its unit. For any length, size, duration, angle, amount or ratio. Never a text field for these.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "The current value, read from the code or the page. With target and property and no value, FloatPrompt reads the value from the page before drawing.",
+          "type": "number"
+        },
+        "min": {
+          "description": "The left end of the range.",
+          "type": "number"
+        },
+        "max": {
+          "description": "The right end of the range.",
+          "type": "number"
+        },
+        "step": {
+          "description": "Drag and Option+Arrow increment: 1 for px, 0.25 for rem and em, 10 for ms. Plain arrow keys step by whole numbers (1) and Shift+Arrow by 10 on whole-number ranges.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "marks": {
+          "description": "Values marked along the range.",
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "snap": {
+          "description": "Values the slider snaps to while dragging (a FloatPrompt slider primitive, from scrubTo).",
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "snaps": {
+          "description": "The project's own values the slider settles on: a drag within 2px of one lands on it, written as its own CSS (a token or a step of the project's scale), its name shown in the field.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "value": { "type": ["number", "string"] },
+              "name": { "type": "string", "minLength": 1 },
+              "css": { "type": "string", "minLength": 1 }
+            },
+            "required": ["value", "name", "css"],
+            "additionalProperties": false
+          }
+        },
+        "scale": {
+          "description": "How the range runs. Log suits values that span orders of magnitude.",
+          "enum": [
+            "linear",
+            "log"
+          ]
+        },
+        "presets": {
+          "description": "Values offered as a vertical list of ui-buttons beside the slider. One shows as pressed when the value matches it.",
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "typed": {
+          "description": "With state typing, the words shown in the field while typing.",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "tokens": {
+          "$ref": "#/$defs/numberTokens"
+        },
+        "sides": {
+          "description": "Each side or corner of an all-around value (plus optional corner smoothing), as its own sliders: padding's Top, Right, Bottom and Left, or radius's four corners and Smoothing. This slider sets every side/corner; a toggle shows them.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/control"
+          }
+        },
+        "sidesOpen": {
+          "description": "The sides show from the start, as they do when the page's sides differ.",
+          "type": "boolean"
+        },
+        "sidesMode": {
+          "description": "Initial grouping for sides: all four linked (all), horizontal/vertical pairs (axes), or each side (sides).",
+          "enum": ["all", "axes", "sides"]
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "if": {
+        "not": {
+          "required": [
+            "target",
+            "property"
+          ]
+        }
+      },
+      "then": {
+        "required": [
+          "value"
+        ]
+      }
+    },
+    "number": {
+      "description": "Draws ui-number-input with its scrub area: a field to type an exact value, with the label as the drag handle. For a number that needs exact typing, like a column count or a z-index.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "The current value. With target and property and no value, FloatPrompt reads the value from the page before drawing.",
+          "type": "number"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "tokens": {
+          "$ref": "#/$defs/numberTokens"
+        }
+      },
+      "if": {
+        "not": {
+          "required": [
+            "target",
+            "property"
+          ]
+        }
+      },
+      "then": {
+        "required": [
+          "value"
+        ]
+      }
+    },
+    "switch": {
+      "description": "Draws ui-switch at the row's right end. For anything on or off. Never a choice of On and Off, never a checkbox.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "On (true) or off (false).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "value"
+      ]
+    },
+    "tabs": {
+      "description": "Draws ui-segmented-control. Two short text options (<= 9 characters each; longer labels auto-stack vertically as a choice list), or two to five options that are icons (Align's left, center and right). Three or more words are never tabs; they're a choice.",
+      "type": "object",
+      "properties": {
+        "options": {
+          "description": "The options: words, or words with the value each sets. With icons, each option's words stay as its icon's accessible name.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/optionWords"
+          },
+          "minItems": 2
+        },
+        "value": {
+          "description": "The chosen option's value (its label when it has no value).",
+          "type": "string"
+        },
+        "icons": {
+          "description": "A Lucide icon name for each option, keyed by its value, which makes these icon tabs, like Figma's Align.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "full": {
+          "description": "The tabs take the row's full width, with no label column.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "options",
+        "value"
+      ],
+      "if": {
+        "not": {
+          "required": [
+            "icons"
+          ]
+        }
+      },
+      "then": {
+        "properties": {
+          "options": {
+            "type": "array",
+            "maxItems": 2
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "options": {
+            "type": "array",
+            "maxItems": 5
+          }
+        }
+      }
+    },
+    "choiceOption": {
+      "description": "One option in a choice list: its words, or an object with its parts.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "properties": {
+            "heading": {
+              "description": "A heading inside the list, in the secondary gray, 16px tall. Not an option.",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "heading"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "label": {
+              "description": "The option's name.",
+              "type": "string",
+              "minLength": 1
+            },
+            "value": {
+              "description": "The value this option sets, when it isn't its label: a CSS keyword, for one. The store, the page and FloatData hold it.",
+              "type": "string",
+              "minLength": 1
+            },
+            "desc": {
+              "description": "A second line under the name, in the secondary gray.",
+              "type": "string"
+            },
+            "thumb": {
+              "$ref": "#/$defs/thumb"
+            },
+            "swatch": {
+              "description": "A 12px color swatch before the name.",
+              "type": "string",
+              "minLength": 1
+            },
+            "icon": {
+              "description": "The icon drawn for this option (built-in icon name or inline <svg>). When every option in a choice provides an icon with no desc/end/thumb/swatch, FloatPrompt renders an icon-only tile grid with tooltips.",
+              "type": "string",
+              "minLength": 1
+            },
+            "end": {
+              "description": "A note at the right end, in the secondary gray, like in code or suggested.",
+              "type": "string"
+            },
+            "disabled": {
+              "description": "A ruled-out option, drawn at 40%.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "thumb": {
+      "description": "A thumbnail before the option's name, 36 by 24px (21 by 14px in compact rows): an image's address, or a color standing in for one.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "properties": {
+            "color": {
+              "description": "The thumbnail's color.",
+              "type": "string",
+              "minLength": 1
+            },
+            "light": {
+              "description": "Draws the thumbnail on a light ground.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "color"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "choice": {
+      "description": "Draws a vertical choice list (ui-radio-group), 4px between options; the chosen one gets the lighter fill. The default for picking one of three or more options. A list longer than its cap scrolls inside ui-scroll-area, with floatprompt-sizer as the edge below.",
+      "type": "object",
+      "properties": {
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/choiceOption"
+          },
+          "minItems": 1
+        },
+        "value": {
+          "description": "The chosen option's value (its label when it has no value).",
+          "type": "string"
+        },
+        "name": {
+          "description": "The list's accessible name, for a full-width list with no label.",
+          "type": "string",
+          "minLength": 1
+        },
+        "layout": {
+          "description": "compact: one 24px row per option with a small thumbnail, for long lists of named things. scroll: full-size rows scrolling inside. strip: thumbnails side by side, only where the picture alone tells options apart. icons: icon-only tile grid with tooltips (automatic when every option has an icon and no desc/end/thumb/swatch).",
+          "enum": [
+            "compact",
+            "scroll",
+            "strip",
+            "icons"
+          ]
+        },
+        "cap": {
+          "description": "How many rows show before the list scrolls inside, like 6.5, so the cut says there's more.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "options",
+        "value"
+      ]
+    },
+    "select": {
+      "description": "Draws ui-select, a dropdown. For one of many plain options, like a font family. A short list is a choice.",
+      "type": "object",
+      "properties": {
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/optionWords"
+          },
+          "minItems": 1
+        },
+        "groups": {
+          "description": "The options in labeled groups, with a separator between groups.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/optionWords"
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "label",
+              "options"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "value": {
+          "description": "The chosen option's value (its label when it has no value).",
+          "type": "string"
+        },
+        "faces": {
+          "description": "A font-family for each option, so fonts show in their own face.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "options"
+          ]
+        },
+        {
+          "required": [
+            "groups"
+          ]
+        }
+      ]
+    },
+    "color": {
+      "description": "Draws a color field (a swatch and the value) that opens ui-color-picker in a ui-popover. For every color: hex, rgb, hsl, oklch, a named color, or a CSS variable holding one. Never a text field.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "The current color, as the code writes it. With target and property and no value, FloatPrompt reads the value from the page before drawing. A value that is only the variable itself, like var(--accent), is read from the page too.",
+          "type": "string",
+          "minLength": 1
+        },
+        "alpha": {
+          "description": "The picker shows its alpha slider. True when the value has alpha.",
+          "type": "boolean"
+        },
+        "follows": {
+          "description": "The color follows another control's color: the row shows its swatch and \"Follows\" that control.",
+          "type": "string",
+          "minLength": 1
+        },
+        "snaps": {
+          "description": "The project's palette the color settles on: on one of its tokens' colors (value is the hex), it's written as its CSS (var(--blue-9)), its name shown in the field.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "value": { "type": ["number", "string"] },
+              "name": { "type": "string", "minLength": 1 },
+              "css": { "type": "string", "minLength": 1 }
+            },
+            "required": ["value", "name", "css"],
+            "additionalProperties": false
+          }
+        },
+        "swatchOf": {
+          "description": "With follows, the color its swatch shows.",
+          "type": "string",
+          "minLength": 1
+        },
+        "expr": {
+          "description": "The color is an expression, like color-mix(), shown read only.",
+          "type": "string",
+          "minLength": 1
+        },
+        "tokens": {
+          "$ref": "#/$defs/colorTokens"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "follows"
+          ]
+        },
+        {
+          "required": [
+            "expr"
+          ]
+        },
+        {
+          "required": [
+            "target",
+            "property"
+          ]
+        }
+      ]
+    },
+    "text": {
+      "description": "Draws ui-input (text) or ui-textarea (textarea) in a ui-field, left-aligned. For free words: a title, a label, a line of copy. Never for a number, a length, a color or a choice.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "The current words. With target and property and no value, FloatPrompt reads the value from the page before drawing.",
+          "type": "string"
+        },
+        "full": {
+          "description": "The field takes the row's full width, with no label column: for words its heading already names, like an element's Content. Its label stays its name.",
+          "type": "boolean"
+        }
+      },
+      "if": {
+        "not": {
+          "required": [
+            "target",
+            "property"
+          ]
+        }
+      },
+      "then": {
+        "required": [
+          "value"
+        ]
+      }
+    },
+    "filter": {
+      "description": "Draws the panel's filter: a full-width ui-input with Filter as its placeholder, and the count of matches inside its right end.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "The words typed so far.",
+          "type": "string"
+        },
+        "count": {
+          "description": "The count of matches, like 2 of 24.",
+          "type": "string"
+        }
+      }
+    },
+    "image": {
+      "description": "Draws a horizontal ui-radio-group of 12px image squares, with ui-file-input's plus at the right end to choose a file. For an image or a background.",
+      "type": "object",
+      "properties": {
+        "images": {
+          "description": "The images offered: their addresses, or colors standing in for them.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "value": {
+          "description": "The chosen image: its place in the list, or its address.",
+          "type": [
+            "integer",
+            "string"
+          ]
+        }
+      },
+      "required": [
+        "images"
+      ]
+    },
+    "playback": {
+      "description": "Draws one playback row: a play and pause floatprompt-toggle, a floatprompt-slider scrubber and the time. For a motion group, with Speed, Loop, Duration and Easing as rows under it.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "Where the playhead is, in seconds.",
+          "type": "number",
+          "minimum": 0
+        },
+        "max": {
+          "description": "The animation's length, in seconds.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "value",
+        "max"
+      ]
+    },
+    "padAxis": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 3,
+          "maxItems": 4
+        },
+        {
+          "type": "object",
+          "properties": {
+            "value": { "type": "number" },
+            "min": { "type": "number" },
+            "max": { "type": "number" },
+            "step": { "type": "number", "exclusiveMinimum": 0 },
+            "unit": { "type": "string" },
+            "label": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "pad": {
+      "description": "Draws a 2D draggable grid pad for coupled { x, y } numeric values (e.g. position, shadow offset, duration/bounce), with Shift axis-lock, double-click reset, and X/Y readouts.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "object",
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" }
+          },
+          "required": ["x", "y"],
+          "additionalProperties": false
+        },
+        "x": { "$ref": "#/$defs/padAxis" },
+        "y": { "$ref": "#/$defs/padAxis" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "step": { "type": "number", "exclusiveMinimum": 0 },
+        "unit": { "type": "string" },
+        "labels": {
+          "type": "object",
+          "properties": {
+            "x": { "type": "string", "minLength": 1 },
+            "y": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        },
+        "full": { "type": "boolean" },
+        "invertY": { "type": "boolean" }
+      }
+    },
+    "springValue": {
+      "description": "A spring or cubic-bezier easing value: Time spring, Physics spring, or Cubic bezier.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "spring" },
+            "visualDuration": { "type": "number", "exclusiveMinimum": 0 },
+            "bounce": { "type": "number", "minimum": -1, "exclusiveMaximum": 1 }
+          },
+          "required": ["type", "visualDuration", "bounce"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "spring" },
+            "stiffness": { "type": "number", "exclusiveMinimum": 0 },
+            "damping": { "type": "number", "minimum": 0 },
+            "mass": { "type": "number", "exclusiveMinimum": 0 }
+          },
+          "required": ["type", "stiffness", "damping", "mass"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "cubic" },
+            "duration": { "type": "number", "exclusiveMinimum": 0 },
+            "curve": {
+              "type": "array",
+              "items": { "type": "number" },
+              "minItems": 4,
+              "maxItems": 4
+            }
+          },
+          "required": ["type", "duration", "curve"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "spring": {
+      "description": "Draws a compact motion curve row with mini sparkline, expanding inline into a Time / Physics / Cubic curve editor with live SVG graph and parameter bars.",
+      "type": "object",
+      "properties": {
+        "value": { "$ref": "#/$defs/springValue" },
+        "mode": { "enum": ["time", "physics", "cubic"] },
+        "visualDuration": { "type": "number", "exclusiveMinimum": 0 },
+        "bounce": { "type": "number", "minimum": -1, "exclusiveMaximum": 1 },
+        "stiffness": { "type": "number", "exclusiveMinimum": 0 },
+        "damping": { "type": "number", "minimum": 0 },
+        "mass": { "type": "number", "exclusiveMinimum": 0 },
+        "duration": { "type": "number", "exclusiveMinimum": 0 },
+        "curve": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "open": { "type": "boolean" }
+      }
+    },
+    "groupFields": {
+      "description": "Draws ui-collapsible: a 24px heading with its chevron, and its rows indented 8px. A group inside a group is a well, between dashed lines. Keep nesting at most two levels deep (top group -> well -> rows).",
+      "type": "object",
+      "properties": {
+        "controls": {
+          "description": "The group's controls.",
+          "$ref": "#/$defs/controlSet"
+        },
+        "open": {
+          "description": "False starts the group closed. Groups start open.",
+          "type": "boolean"
+        },
+        "changed": {
+          "description": "How many of its values changed, shown as \"N changed\" while the group is closed.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "reset": {
+          "description": "Offers Reset in the heading, shown while the heading is hovered.",
+          "type": "boolean"
+        },
+        "versions": {
+          "description": "Shows a scoped collapsible Versions section inside this group, tracking only this group's controls.",
+          "type": "boolean"
+        },
+        "presets": {
+          "description": "Named locked preset versions scoped to this group's control ids (auto-enables versions inside the group).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/$defs/plainValue"
+            }
+          }
+        }
+      }
+    },
+    "gradient": {
+      "description": "Interactive linear/radial multi-stop gradient editor.",
+      "type": "object",
+      "properties": {
+        "value": { "type": "string" },
+        "open": { "type": "boolean" }
+      },
+      "required": ["value"]
+    },
+    "shadows": {
+      "description": "Multi-layer CSS box-shadow stack with per-layer visibility and color picker.",
+      "type": "object",
+      "properties": {
+        "value": { "type": "string" }
+      },
+      "required": ["value"]
+    },
+    "border": {
+      "description": "Combined border/stroke control switching between uniform all-sides and individual top/right/bottom/left borders.",
+      "type": "object",
+      "properties": {
+        "value": { "type": "string" },
+        "mode": { "enum": ["all", "sides"] }
+      },
+      "required": ["value"]
+    },
+    "token": {
+      "description": "Inline collapsible searchable CSS variable / design token picker with live swatches and resolved values.",
+      "type": "object",
+      "properties": {
+        "value": { "type": "string" },
+        "open": { "type": "boolean" },
+        "tokens": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "value": { "type": "string" },
+              "group": { "type": "string" },
+              "swatch": { "type": "string" }
+            },
+            "required": ["name", "value"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["value", "tokens"]
+    },
+    "topGroup": {
+      "description": "A top-level group. Its type is group, and can be left out here.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "group"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "description": "The group's heading, in the text color, weight 500.",
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "description": "Optional CSS selector identifying the element(s) this group's controls affect, so picking a matching element surfaces these controls inside the picked element's panel.",
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "help": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "$ref": "#/$defs/groupFields",
+      "required": [
+        "label",
+        "controls"
+      ],
+      "unevaluatedProperties": false
+    },
+    "switchgroup": {
+      "description": "Draws a well with its switch (ui-switch) in the heading, for a group that's on or off, like a shadow that can be turned off. Off hides its rows and keeps their values.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "On (true) shows the rows; off (false) hides them.",
+          "type": "boolean"
+        },
+        "controls": {
+          "$ref": "#/$defs/controlSet"
+        }
+      },
+      "required": [
+        "value",
+        "controls"
+      ]
+    },
+    "action": {
+      "description": "Draws ui-button, 32px tall and full width, that runs a callback. It shows a pending state while its action runs.",
+      "type": "object",
+      "properties": {
+        "pending": {
+          "description": "The action is running: a small spinner and the words in the secondary gray.",
+          "type": "boolean"
+        }
+      }
+    },
+    "readonly": {
+      "description": "Draws a value shown, not set, like a height set by the content.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": [
+            "string",
+            "number"
+          ]
+        }
+      },
+      "required": [
+        "value"
+      ]
+    },
+    "note": {
+      "description": "Draws plain words in the label gray, with no box.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "hint": {
+      "description": "Draws a full 24px row behind a dashed line under the header, in the label gray.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "numberTokens": {
+      "description": "The site's design tokens on this value's scale, by name, each in the control's unit, like { \"--space-4\": 16, \"--space-6\": 24 }. Offered as a hint, never required: any value in the range can still be set. declareFrom writes them when the page's value matches one, and an agent writes changed values back to the matching token.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "colorTokens": {
+      "description": "The site's color tokens, by name, like { \"--accent\": \"#3D5AFE\" }. The picker offers them as swatches; a custom color is always allowed. An agent writes a color set as default to the token that holds it.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "optionWords": {
+      "description": "One option as its words, or as its words and the value it sets where they differ, like { \"label\": \"Space between\", \"value\": \"space-between\" }. The store, the page and FloatData hold the value; people see the label.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "properties": {
+            "label": {
+              "description": "The option's words, in the person's own.",
+              "type": "string",
+              "minLength": 1
+            },
+            "value": {
+              "description": "The value it sets, when it isn't its label: a CSS keyword, for one.",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

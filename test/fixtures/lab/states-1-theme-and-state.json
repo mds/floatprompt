@@ -1,0 +1,40 @@
+{
+  "rows": [
+    {
+      "type": "choice",
+      "id": "page-theme",
+      "label": "Theme",
+      "options": [
+        "System",
+        "Light",
+        "Dark"
+      ],
+      "value": "System"
+    },
+    {
+      "type": "select",
+      "id": "state",
+      "label": "State",
+      "value": "Hover",
+      "options": [
+        "None",
+        "Hover",
+        "Pressed",
+        "Focus",
+        "Disabled"
+      ]
+    },
+    {
+      "type": "select",
+      "id": "ground",
+      "label": "Ground",
+      "value": "Photo",
+      "options": [
+        "Page",
+        "White",
+        "Black",
+        "Photo"
+      ]
+    }
+  ]
+}

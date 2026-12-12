@@ -1,0 +1,34 @@
+{
+  "rows": [
+    {
+      "type": "select",
+      "id": "device",
+      "label": "Device",
+      "value": "iPhone 17 Pro",
+      "options": [
+        "iPhone 17 Pro",
+        "iPhone 17",
+        "iPhone SE",
+        "Pixel 10"
+      ]
+    },
+    {
+      "type": "switch",
+      "id": "statusbar",
+      "label": "Status bar",
+      "value": true
+    },
+    {
+      "type": "switch",
+      "id": "homebar",
+      "label": "Home bar",
+      "value": true
+    },
+    {
+      "type": "switch",
+      "id": "browserbar",
+      "label": "Browser bar",
+      "value": false
+    }
+  ]
+}

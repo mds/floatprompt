@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+set -eu
+npm run lint:css
+npm run lint:markup
+npm run lint:docs
+npx vitest run test/skill-parity.test.ts test/lint.test.ts

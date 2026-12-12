@@ -1,0 +1,84 @@
+{
+  "groups": [
+    {
+      "label": "Pages",
+      "controls": [
+        {
+          "type": "group",
+          "label": "Round 7",
+          "controls": [
+            {
+              "type": "choice",
+              "id": "page7",
+              "name": "Round 7 pages",
+              "options": [
+                {
+                  "label": "Every piece",
+                  "desc": "All the parts, one sheet",
+                  "thumb": {
+                    "color": "#3d5afe"
+                  }
+                },
+                {
+                  "label": "In full panels",
+                  "desc": "Over a site",
+                  "thumb": {
+                    "color": "#111",
+                    "light": true
+                  }
+                }
+              ],
+              "value": "Every piece"
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "label": "Round 6",
+          "open": false,
+          "controls": [
+            {
+              "type": "choice",
+              "id": "page6",
+              "name": "Round 6 pages",
+              "options": [
+                {
+                  "label": "Wells",
+                  "desc": "Three looks",
+                  "thumb": {
+                    "color": "#e4e4e4",
+                    "light": true
+                  }
+                }
+              ],
+              "value": "Wells"
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "label": "Round 5",
+          "open": false,
+          "controls": [
+            {
+              "type": "choice",
+              "id": "page5",
+              "name": "Round 5 pages",
+              "options": [
+                {
+                  "label": "Palette",
+                  "desc": "Neutral grays",
+                  "thumb": {
+                    "color": "#e4e4e4",
+                    "light": true
+                  }
+                }
+              ],
+              "value": "Palette"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "panel": "Rich Controls",
+  "header": true,
+  "groups": [
+    {
+      "label": "Appearance",
+      "open": true,
+      "controls": {
+        "gradient": {
+          "type": "gradient",
+          "label": "Gradient",
+          "value": "linear-gradient(135deg, #FF24BD 0%, #3D5AFE 100%)",
+          "open": true,
+          "target": ".card",
+          "property": "background-image",
+          "source": "src/card.css:4"
+        },
+        "shadows": {
+          "type": "shadows",
+          "label": "Shadows",
+          "value": "0px 2px 6px 0px #0000001A, 0px 12px 32px -4px #00000033",
+          "target": ".card",
+          "property": "box-shadow",
+          "source": "src/card.css:8"
+        },
+        "border": {
+          "type": "border",
+          "label": "Border",
+          "value": "1px solid #FFFFFF24",
+          "mode": "all",
+          "target": ".card",
+          "property": "border",
+          "source": "src/card.css:12"
+        },
+        "spaceToken": {
+          "type": "token",
+          "label": "Token",
+          "value": "--space-4",
+          "tokens": [
+            { "name": "--space-2", "value": "8px", "group": "Spacing" },
+            { "name": "--space-4", "value": "16px", "group": "Spacing" },
+            { "name": "--accent", "value": "#3D5AFE", "group": "Colors", "swatch": "#3D5AFE" }
+          ],
+          "source": "src/tokens.css:4"
+        }
+      }
+    }
+  ],
+  "foot": { "count": 0 }
+}

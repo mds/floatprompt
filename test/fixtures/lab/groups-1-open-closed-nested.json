@@ -1,0 +1,65 @@
+{
+  "groups": [
+    {
+      "label": "Layout",
+      "open": false,
+      "changed": 2,
+      "controls": [
+        {
+          "type": "slider",
+          "id": "g-pad",
+          "label": "Padding",
+          "value": 40,
+          "min": 0,
+          "max": 96,
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "label": "Effects",
+      "controls": [
+        {
+          "type": "group",
+          "label": "Shadow",
+          "controls": [
+            {
+              "type": "slider",
+              "id": "g-y",
+              "label": "Y",
+              "value": 4,
+              "min": 0,
+              "max": 24,
+              "unit": "px"
+            },
+            {
+              "type": "slider",
+              "id": "g-blur",
+              "label": "Blur",
+              "value": 28,
+              "min": 0,
+              "max": 64,
+              "unit": "px"
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "label": "Glow",
+          "open": false,
+          "controls": [
+            {
+              "type": "slider",
+              "id": "g-glow",
+              "label": "Size",
+              "value": 8,
+              "min": 0,
+              "max": 32,
+              "unit": "px"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

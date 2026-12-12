@@ -1,0 +1,51 @@
+{
+  "groups": [
+    {
+      "label": "Presets",
+      "controls": [
+        {
+          "type": "choice",
+          "id": "preset",
+          "name": "Presets",
+          "options": [
+            {
+              "label": "Airy",
+              "desc": "48 and 24",
+              "thumb": {
+                "color": "#3d5afe",
+                "light": true
+              },
+              "end": "current"
+            },
+            {
+              "label": "Compact",
+              "desc": "24 and 12",
+              "thumb": {
+                "color": "#3d5afe",
+                "light": true
+              }
+            },
+            {
+              "label": "Dense",
+              "desc": "16 and 8",
+              "thumb": {
+                "color": "#3d5afe",
+                "light": true
+              }
+            }
+          ],
+          "value": "Airy"
+        },
+        {
+          "type": "slider",
+          "id": "pr-radius",
+          "label": "Radius",
+          "value": 8,
+          "min": 0,
+          "max": 32,
+          "unit": "px"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FloatPrompt declareFrom test</title>
+<style id="site">
+  /* A site's own styles: its tokens on :root, and a pricing card that uses them. */
+  :root {
+    --accent: #3d5afe;
+    --ink: #111111;
+    --paper: #ffffff;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-4: 1rem;
+    --space-6: 24px;
+    --radius-md: 12px;
+    --radius-lg: 20px;
+  }
+  body { margin: 0; padding: 24px; background: #333; font: 16px/1.5 system-ui, sans-serif; }
+  .pricing { display: flex; gap: var(--space-6); }
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    width: 240px;
+    padding: 24px;
+    border: 1px solid var(--ink);
+    border-radius: 12px;
+    background: var(--paper);
+    color: var(--ink);
+    font-weight: 500;
+    line-height: 24px;
+  }
+  .card .buy { padding: 8px 16px; border-radius: 6px; background: var(--accent); color: var(--paper); }
+</style>
+</head>
+<body>
+<section class="pricing">
+  <div class="card">Starter<span class="buy">Buy</span></div>
+  <div class="card" data-floatid="pro-card">Pro<span class="buy">Buy</span></div>
+</section>
+<script src="../../dist/floatprompt.global.js"></script>
+</body>
+</html>

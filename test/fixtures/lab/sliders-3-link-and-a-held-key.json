@@ -1,0 +1,47 @@
+{
+  "rows": [
+    {
+      "type": "slider",
+      "id": "w",
+      "label": "Width",
+      "value": 320,
+      "min": 0,
+      "max": 960,
+      "unit": "px"
+    },
+    {
+      "type": "slider",
+      "id": "h",
+      "label": "Height",
+      "value": 320,
+      "min": 0,
+      "max": 960,
+      "unit": "px"
+    },
+    {
+      "type": "switch",
+      "id": "link",
+      "label": "Link",
+      "value": true
+    },
+    {
+      "type": "slider",
+      "id": "lh",
+      "label": "Line height",
+      "value": 1.4,
+      "min": 1,
+      "max": 2,
+      "unit": "",
+      "step": 0.05
+    },
+    {
+      "type": "slider",
+      "id": "size-s",
+      "label": "Size S",
+      "value": 20,
+      "min": 8,
+      "max": 72,
+      "unit": "px"
+    }
+  ]
+}

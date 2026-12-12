@@ -1,0 +1,25 @@
+{
+  "rows": [
+    {
+      "type": "slider",
+      "id": "e-modal",
+      "label": "Modal width",
+      "value": 480,
+      "min": 240,
+      "max": 960,
+      "unit": "px",
+      "reason": "No element on this page matches .modal."
+    },
+    {
+      "type": "color",
+      "id": "e-hover",
+      "label": "Secondary button hover",
+      "value": "#313131",
+      "help": "Secondary button hover"
+    },
+    {
+      "type": "notice",
+      "text": "Couldn't draw 2 controls. Size has no range. Tone has no options."
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+/* A stand-in for a site's stylesheet, for the floatprompt command's tests: the card's values sit on lines 8 to 11. */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  background: var(--accent);
+  color: #111111;
+  padding: 24px;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px #00000033;
+  gap: 16px;
+}

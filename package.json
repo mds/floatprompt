@@ -1,0 +1,181 @@
+{
+  "name": "floatprompt",
+  "version": "2.0.0",
+  "description": "Visually adjust your live development pages. Copy exact file changes for any coding agent, in your own classes and tokens. Free, MIT, dev builds only. Also connects to the FloatPrompt Mac app for lightning fast parameter reading, copying and pasting for your agent.",
+  "license": "MIT",
+  "author": "MDS (https://x.com/mds)",
+  "homepage": "https://github.com/mds/floatprompt#readme",
+  "bugs": {
+    "url": "https://github.com/mds/floatprompt/issues"
+  },
+  "keywords": [
+    "visual-editor",
+    "design-tools",
+    "devtools",
+    "tailwind",
+    "react",
+    "vite",
+    "nextjs",
+    "ai-agent"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mds/floatprompt.git"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "sideEffects": [
+    "./dist/index.js",
+    "./dist/floatprompt.global.js",
+    "./dist/floatprompt.global.min.js",
+    "./src/floatprompt.js",
+    "*.css"
+  ],
+  "files": [
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "THIRD_PARTY_NOTICES",
+    "bin",
+    "dist",
+    "floatprompt.md",
+    "skills",
+    "src/floatprompt.js"
+  ],
+  "bin": {
+    "floatprompt": "./bin/floatprompt.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "production": "./dist/noop.js",
+      "default": "./dist/index.js"
+    },
+    "./auto": {
+      "types": "./dist/panel/auto.d.ts",
+      "production": "./dist/production.js",
+      "default": "./dist/auto.js"
+    },
+    "./panel": {
+      "types": "./dist/panel/index.d.ts",
+      "production": "./dist/production.js",
+      "default": "./dist/panel.js"
+    },
+    "./production": {
+      "types": "./dist/panel/production.d.ts",
+      "default": "./dist/production.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "production": "./dist/react-noop.js",
+      "default": "./dist/react.js"
+    },
+    "./next": {
+      "types": "./dist/next.d.ts",
+      "production": "./dist/react-noop.js",
+      "default": "./dist/next.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.js"
+    },
+    "./vue": {
+      "types": "./dist/vue.d.ts",
+      "production": "./dist/vue-noop.js",
+      "default": "./dist/vue.js"
+    },
+    "./svelte": {
+      "types": "./dist/svelte.svelte.d.ts",
+      "production": "./dist/svelte-noop.js",
+      "svelte": "./dist/svelte.svelte.js",
+      "default": "./dist/svelte.svelte.js"
+    },
+    "./solid": {
+      "types": "./dist/solid.d.ts",
+      "production": "./dist/solid-noop.js",
+      "default": "./dist/solid.js"
+    },
+    "./floatprompt.js": "./src/floatprompt.js",
+    "./global.js": "./dist/floatprompt.global.js",
+    "./global.min.js": "./dist/floatprompt.global.min.js",
+    "./floatprompt.css": "./dist/floatprompt.css",
+    "./declaration.schema.json": "./dist/declaration.schema.json",
+    "./floatdata.schema.json": "./dist/floatdata.schema.json",
+    "./skills/floatprompt-panel/SKILL.md": "./skills/floatprompt-panel/SKILL.md",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.19",
+    "@ui-sdk/web": "0.1.0-beta.19"
+  },
+  "peerDependencies": {
+    "next": ">=14",
+    "react": ">=18",
+    "solid-js": ">=1.8",
+    "svelte": ">=5",
+    "vite": ">=5",
+    "vue": ">=3"
+  },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    },
+    "svelte": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "26.6.11",
+    "@types/react": "^19.0.0",
+    "ajv": "8.20.0",
+    "esbuild": "0.28.2",
+    "lucide": "1.72.0",
+    "react": "^19.0.0",
+    "solid-js": "^1.9.5",
+    "style-dictionary": "^5.0.0",
+    "stylelint": "18.1.0",
+    "stylelint-declaration-strict-value": "1.13.0",
+    "svelte": "^5.0.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2",
+    "vue": "^3.5.0"
+  },
+  "scripts": {
+    "build:tokens": "node tokens/build.mjs",
+    "build": "npm run build:tokens && node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "sync-client": "node scripts/sync-client.mjs",
+    "lint": "npm run lint:css && npm run lint:markup && npm run lint:docs && npm run typecheck",
+    "lint:css": "stylelint \"src/panel/styles/*.css\" --allow-empty-input",
+    "lint:markup": "node scripts/check-markup.mjs",
+    "lint:docs": "node scripts/code-map.mjs --check",
+    "docs:map": "node scripts/code-map.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:package": "node --test test/package.test.js",
+    "test:unit": "vitest run",
+    "test:browser": "playwright test",
+    "test": "npm run test:package && npm run test:unit && npm run test:browser",
+    "check:tarball": "node scripts/check-tarball.mjs",
+    "check": "npm run build && npm run lint && npm run test:package && npm run test:unit && npm run check:tarball"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "tag": "latest"
+  }
+}

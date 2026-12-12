@@ -1,0 +1,558 @@
+/* Layer 06: Page-level overlays: pick outline and tag, spacing grips, layout grid, X-Ray, rulers, and page comments. */
+
+/* Hover and selected element outline for Target and Comments: one shared look. A 2px rounded stroke in grip pink with
+   a tag naming the element. Decorative overlay rendered in viewport pixels (--fp-live-pick-*) underneath the launcher. */
+:is([data-floatprompt="pick-outline"], [data-floatprompt="pick-selection"], [data-floatprompt="comment-outline"]) {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--fp-overlay-layer);
+  box-sizing: border-box;
+  width: var(--fp-live-pick-w);
+  height: var(--fp-live-pick-h);
+  margin: 0;
+  border: calc(2 * var(--fp-line-width)) solid var(--fp-grip);
+  border-radius: var(--fp-pick-corner);
+  background: transparent !important;
+  pointer-events: none;
+  translate: var(--fp-live-pick-x) var(--fp-live-pick-y);
+}
+/* Smooth hover outline glide between elements: snaps on first show, scroll, resize, and prefers-reduced-motion; glides
+   smoothly when moving between hovered elements. */
+:is([data-floatprompt="pick-outline"], [data-floatprompt="comment-outline"])[data-glide] {
+  transition: translate var(--fp-grip-time) var(--fp-ease), width var(--fp-grip-time) var(--fp-ease), height var(--fp-grip-time) var(--fp-ease);
+  will-change: translate, width, height;
+}
+[data-floatprompt]:is([data-floatprompt="pick-outline"], [data-floatprompt="pick-selection"], [data-floatprompt="comment-outline"])[hidden] { display: none; }
+
+/* On-page spacing grips: each padding and margin side renders as a faint band at rest; when hovered or dragged, it
+   shows diagonal stripes, strong long edges, its pixel value, and a resize cursor. Thin bands place their value beside
+   the band. */
+[data-floatprompt="grips"] { position: fixed; inset: 0; z-index: var(--fp-overlay-layer); background: transparent !important; pointer-events: none; }
+[data-floatprompt="grips"][data-preview] .floatprompt-grip { pointer-events: none; }
+[data-floatprompt] .floatprompt-grip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--fp-live-grip-w);
+  height: var(--fp-live-grip-h);
+  background: var(--fp-grip-fill);
+  pointer-events: auto;
+  touch-action: none;
+  translate: var(--fp-live-grip-x) var(--fp-live-grip-y);
+}
+/* Plain two-way resize cursor along the grip axis so drag direction is always unambiguous. */
+[data-floatprompt] .floatprompt-grip[data-axis="x"] { cursor: ew-resize; }
+[data-floatprompt] .floatprompt-grip[data-axis="y"] { cursor: ns-resize; }
+/* While picking or commenting, the page is all one arrow; FloatPrompt's own panel, pins, and grips keep their cursors.
+   Comment mode never shows spacing grips. A grip's drag, below, comes later and wins. */
+html[data-floatprompt-picking],
+html[data-floatprompt-picking] :where(:not([data-floatprompt], [data-floatprompt] *)) { cursor: default !important; }
+html[data-floatprompt-commenting],
+html[data-floatprompt-commenting] :where(:not([data-floatprompt], [data-floatprompt] *)) { cursor: crosshair !important; touch-action: none; }
+html[data-floatprompt-commenting] :is([data-floatprompt="grips"], [data-floatprompt="grips-outline"]) { display: none !important; }
+/* While dragging a spacing grip or ruler guide, the page keeps the resize cursor wherever the pointer goes. */
+html:is([data-floatprompt-gripping="x"], [data-floatprompt-guiding="x"]),
+html:is([data-floatprompt-gripping="x"], [data-floatprompt-guiding="x"]) * { cursor: ew-resize !important; }
+html:is([data-floatprompt-gripping="y"], [data-floatprompt-guiding="y"]),
+html:is([data-floatprompt-gripping="y"], [data-floatprompt-guiding="y"]) * { cursor: ns-resize !important; }
+/* Band colors by spacing kind: padding uses grip pink, margin uses pick blue. Declared on the band so a margin band's
+   local --fp-grip override drives its tint, stripes, and edges. */
+[data-floatprompt] .floatprompt-grip {
+  --fp-grip-fill: color-mix(in srgb, var(--fp-grip) var(--fp-grip-tint), transparent);
+  --fp-grip-stripes: repeating-linear-gradient(135deg, color-mix(in srgb, var(--fp-grip) var(--fp-grip-stripe-strong), transparent) 0 var(--fp-grip-stripe), color-mix(in srgb, var(--fp-grip) var(--fp-grip-stripe-soft), transparent) var(--fp-grip-stripe) calc(2 * var(--fp-grip-stripe)));
+  --fp-grip-line: color-mix(in srgb, var(--fp-grip) var(--fp-grip-edge), transparent);
+  --fp-grip-edges-y: inset 0 var(--fp-line-width) 0 var(--fp-grip-line), inset 0 calc(-1 * var(--fp-line-width)) 0 var(--fp-grip-line);
+  --fp-grip-edges-x: inset var(--fp-line-width) 0 0 var(--fp-grip-line), inset calc(-1 * var(--fp-line-width)) 0 0 var(--fp-grip-line);
+}
+[data-floatprompt] .floatprompt-grip[data-kind="margin"] { --fp-grip: var(--fp-grip-margin); }
+[data-floatprompt] .floatprompt-grip:is(:hover, [data-active]) { background: var(--fp-grip-stripes); }
+[data-floatprompt] .floatprompt-grip[data-axis="y"]:is(:hover, [data-active]) { box-shadow: var(--fp-grip-edges-y); }
+[data-floatprompt] .floatprompt-grip[data-axis="x"]:is(:hover, [data-active]) { box-shadow: var(--fp-grip-edges-x); }
+[data-floatprompt] .floatprompt-gripvalue {
+  display: none;
+  height: var(--fp-pick-tag-height);
+  padding: var(--fp-pick-tag-pad);
+  border-radius: var(--fp-pick-corner);
+  background: var(--fp-grip);
+  color: var(--fp-pick-ink);
+  font: 600 var(--fp-font-size)/var(--fp-pick-tag-height) var(--fp-font-family);
+  white-space: nowrap;
+  pointer-events: none;
+}
+[data-floatprompt] .floatprompt-grip:is(:hover, [data-active]) .floatprompt-gripvalue { display: block; }
+/* Centered pill handle along a grip band's edge with a white outline; under the pointer, the numeric readout takes its
+   place. */
+[data-floatprompt] .floatprompt-gripmark {
+  display: block;
+  width: var(--fp-grip-mark-long);
+  height: var(--fp-grip-mark-short);
+  border-radius: var(--fp-grip-mark-corner);
+  background: var(--fp-grip);
+  box-shadow: var(--fp-grip-mark-edge);
+  pointer-events: none;
+}
+[data-floatprompt] .floatprompt-grip[data-axis="x"] .floatprompt-gripmark { width: var(--fp-grip-mark-short); height: var(--fp-grip-mark-long); }
+[data-floatprompt] .floatprompt-grip:is(:hover, [data-active]) .floatprompt-gripmark { display: none; }
+[data-floatprompt] .floatprompt-grip[data-thin] .floatprompt-gripvalue { position: absolute; }
+[data-floatprompt] .floatprompt-grip[data-thin][data-axis="y"] .floatprompt-gripvalue { left: 100%; margin-left: var(--fp-grip-value-gap); }
+[data-floatprompt] .floatprompt-grip[data-thin][data-axis="x"] .floatprompt-gripvalue { bottom: 100%; margin-bottom: var(--fp-grip-value-gap); }
+/* The element the grips are for: a dashed outline and its tag. */
+[data-floatprompt="grips-outline"] {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--fp-overlay-layer);
+  box-sizing: border-box;
+  width: var(--fp-live-pick-w);
+  height: var(--fp-live-pick-h);
+  border: var(--fp-line-width) dashed var(--fp-grip-dash);
+  border-radius: var(--fp-pick-corner);
+  background: transparent !important;
+  pointer-events: none;
+  translate: var(--fp-live-pick-x) var(--fp-live-pick-y);
+}
+[data-floatprompt][data-floatprompt="grips-outline"][hidden] { display: none; }
+/* While a grip or ruler guide is dragged nothing on the page selects. */
+html:is([data-floatprompt-gripping], [data-floatprompt-guiding]),
+html:is([data-floatprompt-gripping], [data-floatprompt-guiding]) * { user-select: none !important; }
+/* The tag: the element's name in white on the grip pink, one line, above the stroke at its left; where the window has
+   no room it goes below, or inside the stroke's top, and against the right edge (pick.ts places it). */
+[data-floatprompt] .floatprompt-picktag {
+  position: absolute;
+  bottom: calc(100% + 2 * var(--fp-line-width) + 2px);
+  left: calc(-2 * var(--fp-line-width));
+  height: var(--fp-pick-tag-height);
+  padding: var(--fp-pick-tag-pad);
+  border-radius: var(--fp-pick-corner);
+  background: var(--fp-grip);
+  color: var(--fp-pick-ink);
+  font: 600 var(--fp-font-size)/var(--fp-pick-tag-height) var(--fp-font-family);
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+[data-floatprompt][data-tag-y="below"] .floatprompt-picktag { bottom: auto; top: calc(100% + 2 * var(--fp-line-width) + 2px); }
+[data-floatprompt][data-tag-y="inside"] .floatprompt-picktag { bottom: auto; top: 2px; left: 2px; }
+[data-floatprompt][data-tag-x="right"] .floatprompt-picktag { left: auto; right: calc(-2 * var(--fp-line-width)); }
+[data-floatprompt][data-notag] .floatprompt-picktag { display: none; }
+[data-floatprompt]:is([data-floatprompt="pick-outline"], [data-floatprompt="pick-selection"], [data-floatprompt="grips-outline"])[data-nooutline] { border-color: transparent; }
+[data-floatprompt][data-tag-y="inside"][data-tag-x="right"] .floatprompt-picktag { right: 2px; }
+
+/* Layout guide overlay (Grid section): uniform pixel grid, columns, and rows inside the visible page area. */
+[data-floatprompt="grid-overlay"] {
+  --fp-grid-ink: var(--fp-live-grid-color, var(--fp-grip));
+  --fp-grid-dash: color-mix(in srgb, var(--fp-grid-ink) var(--fp-grip-outline), transparent);
+  position: fixed;
+  top: 0;
+  right: var(--fp-dock-right, 0);
+  bottom: 0;
+  left: var(--fp-dock-left, 0);
+  width: auto;
+  height: auto;
+  z-index: var(--fp-overlay-layer);
+  background-color: transparent !important;
+  pointer-events: none;
+}
+[data-floatprompt="grid-overlay"]:not([data-grid-mode="grid"]) { background: transparent !important; }
+[data-floatprompt="grid-overlay"][hidden] { display: none; }
+[data-floatprompt="grid-overlay"][data-grid-mode="grid"] {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--fp-grid-ink) var(--fp-grip-stripe-soft), transparent) var(--fp-line-width), transparent var(--fp-line-width)),
+    linear-gradient(to bottom, color-mix(in srgb, var(--fp-grid-ink) var(--fp-grip-stripe-soft), transparent) var(--fp-line-width), transparent var(--fp-line-width));
+  background-size: var(--fp-live-grid-size) var(--fp-live-grid-size);
+}
+[data-floatprompt] .floatprompt-gridband {
+  --fp-grid-band-fill: color-mix(in srgb, var(--fp-grid-ink) var(--fp-grip-tint), transparent);
+  position: absolute;
+  background: var(--fp-grid-band-fill);
+  pointer-events: none;
+}
+[data-floatprompt] .floatprompt-gridband[data-axis="col"] {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--fp-live-grid-span);
+  translate: var(--fp-live-grid-at) 0;
+}
+[data-floatprompt] .floatprompt-gridband[data-axis="row"] {
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--fp-live-grid-span);
+  translate: 0 var(--fp-live-grid-at);
+}
+[data-floatprompt] .floatprompt-gridcell {
+  --fp-grid-fill: color-mix(in srgb, var(--fp-grid-ink) var(--fp-grip-tint), transparent);
+  position: fixed;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: var(--fp-live-grid-w);
+  height: var(--fp-live-grid-h);
+  border: var(--fp-line-width) dashed var(--fp-grid-dash);
+  background: var(--fp-grid-fill);
+  pointer-events: none;
+  translate: var(--fp-live-grid-x) var(--fp-live-grid-y);
+}
+/* X-Ray mode (Grid -> X-Ray, Shift+O): wireframe outlines in the active Grid color, hollow outlined headings,
+   wireframe X on media, and square dotted bounding boxes around rounded elements. */
+[data-floatprompt="grid-overlay"] .floatprompt-xray-boxes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+[data-floatprompt="grid-overlay"] .floatprompt-xray-box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: var(--fp-live-xray-w);
+  height: var(--fp-live-xray-h);
+  border: var(--fp-line-width) dotted var(--fp-grid-ink);
+  border-radius: 0;
+  pointer-events: none;
+  translate: var(--fp-live-xray-x) var(--fp-live-xray-y);
+}
+html[data-floatprompt-xray] {
+  --fp-xray-ring: inset 0 0 0 var(--fp-live-xray-line) var(--fp-live-xray-color);
+}
+html[data-floatprompt-xray] body :not([data-floatprompt], [data-floatprompt] *, [data-floatprompt-overlay], [data-floatprompt-overlay] *) {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  color: var(--fp-live-xray-color) !important;
+}
+html[data-floatprompt-xray] body :not([data-floatprompt], [data-floatprompt] *, [data-floatprompt-overlay], [data-floatprompt-overlay] *, svg *, br, script, style, link, meta) {
+  box-shadow: var(--fp-xray-ring) !important;
+}
+html[data-floatprompt-xray] body [data-floatprompt-xray-text="display"]:not([data-floatprompt], [data-floatprompt] *, [data-floatprompt-overlay], [data-floatprompt-overlay] *) {
+  color: transparent !important;
+  -webkit-text-stroke: var(--fp-live-xray-line) var(--fp-live-xray-color) !important;
+}
+html[data-floatprompt-xray] body [data-floatprompt-xray-text="title"]:not([data-floatprompt], [data-floatprompt] *, [data-floatprompt-overlay], [data-floatprompt-overlay] *) {
+  color: transparent !important;
+  -webkit-text-stroke: calc(var(--fp-live-xray-line) * 0.75) var(--fp-live-xray-color) !important;
+}
+html[data-floatprompt-xray] body [data-floatprompt-xray-media]:not([data-floatprompt], [data-floatprompt] *, [data-floatprompt-overlay], [data-floatprompt-overlay] *) {
+  background-image:
+    linear-gradient(to top right, transparent calc(50% - var(--fp-live-xray-line) * 0.5), var(--fp-live-xray-color) 50%, transparent calc(50% + var(--fp-live-xray-line) * 0.5)),
+    linear-gradient(to bottom right, transparent calc(50% - var(--fp-live-xray-line) * 0.5), var(--fp-live-xray-color) 50%, transparent calc(50% + var(--fp-live-xray-line) * 0.5)) !important;
+}
+html[data-floatprompt-xray] body :is(img, video)[data-floatprompt-xray-media]:not([data-floatprompt], [data-floatprompt] *, [data-floatprompt-overlay], [data-floatprompt-overlay] *) {
+  object-position: 100000px 0 !important;
+}
+/* Viewport rulers and draggable guides (Grid -> Rulers): anchored to the dock-aware grid overlay so floating,
+   docked-left, and docked-right layouts always align 0 to the visible page edge. */
+[data-floatprompt="grid-overlay"] {
+  --fp-ruler-size: var(--fp-play-size);
+  --fp-guide-hit: var(--fp-edge-grab);
+  --fp-guide-half: calc(var(--fp-guide-hit) / -2);
+}
+[data-floatprompt="grid-overlay"] .floatprompt-rulers,
+[data-floatprompt="grid-overlay"] .floatprompt-guides {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+[data-floatprompt="grid-overlay"] .floatprompt-ruler-corner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  width: var(--fp-ruler-size);
+  height: var(--fp-ruler-size);
+  border-right: var(--fp-line-width) solid var(--fp-line);
+  border-bottom: var(--fp-line-width) solid var(--fp-line);
+  background: var(--fp-surface);
+  pointer-events: auto;
+}
+[data-floatprompt="grid-overlay"] .floatprompt-ruler {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--fp-surface);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+[data-floatprompt="grid-overlay"] .floatprompt-ruler[data-axis="x"] {
+  top: 0;
+  right: 0;
+  left: var(--fp-ruler-size);
+  height: var(--fp-ruler-size);
+  border-bottom: var(--fp-line-width) solid var(--fp-line);
+  cursor: ns-resize;
+}
+[data-floatprompt="grid-overlay"] .floatprompt-ruler[data-axis="y"] {
+  top: var(--fp-ruler-size);
+  bottom: 0;
+  left: 0;
+  width: var(--fp-ruler-size);
+  border-right: var(--fp-line-width) solid var(--fp-line);
+  cursor: ew-resize;
+}
+[data-floatprompt="grid-overlay"] .floatprompt-ruler canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+[data-floatprompt="grid-overlay"] .floatprompt-guide {
+  position: absolute;
+  z-index: 1;
+  pointer-events: auto;
+  touch-action: none;
+}
+[data-floatprompt="grid-overlay"] .floatprompt-guide[data-axis="x"] {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--fp-guide-hit);
+  margin-left: var(--fp-guide-half);
+  cursor: ew-resize;
+  translate: var(--fp-live-guide-at) 0;
+}
+[data-floatprompt="grid-overlay"] .floatprompt-guide[data-axis="y"] {
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--fp-guide-hit);
+  margin-top: var(--fp-guide-half);
+  cursor: ns-resize;
+  translate: 0 var(--fp-live-guide-at);
+}
+[data-floatprompt="grid-overlay"] .floatprompt-guide-line {
+  position: absolute;
+  background: var(--fp-grid-ink);
+  pointer-events: none;
+}
+[data-floatprompt="grid-overlay"] .floatprompt-guide[data-axis="x"] .floatprompt-guide-line {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: var(--fp-line-width);
+  translate: -50% 0;
+}
+[data-floatprompt="grid-overlay"] .floatprompt-guide[data-axis="y"] .floatprompt-guide-line {
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: var(--fp-line-width);
+  translate: 0 -50%;
+}
+[data-floatprompt="grid-overlay"] .floatprompt-guide-tag {
+  position: absolute;
+  display: none;
+  height: var(--fp-pick-tag-height);
+  padding: var(--fp-pick-tag-pad);
+  border-radius: var(--fp-pick-corner);
+  background: var(--fp-grid-ink);
+  color: var(--fp-pick-ink);
+  font: 600 var(--fp-font-size)/var(--fp-pick-tag-height) var(--fp-font-family);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+[data-floatprompt="grid-overlay"] .floatprompt-guide[data-axis="x"] .floatprompt-guide-tag {
+  top: calc(var(--fp-ruler-size) + var(--fp-gap));
+  left: calc(50% + var(--fp-gap));
+}
+[data-floatprompt="grid-overlay"] .floatprompt-guide[data-axis="y"] .floatprompt-guide-tag {
+  top: calc(50% + var(--fp-gap));
+  left: calc(var(--fp-ruler-size) + var(--fp-gap));
+}
+[data-floatprompt="grid-overlay"] .floatprompt-guide:is(:hover, [data-active]) .floatprompt-guide-tag { display: block; }
+
+/* Page comments: pink pins, cursor badge, editor, and hover preview sharing the overlay layer and matching the panel's
+   font size and scale. Kept after the base [data-floatprompt] reset so the full-viewport layer never collapses to
+   max-content width. */
+[data-floatprompt="comments"] {
+  --fp-comment-font-size: calc(var(--fp-font-size) * var(--fp-scale, 1));
+  --fp-comment-line-height: calc(var(--fp-line-height) * var(--fp-scale, 1));
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  background: transparent !important;
+  pointer-events: none;
+  z-index: var(--fp-overlay-layer);
+}
+[data-floatprompt="comments"][data-size="13"] { --fp-comment-pin-size: var(--fp-comment-pin-size-md); }
+[data-floatprompt="comments"][data-size="15"] { --fp-comment-pin-size: var(--fp-comment-pin-size-lg); }
+[data-floatprompt="comments"] > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+}
+[data-floatprompt="comments"] :is(.floatprompt-comment-cursor, .floatprompt-comment-editor, .floatprompt-comment-preview) {
+  border: none;
+  border-radius: var(--fp-control-radius);
+  background: var(--fp-grip);
+  color: var(--fp-pick-ink);
+  box-shadow: var(--fp-shadow);
+}
+[data-floatprompt="comments"] .floatprompt-comment-cursor {
+  display: none;
+  place-items: center;
+  padding: var(--fp-gap);
+}
+[data-floatprompt="comments"] .floatprompt-comment-pin {
+  width: var(--fp-row);
+  height: var(--fp-row);
+  translate: -50% -50%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  outline: none;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+[data-floatprompt="comments"] .floatprompt-comment-pin:active { cursor: grabbing; }
+[data-floatprompt="comments"] .floatprompt-comment-pin::after {
+  content: "";
+  display: block;
+  box-sizing: border-box;
+  width: var(--fp-comment-pin-size);
+  height: var(--fp-comment-pin-size);
+  margin: auto;
+  border: var(--fp-comment-pin-stroke) solid var(--fp-pick-ink);
+  border-radius: var(--fp-radius);
+  background: var(--fp-grip);
+  box-shadow: var(--fp-comment-pin-shadow);
+  transition: transform var(--fp-fast), box-shadow var(--fp-fast);
+}
+[data-floatprompt="comments"] .floatprompt-comment-pin[data-highlighted]::after {
+  transform: scale(1.18);
+  box-shadow: var(--fp-comment-pin-highlight);
+}
+[data-floatprompt="comments"] .floatprompt-comment-pin[data-morphing]::after { opacity: 0; }
+[data-floatprompt="comments"][data-pins-hidden] :is(.floatprompt-comment-pin, .floatprompt-comment-area, .floatprompt-comment-preview) { display: none; }
+[data-floatprompt="comments"] .floatprompt-comment-area,
+[data-floatprompt="comments"] .floatprompt-comment-marquee {
+  pointer-events: none;
+  border: var(--fp-line-width) dashed var(--fp-grip);
+  border-radius: var(--fp-inner-radius);
+  background: var(--fp-comment-area-bg);
+  transition: background var(--fp-fast);
+}
+[data-floatprompt="comments"] .floatprompt-comment-area[data-highlighted],
+[data-floatprompt="comments"] .floatprompt-comment-marquee {
+  border-style: solid;
+  background: var(--fp-comment-area-bg-hot);
+}
+[data-floatprompt="comments"] .floatprompt-comment-morph {
+  pointer-events: none;
+  border: 0;
+  border-radius: var(--fp-control-radius);
+  background: var(--fp-grip);
+  box-shadow: var(--fp-shadow);
+  overflow: hidden;
+  will-change: transform, width, height, border-radius, box-shadow;
+}
+[data-floatprompt="comments"] .floatprompt-comment-morph-text {
+  display: block;
+  box-sizing: border-box;
+  padding: var(--fp-comment-pad);
+  color: var(--fp-pick-ink);
+  font-family: var(--fp-font-family);
+  font-size: var(--fp-comment-font-size);
+  font-weight: var(--fp-font-weight);
+  line-height: var(--fp-comment-line-height);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+[data-floatprompt="comments"] .floatprompt-comment-pin:focus-visible::after { outline: var(--fp-focus-outline); }
+[data-floatprompt="comments"][data-dropping] .floatprompt-comment-pin { pointer-events: none; }
+[data-floatprompt="comments"] :is(.floatprompt-comment-editor, .floatprompt-comment-preview) {
+  max-width: min(45ch, calc(100vw - 2 * var(--fp-edge-x)));
+  max-height: min(50vh, 16em);
+  padding: var(--fp-comment-pad);
+  font-family: var(--fp-font-family);
+  font-size: var(--fp-comment-font-size);
+  font-weight: var(--fp-font-weight);
+  line-height: var(--fp-comment-line-height);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+[data-floatprompt="comments"] .floatprompt-comment-editor {
+  pointer-events: auto;
+  cursor: text;
+  resize: none;
+  outline: none;
+  caret-color: var(--fp-pick-ink);
+  width: auto;
+  min-width: 18ch;
+  field-sizing: content;
+  min-height: calc(var(--fp-comment-line-height) + 2 * var(--fp-gap));
+}
+[data-floatprompt="comments"] .floatprompt-comment-editor::placeholder { color: var(--fp-pick-ink); opacity: .72; }
+[data-floatprompt="comments"] .floatprompt-comment-editor::selection { background: var(--fp-pick-ink); color: var(--fp-grip); }
+[data-floatprompt="comments"] .floatprompt-comment-preview {
+  width: max-content;
+  overflow: hidden;
+}
+[data-floatprompt="comments"] .floatprompt-comment-preview[data-morphing] { opacity: 0; }
+[data-floatprompt="comments"] .floatprompt-comment-quote {
+  display: block;
+  margin-bottom: var(--fp-gap);
+  opacity: .78;
+  font-style: italic;
+}
+[data-floatprompt="comments"] .floatprompt-comment-body { display: block; }
+[data-floatprompt] .floatprompt-band[data-kind="comments"] > .floatprompt-headrow .floatprompt-head { color: var(--fp-heading); }
+[data-floatprompt] .floatprompt-commentcount {
+  margin-left: var(--fp-gap);
+  color: var(--fp-secondary);
+  font-weight: var(--fp-font-weight);
+}
+[data-floatprompt] .floatprompt-commentcount:empty { display: none; }
+[data-floatprompt] .floatprompt-comment-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fp-gap);
+  max-height: 28vh;
+  overflow: auto;
+}
+[data-floatprompt] .floatprompt-comment-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fp-gap);
+  min-height: var(--fp-row);
+}
+[data-floatprompt] .floatprompt-comment-row[data-highlighted] .floatprompt-comment-pick { color: var(--fp-text); }
+[data-floatprompt] .floatprompt-comment-pick {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--fp-row);
+  padding: 0;
+  border: 0;
+  border-radius: var(--fp-inner-radius);
+  background: transparent;
+  color: var(--fp-nested-label);
+  text-align: start;
+  cursor: default;
+  transition: color var(--fp-fast);
+}
+[data-floatprompt] .floatprompt-comment-pick:hover { color: var(--fp-text); }
+[data-floatprompt] .floatprompt-comment-pick:focus-visible { outline: var(--fp-focus-outline); }
+[data-floatprompt] .floatprompt-comment-pick :is(span, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-floatprompt] .floatprompt-comment-pick small { color: var(--fp-secondary); }
+[data-floatprompt] .floatprompt-comment-del { flex: none; }
+[data-floatprompt] .floatprompt-comment-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fp-gap);
+}
+[data-floatprompt] .floatprompt-comment-actions > .floatprompt-button { height: var(--fp-row); }
+

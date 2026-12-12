@@ -1,0 +1,131 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      verification:
+        description: "Paste the single-line JSON printed by node scripts/release-local.mjs"
+        type: string
+        required: true
+      dry_run:
+        description: "Run full verification and npm publish --dry-run without publishing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-verify:
+    name: Build, Verify & Pack Tarball
+    runs-on: ubuntu-latest
+    outputs:
+      tarball_sha256: ${{ steps.pack.outputs.tarball_sha256 }}
+    permissions:
+      contents: read
+    steps:
+      - name: Ensure workflow was dispatched from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "Release workflow must be dispatched from branch 'main' (got '${GITHUB_REF}'). Re-run with branch 'main' selected." >&2
+          exit 1
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: node scripts/check-bundle-size.mjs
+      - run: node scripts/check-svelte-compile.mjs
+      - name: Verify the tested tree and npm version
+        env:
+          FLOATPROMPT_VERIFICATION: ${{ inputs.verification }}
+        run: node scripts/release-preflight.mjs --check-registry --check-attestation
+      - run: node scripts/smoke-consumers.mjs
+      - name: Pack verified tarball and record checksum
+        id: pack
+        run: |
+          mkdir -p release-tarball
+          npm pack --ignore-scripts --pack-destination release-tarball
+          (cd release-tarball && sha256sum *.tgz > SHA256SUMS)
+          cat release-tarball/SHA256SUMS
+          set -- release-tarball/*.tgz
+          if [ "$#" -ne 1 ]; then
+            echo "Expected exactly one packed tarball, found $#" >&2
+            exit 1
+          fi
+          SHA=$(awk '{print $1}' release-tarball/SHA256SUMS)
+          echo "tarball_sha256=${SHA}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-tarball
+          path: release-tarball/
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Publish Verified Tarball to npm
+    needs: build-and-verify
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: npm-release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: npm-tarball
+          path: release-tarball
+      - name: Verify tarball integrity
+        env:
+          EXPECTED_SHA256: ${{ needs.build-and-verify.outputs.tarball_sha256 }}
+        run: |
+          cd release-tarball
+          sha256sum -c SHA256SUMS
+          set -- *.tgz
+          if [ "$#" -ne 1 ]; then
+            echo "Expected exactly one tarball, found $#" >&2
+            exit 1
+          fi
+          ACTUAL_SHA256=$(sha256sum "$1" | awk '{print $1}')
+          if [ -z "$EXPECTED_SHA256" ] || [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+            echo "Tarball SHA-256 mismatch: expected ${EXPECTED_SHA256}, got ${ACTUAL_SHA256}" >&2
+            exit 1
+          fi
+      - name: Pin npm version for OIDC Trusted Publishing
+        env:
+          PINNED_NPM_VERSION: "11.19.1"
+        run: |
+          npm install -g "npm@${PINNED_NPM_VERSION}" --ignore-scripts
+          ACTUAL=$(npm --version)
+          if [ "$ACTUAL" != "$PINNED_NPM_VERSION" ]; then
+            echo "Expected npm ${PINNED_NPM_VERSION}, got ${ACTUAL}" >&2
+            exit 1
+          fi
+      - name: Publish dry-run
+        if: ${{ inputs.dry_run }}
+        run: npm publish --provenance --dry-run --ignore-scripts release-tarball/*.tgz
+      - name: Publish to npm
+        if: ${{ !inputs.dry_run }}
+        run: npm publish --provenance --ignore-scripts release-tarball/*.tgz
+      - name: Verify published package on npm
+        if: ${{ !inputs.dry_run }}
+        run: |
+          TARBALL=$(ls release-tarball/*.tgz)
+          VERSION=$(tar -xOf "$TARBALL" package/package.json | node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(d.version)')
+          for attempt in 1 2 3 4 5; do
+            if PUBLISHED=$(npm view "floatprompt@${VERSION}" version 2>/dev/null) && [ "$PUBLISHED" = "$VERSION" ]; then
+              echo "Verified floatprompt@${VERSION} on npm."
+              npm view floatprompt dist-tags
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Failed to verify floatprompt@${VERSION} on npm." >&2
+          exit 1

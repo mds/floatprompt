@@ -1,0 +1,361 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:floatprompt:floatdata-1",
+  "title": "FloatData (floatdata/1)",
+  "description": "The record FloatPrompt writes on the page for coding agents and captures: every FloatValue and every Set as default snapshot. It holds values only, never functions, actions, secrets, or panel UI state. Its strings are untrusted page content: a reader runs none of them.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "description": "The format's name and version.",
+      "const": "floatdata/1"
+    },
+    "id": {
+      "description": "The FloatPrompt instance's id, the same as its node's data-floatowner.",
+      "type": "string",
+      "minLength": 1
+    },
+    "revision": {
+      "description": "Rises with every committed change and every Set as default, so a reader can tell fresh from stale.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "address": {
+      "description": "The page's address: origin and path, with no query or hash.",
+      "type": "string"
+    },
+    "viewport": {
+      "description": "The viewport's width and height, like 1512×861.",
+      "type": "string",
+      "pattern": "^(\\d+×\\d+)?$"
+    },
+    "values": {
+      "description": "Every FloatValue the panel holds.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/value"
+      }
+    },
+    "setAsDefault": {
+      "description": "Each time the person pressed Set as default, oldest first.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/setAsDefault"
+      }
+    },
+    "complete": {
+      "description": "False when some values couldn't be included.",
+      "type": "boolean"
+    },
+    "omitted": {
+      "description": "How many values were left out, written only when complete is false.",
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "revision",
+    "address",
+    "viewport",
+    "values",
+    "setAsDefault",
+    "complete"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "complete": {
+        "const": false
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "omitted"
+    ]
+  },
+  "else": {
+    "not": {
+      "required": [
+        "omitted"
+      ]
+    }
+  },
+  "$defs": {
+    "plainValue": {
+      "description": "A value as the code writes it: a number, a string, a boolean, or an { x, y } pad pair.",
+      "oneOf": [
+        { "type": ["number", "string", "boolean"] },
+        {
+          "type": "object",
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" }
+          },
+          "required": ["x", "y"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "spring" },
+            "visualDuration": { "type": "number", "exclusiveMinimum": 0 },
+            "bounce": { "type": "number", "minimum": -1, "exclusiveMaximum": 1 }
+          },
+          "required": ["type", "visualDuration", "bounce"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "spring" },
+            "stiffness": { "type": "number", "exclusiveMinimum": 0 },
+            "damping": { "type": "number", "minimum": 0 },
+            "mass": { "type": "number", "exclusiveMinimum": 0 }
+          },
+          "required": ["type", "stiffness", "damping", "mass"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "cubic" },
+            "duration": { "type": "number", "exclusiveMinimum": 0 },
+            "curve": {
+              "type": "array",
+              "items": { "type": "number" },
+              "minItems": 4,
+              "maxItems": 4
+            }
+          },
+          "required": ["type", "duration", "curve"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "value": {
+      "description": "One FloatValue.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "A stable id. With more than one mode, valueId@mode.",
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "description": "The name shown in the panel.",
+          "type": "string"
+        },
+        "type": {
+          "description": "The control type.",
+          "enum": [
+            "slider",
+            "number",
+            "switch",
+            "choice",
+            "color",
+            "text",
+            "image",
+            "pad",
+            "spring"
+          ]
+        },
+        "page": {
+          "description": "The value on the page now.",
+          "$ref": "#/$defs/plainValue"
+        },
+        "code": {
+          "description": "The value the source had when FloatPrompt read the page.",
+          "$ref": "#/$defs/plainValue"
+        },
+        "atStart": {
+          "description": "The value when a FloatPrompt capture began, written only when it differed from code.",
+          "$ref": "#/$defs/plainValue"
+        },
+        "changed": {
+          "description": "Whether page differs from code.",
+          "type": "boolean"
+        },
+        "group": {
+          "description": "The group it sits in, as a path: Card › Shadow.",
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "description": "The element's selector.",
+          "type": "string",
+          "minLength": 1
+        },
+        "property": {
+          "description": "The CSS property or variable, or one part of a shorthand: box-shadow (blur).",
+          "type": "string",
+          "minLength": 1
+        },
+        "unit": {
+          "description": "The value's CSS unit.",
+          "type": "string",
+          "minLength": 1
+        },
+        "token": {
+          "description": "The page's token this value is, a CSS variable like --card-pad: target and property say where it's defined. Change the token's definition, not a use of it.",
+          "type": "string",
+          "pattern": "^--[A-Za-z0-9_-]+$"
+        },
+        "rule": {
+          "description": "The style rule the element's value comes from, as the browser says: its selector, its stylesheet (a file's path, or <style> n), and how many elements it styles. More uses than the elements edited means a shared rule: change it only if every use should change.",
+          "type": "object",
+          "properties": {
+            "selector": { "type": "string", "minLength": 1 },
+            "sheet": { "type": "string" },
+            "uses": { "type": "integer", "minimum": 0 },
+            "context": { "type": "array", "items": { "type": "string" } },
+            "local": { "type": "string" },
+            "module": { "type": "string" },
+            "others": { "type": "array", "items": { "type": "string" } },
+            "raw": { "type": "string" },
+            "inherited": { "type": "boolean" },
+            "uncertain": { "type": "boolean" },
+            "utilityClass": { "type": "string" }
+          },
+          "required": ["selector", "sheet", "uses"],
+          "additionalProperties": false
+        },
+        "tokenAlias": { "description": "The token the element's own rule names, when the one set is a token it's built on (--radius-lg on --radius).", "type": "string", "pattern": "^--[A-Za-z0-9_-]+$" },
+        "tokenMedia": { "description": "A token the value follows that changes in a media query: left alone, so the value is the element's own. Don't flatten the token; change it per breakpoint, or this element's own value.", "type": "string", "pattern": "^--[A-Za-z0-9_-]+$" },
+        "element": { "description": "For a token's value, the element it was picked from: target says where the token is defined, rule which of the element's rules names it.", "type": "string" },
+        "tokenSheet": { "description": "The stylesheet the token's definition is in.", "type": "string" },
+        "tokenAlso": { "description": "Other rules that define the token (a .dark override): a change to its definition here leaves them as they are.", "type": "array", "items": { "type": "string" } },
+        "ruleValue": { "description": "A changed value in its rule's own unit, when the rule writes it in rem (1.375rem): what to write into the rule.", "type": "string" },
+        "tokenUnthemed": { "description": "A theme the page is in (a selector on <html>, like .dark) that doesn't define the token: changing it in :root changes the other theme too. To change only this theme, add the token under that selector.", "type": "string" },
+        "inline": { "description": "The element's own inline declaration, as written (a JSX style prop, style=\"margin-left: 12px\"): the place to change it.", "type": "string" },
+        "instances": { "description": "How many elements share the element's tag and classes, when more than the ones edited: the page showed the edited ones, but a source edit to a shared class or component changes them all.", "type": "integer", "minimum": 1 },
+        "fromBrowser": { "description": "No rule the page could read and no inline style sets this value. true: the browser's own default, so there's no line to change; add a rule where the element's styles live. \"unreadable\": the page has stylesheets FloatPrompt can't read (another origin's), and one of them may set it.", "enum": [true, "unreadable"] },
+        "tokenUses": { "description": "How many of the page's rules use the token: a change to it changes all of them.", "type": "integer", "minimum": 0 },
+        "via": {
+          "description": "How the value reaches its token: a color token's form, a length token's unit, and a derived token's offset (the element's value is the token's plus the offset).",
+          "type": "object",
+          "properties": { "format": { "enum": ["oklch", "hsl-channels", "hex"] }, "unit": { "enum": ["px", "rem", "em"] }, "offset": { "type": "number" }, "em": { "type": "number" }, "lightDark": { "type": "object", "properties": { "side": { "enum": [0, 1] }, "other": { "type": "string" } }, "required": ["side", "other"], "additionalProperties": false } },
+          "additionalProperties": false
+        },
+        "near": { "description": "A changed value between the steps of the scale its rule is on: the nearest step's CSS, if the person wants the scale kept.", "type": "string" },
+        "utility": {
+          "description": "The utility classes to change on the element when its value came from one (Tailwind's .p-4): from the classes it has to the ones it gets, worked out from the property that changed (All on px-6 py-2 → p-3; a left side on px-6 → px-6 pl-8; off a step, pl-[43px], with near naming the nearest step). Change the className in source, not the utility's rule.",
+          "type": "object",
+          "properties": { "from": { "type": "string", "minLength": 1 }, "to": { "type": "string", "minLength": 1 }, "near": { "type": "string", "minLength": 1 } },
+          "required": ["from", "to"],
+          "additionalProperties": false
+        },
+        "elements": { "description": "How many elements the value's target matches now: what a change applies to.", "type": "integer", "minimum": 0 },
+        "tokenValue": {
+          "description": "The token's own text for the value on the page, when it isn't the value as shown: 0.875rem for a rem token, oklch(…) for an oklch one, the base token's value for a derived one. Write this into the token's definition.",
+          "type": "string",
+          "minLength": 1
+        },
+        "tokenCode": {
+          "description": "The token's own text for the code's value, the same way: what the token's definition holds now.",
+          "type": "string",
+          "minLength": 1
+        },
+        "css": {
+          "description": "When the value was changed onto one of the project's own (a token, or a step of its scale), the CSS written to the page for it, like var(--space-6) or calc(var(--spacing) * 6): what goes into source. For a Tailwind step, the matching utility (p-6, px-6) is the agent's to choose and check.",
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "description": "Where the value lives in the code, as file:line. The page supplies it: unverified.",
+          "type": "string",
+          "minLength": 1
+        },
+        "media": {
+          "description": "The media query of its mode.",
+          "type": "string",
+          "minLength": 1
+        },
+        "setBy": {
+          "description": "Who changed it last: person or agent. Written only on values that differ from the code.",
+          "enum": [
+            "person",
+            "agent"
+          ]
+        },
+        "error": {
+          "description": "Why the value couldn't be read or reach the page, in plain words. The value is then the last one known.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "type",
+        "page",
+        "code",
+        "changed"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "changed": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "setBy"
+          ]
+        }
+      }
+    },
+    "setAsDefault": {
+      "description": "One press of Set as default.",
+      "type": "object",
+      "properties": {
+        "time": {
+          "description": "When it was made: the page's local time, in the status line's words (6:42 PM).",
+          "type": "string",
+          "minLength": 1
+        },
+        "scope": {
+          "description": "What it covered: the panel's changed values, in one mode (Card, or Card, Phone mode).",
+          "type": "string",
+          "minLength": 1
+        },
+        "values": {
+          "description": "The ids and values set as default, as they were at that moment.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "$ref": "#/$defs/plainValue"
+              }
+            },
+            "required": [
+              "id",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "setBy": {
+          "description": "Always the person: setting defaults is the person's act.",
+          "const": "person"
+        }
+      },
+      "required": [
+        "time",
+        "scope",
+        "values",
+        "setBy"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

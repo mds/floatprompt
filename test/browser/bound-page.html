@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FloatPrompt FloatData tests</title>
+<link rel="stylesheet" href="../../dist/floatprompt.css">
+<style>
+  /* A page with values for a panel to drive: a card whose padding and gap come from the stylesheet, whose corner
+     radius is in its own inline style, and an accent in a CSS variable on the root. */
+  :root { --accent: #a78bfa; }
+  body { margin: 0; padding: 24px; background: #333; display: flex; gap: 24px; align-items: flex-start; }
+  .card { display: flex; gap: 16px; padding: 24px; width: 160px; height: 80px; background: var(--accent); flex: none; }
+</style>
+</head>
+<body>
+<div class="card" style="border-radius: 12px"></div>
+<!-- Test fixture forces mounting via data-floatprompt-always. -->
+<script src="../../dist/floatprompt.global.js" data-floatprompt-always></script>
+</body>
+</html>

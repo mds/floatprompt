@@ -1,0 +1,32 @@
+{
+  "rows": [
+    {
+      "type": "choice",
+      "id": "hero",
+      "name": "Hero",
+      "options": [
+        {
+          "label": "Split",
+          "thumb": {
+            "color": "#3d5afe"
+          }
+        },
+        {
+          "label": "Centered",
+          "thumb": {
+            "color": "#3d5afe",
+            "light": true
+          }
+        },
+        {
+          "label": "Full bleed",
+          "thumb": {
+            "color": "#111",
+            "light": true
+          }
+        }
+      ],
+      "value": "Split"
+    }
+  ]
+}

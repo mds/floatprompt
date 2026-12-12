@@ -1,0 +1,15 @@
+{
+  "rows": [
+    {
+      "type": "image",
+      "id": "hero-img",
+      "label": "Hero image",
+      "images": [
+        "#3d5afe",
+        "#a77bf0",
+        "#e5484d",
+        "#111"
+      ]
+    }
+  ]
+}

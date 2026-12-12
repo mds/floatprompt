@@ -1,0 +1,13 @@
+{
+  "rows": [
+    {
+      "type": "action",
+      "label": "Replay"
+    },
+    {
+      "type": "action",
+      "label": "Shuffling",
+      "pending": true
+    }
+  ]
+}

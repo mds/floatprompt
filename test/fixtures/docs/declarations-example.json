@@ -1,0 +1,16 @@
+{
+  "panel": "Card",
+  "controls": {
+    "radius": { "type": "slider", "value": 24, "min": 0, "max": 64, "step": 2, "unit": "px", "source": "src/card.css:12" },
+    "padding": { "type": "number", "value": 16, "unit": "px" },
+    "visible": { "type": "switch", "value": true },
+    "layout": { "type": "choice", "options": ["Stack", "Grid"], "value": "Stack" },
+    "accent": { "type": "color", "value": "#a78bfa", "alpha": true },
+    "shadow": { "type": "group", "open": false, "controls": {
+      "blur": { "type": "slider", "value": 12, "min": 0, "max": 40, "unit": "px" }
+    } },
+    "fade": { "type": "slider", "value": 200, "min": 0, "max": 1000, "step": 10, "unit": "ms" },
+    "replay": { "type": "action" }
+  },
+  "presets": { "Tight": { "radius": 8, "padding": 8 } }
+}

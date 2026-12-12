@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FloatPrompt browser tests</title>
+<link rel="stylesheet" href="../../dist/floatprompt.css">
+<style>
+  /* The test page only: room around each panel so popups and shadows have space. A panel with a header is the
+     launcher, fixed in its corner of the viewport, so the page's own layout never moves it. */
+  body { margin: 0; padding: 24px; background: #333; }
+  body[data-page="light"] { background: #e9e9e9; }
+</style>
+</head>
+<body>
+<!-- Test fixture forces mounting via data-floatprompt-always. -->
+<script src="../../dist/floatprompt.global.js" data-floatprompt-always></script>
+</body>
+</html>

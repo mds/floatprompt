@@ -1,0 +1,11 @@
+{
+  "panel": "Card",
+  "modes": { "desktop": "(min-width: 601px)", "phone": "(max-width: 600px)" },
+  "labels": "cut",
+  "controls": {
+    "radius": { "label": "Corner radius", "type": "slider", "value": 12, "min": 0, "max": 64, "step": 1, "unit": "px",
+                "target": ".card", "property": "border-radius", "source": ".card border-radius" },
+    "accent": { "label": "Accent", "type": "color", "value": "var(--accent)", "target": ":root", "property": "--accent",
+                "source": "src/theme.css:4" }
+  }
+}

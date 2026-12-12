@@ -1,0 +1,16 @@
+{
+  "panel": "Card",
+  "controls": {
+    "padding": { "label": "Padding", "type": "slider", "value": 24, "min": 0, "max": 96, "step": 1, "unit": "px",
+                 "source": "src/card.css:8" },
+    "radius": { "label": "Corner radius", "type": "slider", "value": 12, "min": 0, "max": 64, "step": 1, "unit": "px",
+                "source": "src/card.css:9" },
+    "shadow": { "label": "Shadow", "type": "group", "controls": {
+      "y": { "label": "Y", "type": "slider", "value": 4, "min": -40, "max": 40, "step": 1, "unit": "px",
+             "source": "src/card.css:10" },
+      "blur": { "label": "Blur", "type": "slider", "value": 16, "min": 0, "max": 80, "step": 1, "unit": "px",
+                "source": "src/card.css:10" },
+      "color": { "label": "Color", "type": "color", "value": "#00000033", "alpha": true, "source": "src/card.css:10" }
+    } }
+  }
+}

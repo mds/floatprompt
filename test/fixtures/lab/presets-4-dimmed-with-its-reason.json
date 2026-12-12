@@ -1,0 +1,23 @@
+{
+  "rows": [
+    {
+      "type": "slider",
+      "id": "dm-gap",
+      "label": "Gap",
+      "value": 16,
+      "min": 0,
+      "max": 64,
+      "unit": "px"
+    },
+    {
+      "type": "slider",
+      "id": "dm-row",
+      "label": "Row gap",
+      "value": 16,
+      "min": 0,
+      "max": 64,
+      "unit": "px",
+      "reason": "Only with Wrap on. Turn on Wrap in Layout."
+    }
+  ]
+}

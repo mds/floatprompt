@@ -1,0 +1,9 @@
+{
+  "panel": "Card",
+  "controls": {
+    "radius": { "type": "slider", "value": 24, "min": 0 },
+    "accent": { "type": "color", "value": "#3d5afe", "colour": "blue" },
+    "layout": { "type": "tabs", "options": ["Stack", "Grid", "Flow"], "value": "Stack" },
+    "motion": [1, 2]
+  }
+}

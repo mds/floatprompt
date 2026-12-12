@@ -1,0 +1,117 @@
+{
+  "groups": [
+    {
+      "label": "Pages",
+      "controls": [
+        {
+          "type": "group",
+          "label": "Round 8",
+          "controls": [
+            {
+              "type": "choice",
+              "id": "tp-strip",
+              "name": "Round 8 pages",
+              "layout": "strip",
+              "options": [
+                {
+                  "label": "Every piece",
+                  "desc": "All the parts, one sheet",
+                  "thumb": {
+                    "color": "#3d5afe"
+                  }
+                },
+                {
+                  "label": "In full panels",
+                  "desc": "Over a site",
+                  "thumb": {
+                    "color": "#111",
+                    "light": true
+                  }
+                },
+                {
+                  "label": "Wells",
+                  "desc": "Three looks",
+                  "thumb": {
+                    "color": "#e4e4e4",
+                    "light": true
+                  }
+                },
+                {
+                  "label": "Palette",
+                  "desc": "Neutral grays",
+                  "thumb": {
+                    "color": "#3d5afe",
+                    "light": true
+                  }
+                },
+                {
+                  "label": "Type scale",
+                  "desc": "Five sizes",
+                  "thumb": {
+                    "color": "#a77bf0",
+                    "light": true
+                  }
+                },
+                {
+                  "label": "Spacing",
+                  "desc": "4 and 12",
+                  "thumb": {
+                    "color": "#e4e4e4",
+                    "light": true
+                  }
+                },
+                {
+                  "label": "Dark mode",
+                  "desc": "Lightness at 50%",
+                  "thumb": {
+                    "color": "#3d5afe"
+                  }
+                },
+                {
+                  "label": "Phone",
+                  "desc": "390 wide",
+                  "thumb": {
+                    "color": "#111",
+                    "light": true
+                  }
+                }
+              ],
+              "value": "Every piece"
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "label": "Round 7",
+          "open": false,
+          "controls": [
+            {
+              "type": "choice",
+              "id": "tp-strip7",
+              "name": "Round 7 pages",
+              "layout": "strip",
+              "options": [
+                {
+                  "label": "Every piece",
+                  "desc": "All the parts, one sheet",
+                  "thumb": {
+                    "color": "#3d5afe"
+                  }
+                },
+                {
+                  "label": "In full panels",
+                  "desc": "Over a site",
+                  "thumb": {
+                    "color": "#111",
+                    "light": true
+                  }
+                }
+              ],
+              "value": "Every piece"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "panel": "Card",
+  "groups": [
+    {
+      "label": "Card",
+      "open": true,
+      "controls": {
+        "padding": { "label": "Padding", "type": "slider", "value": 24, "min": 0, "max": 64, "unit": "px", "target": ".card", "property": "padding", "source": "src/card.css:8" },
+        "radius": { "label": "Corner radius", "type": "slider", "value": 12, "min": 0, "max": 32, "unit": "px", "target": ".card", "property": "border-radius", "source": "src/card.css:9" },
+        "shadow": { "type": "group", "label": "Shadow", "open": true, "controls": {
+          "shadow-blur": { "label": "Blur", "type": "slider", "value": 16, "min": 0, "max": 40, "unit": "px", "target": ".card", "property": "box-shadow (blur)", "source": "src/card.css:10" }
+        } },
+        "gap": { "label": "Gap", "type": "slider", "value": 16, "min": 0, "max": 40, "unit": "px", "target": ".card", "property": "gap", "source": "src/card.css:11" }
+      }
+    }
+  ],
+  "foot": { "count": 0 }
+}

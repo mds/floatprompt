@@ -1,0 +1,481 @@
+/* Layer 03: Sticky header/filter/foot/headings, bands, 2-column 108px spine, nesting depths, 3 icon rails, header, and foot. */
+
+[data-floatprompt] .floatprompt-scroller .floatprompt-band:is([data-kind="header"], [data-filter-band], [data-kind="foot"]) { position: sticky; z-index: var(--fp-pin-layer); }
+[data-floatprompt] .floatprompt-scroller .floatprompt-band:is([data-kind="header"], [data-filter-band], [data-kind="foot"])::before {
+  position: absolute;
+  inset: 0 var(--fp-gutter-back);
+  z-index: -1;
+  background: var(--fp-surface);
+  transition: box-shadow var(--fp-t) var(--fp-ease);
+  content: "";
+}
+[data-floatprompt] .floatprompt-scroller .floatprompt-band[data-kind="header"]::before { top: var(--fp-line-back); }
+[data-floatprompt] .floatprompt-scroller .floatprompt-band[data-kind="header"] { top: 0; }
+[data-floatprompt] .floatprompt-scroller .floatprompt-band[data-filter-band] { top: var(--fp-live-header-h, 0px); }
+/* Every heading stays sticky under the header while its own section scrolls, and releases once the next section arrives.
+   A group inside a picked element stays under the element's name. Each slides under the one above it as it goes: the
+   header over the headings, the headings over nested headings. */
+[data-floatprompt] .floatprompt-scroller {
+  --fp-pin-under: calc(var(--fp-live-pin-top, 0px) + var(--fp-row));
+  --fp-pin-head-layer: calc(var(--fp-pin-layer) - 1);
+  --fp-pin-inner-layer: calc(var(--fp-pin-layer) - 2);
+}
+[data-floatprompt] .floatprompt-scroller .floatprompt-band:is([data-kind="group"], [data-kind="comments"]) > .floatprompt-headrow { position: sticky; top: var(--fp-live-pin-top, 0px); z-index: var(--fp-pin-head-layer); }
+[data-floatprompt] .floatprompt-scroller .floatprompt-band > floatprompt-collapsible-panel > floatprompt-collapsible.floatprompt-well > .floatprompt-headrow { position: sticky; top: var(--fp-pin-under); z-index: var(--fp-pin-inner-layer); }
+[data-floatprompt] .floatprompt-scroller .floatprompt-band:is([data-kind="group"], [data-kind="comments"]) > .floatprompt-headrow::before,
+[data-floatprompt] .floatprompt-scroller .floatprompt-band > floatprompt-collapsible-panel > floatprompt-collapsible.floatprompt-well > .floatprompt-headrow::before {
+  position: absolute;
+  inset: calc(-2 * var(--fp-line-width)) var(--fp-gutter-back) 0;
+  z-index: -1;
+  background: var(--fp-surface);
+  transition: box-shadow var(--fp-t) var(--fp-ease);
+  content: "";
+}
+[data-floatprompt] .floatprompt-scroller .floatprompt-band > floatprompt-collapsible-panel > floatprompt-collapsible.floatprompt-well > .floatprompt-headrow::before { left: var(--fp-gutter-back-inner); }
+[data-floatprompt] .floatprompt-scroller .floatprompt-band[data-kind="foot"] { bottom: 0; }
+/* Pinned scroll edges: while controls pass under it, the lowest pinned heading casts a shadow below it (while the
+   header fades out its own surface), and the foot (open or collapsed) casts a shadow above it in place of its divider
+   line, which shows only when nothing scrolls under it. The renderer marks them via data-pinned and data-covering.
+   Each shadow fades and collapses as it transitions so handoff between headings never blinks. The 1px dark-mode seam
+   sits inset on the sticky row's solid ::before surface backdrop so scrolling controls never bleed through it. */
+[data-floatprompt] .floatprompt-scroller {
+  --fp-pin-fade-down: linear-gradient(var(--fp-pin-shadow), transparent);
+  --fp-pin-fade-up: linear-gradient(to top, var(--fp-pin-shadow), transparent);
+  --fp-pin-fade-ground: linear-gradient(var(--fp-surface), transparent);
+  --fp-pin-seam-down: inset 0 var(--fp-line-width) 0 var(--fp-pin-edge);
+  --fp-pin-seam-up: inset 0 calc(-1 * var(--fp-line-width)) 0 var(--fp-pin-edge);
+}
+/* The rows that carry it, at no weight of their own, so each row's own rule below wins. */
+[data-floatprompt] .floatprompt-scroller :where(
+  .floatprompt-band[data-kind="header"],
+  .floatprompt-band[data-filter-band],
+  .floatprompt-band[data-kind="foot"],
+  .floatprompt-band:is([data-kind="group"], [data-kind="comments"]) > .floatprompt-headrow,
+  .floatprompt-band > floatprompt-collapsible-panel > floatprompt-collapsible.floatprompt-well > .floatprompt-headrow
+)::after {
+  position: absolute;
+  top: 100%;
+  right: var(--fp-gutter-back);
+  left: var(--fp-gutter-back);
+  height: var(--fp-pin-shadow-spread);
+  background: var(--fp-pin-fade-down);
+  opacity: 0;
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: opacity var(--fp-t) var(--fp-ease), transform var(--fp-t) var(--fp-ease);
+  pointer-events: none;
+  content: "";
+}
+[data-floatprompt] .floatprompt-scroller .floatprompt-band > floatprompt-collapsible-panel > floatprompt-collapsible.floatprompt-well > .floatprompt-headrow::after { left: var(--fp-gutter-back-inner); }
+[data-floatprompt] .floatprompt-scroller .floatprompt-band[data-kind="foot"]::after {
+  top: auto;
+  bottom: 100%;
+  background: var(--fp-pin-fade-up);
+  transform-origin: bottom;
+}
+/* Permanently pinned surfaces (the header and a picked element's name over its groups) fade out the panel surface
+   underneath rather than casting a shadow; the shadow is reserved for scrolling section headings that come and go. */
+[data-floatprompt] .floatprompt-scroller :is(.floatprompt-band[data-kind="header"], .floatprompt-band[data-filter-band], .floatprompt-band[data-element] > .floatprompt-headrow)::after { height: var(--fp-pin-fade-spread); background: var(--fp-pin-fade-ground); }
+[data-floatprompt] .floatprompt-scroller :is([data-pinned], [data-covering])::after { opacity: 1; transform: none; }
+[data-floatprompt] .floatprompt-scroller .floatprompt-band:is([data-kind="group"], [data-kind="comments"]):not([data-element]) > .floatprompt-headrow[data-pinned]::before,
+[data-floatprompt] .floatprompt-scroller .floatprompt-band > floatprompt-collapsible-panel > floatprompt-collapsible.floatprompt-well > .floatprompt-headrow[data-pinned]::before { box-shadow: var(--fp-pin-seam-up); }
+[data-floatprompt] .floatprompt-scroller .floatprompt-band[data-kind="foot"][data-covering]::before { box-shadow: var(--fp-pin-seam-down); }
+[data-floatprompt] .floatprompt-scroller .floatprompt-band[data-kind="foot"] { transition: border-top-color var(--fp-t) var(--fp-ease); }
+[data-floatprompt] .floatprompt-scroller .floatprompt-band[data-kind="foot"][data-covering] { border-top-color: transparent; }
+
+/* Spacing as state: the renderer stamps each band; these rules map each state to its space. Below any line, 4px. Above
+   a line, 12px after open rows and 4px after a closed band. Panel edges: 8px next to a closed band and 12px next to
+   open rows. */
+[data-floatprompt] .floatprompt-band {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fp-gap);
+  padding-top: var(--fp-line-space);
+  padding-bottom: var(--fp-line-space);
+  border-top: var(--fp-line-width) solid var(--fp-line);
+}
+[data-floatprompt] .floatprompt-band[data-line="none"] { border-top: 0; }
+/* Right under the header, no divider or extra margin of its own: the header's own 4px spacing forms the gap so the
+   first heading starts at its exact sticky resting position and never jumps when scrolling begins. */
+[data-floatprompt] .floatprompt-band[data-line="hidden"] { padding-top: 0; border-top: 0; }
+/* Header divider line when Filter is hidden: 4px above a 1px divider under the header, shifting sticky headings below
+   it so scrolling never jumps or bleeds. */
+[data-floatprompt]:not(:has(.floatprompt-band[data-filter-band]:not([hidden]))) .floatprompt-band[data-kind="header"] {
+  --fp-head-line-below: calc(var(--fp-line-space) + var(--fp-live-dock-pad, 0px));
+  padding-bottom: var(--fp-head-line-below);
+  border-bottom: var(--fp-line-width) solid var(--fp-line);
+}
+[data-floatprompt]:not(:has(.floatprompt-band[data-filter-band]:not([hidden]))) .floatprompt-band[data-line="hidden"] {
+  padding-top: var(--fp-line-space);
+}
+[data-floatprompt]:not(:has(.floatprompt-band[data-filter-band]:not([hidden]))) .floatprompt-scroller {
+  --fp-pin-under: calc(var(--fp-live-pin-top, 0px) + var(--fp-line-space) + var(--fp-row));
+}
+[data-floatprompt]:not(:has(.floatprompt-band[data-filter-band]:not([hidden]))) .floatprompt-scroller .floatprompt-viewport {
+  scroll-padding-top: calc(var(--fp-live-pin-top, 0px) + var(--fp-line-space));
+}
+[data-floatprompt]:not(:has(.floatprompt-band[data-filter-band]:not([hidden]))) .floatprompt-scroller .floatprompt-band:is([data-kind="group"], [data-kind="comments"]) > .floatprompt-headrow {
+  top: calc(var(--fp-live-pin-top, 0px) + var(--fp-line-space));
+}
+[data-floatprompt]:not(:has(.floatprompt-band[data-filter-band]:not([hidden]))) .floatprompt-scroller .floatprompt-band:is([data-kind="group"], [data-kind="comments"]) > .floatprompt-headrow[data-pinned]::before {
+  top: calc(-1 * var(--fp-line-space) - 2 * var(--fp-line-width));
+}
+[data-floatprompt] .floatprompt-band[data-end="open"] { padding-bottom: var(--fp-line-above); }
+[data-floatprompt] .floatprompt-band[data-last][data-end="closed"] { padding-bottom: var(--fp-edge-y); }
+[data-floatprompt] .floatprompt-band[data-first][data-start="closed"] { padding-top: var(--fp-edge-y); }
+[data-floatprompt] .floatprompt-band[data-first][data-start="open"] { padding-top: var(--fp-line-above); }
+/* Filter bar spacing: 4px above (8px total under header) and 8px below. */
+[data-floatprompt] .floatprompt-band[data-filter-band] {
+  --fp-filter-below: calc(2 * var(--fp-gap));
+  padding-top: var(--fp-gap);
+  padding-bottom: var(--fp-filter-below);
+}
+
+/* A stack that opens: a group's panel and a well's body. The 2px above its first row binds children to their heading,
+   and its tail carries the space above the next line or edge. */
+[data-floatprompt] .floatprompt-stack { display: flex; flex-direction: column; gap: var(--fp-gap); padding-top: var(--fp-stack-top); padding-left: var(--fp-indent); }
+/* 4px left text inset inside the 8px divider lines: H1 headings start at 12px under the ghost's ink, depth 1 at 20px
+   (+8px), depth 2 at 28px (+8px), while --fp-live-col subtracts --fp-text-inset so every control stays locked on the
+   exact 120px center spine. */
+[data-floatprompt] .floatprompt-band > .floatprompt-headrow .floatprompt-head,
+[data-floatprompt] .floatprompt-settings-head,
+[data-floatprompt] .floatprompt-band[data-kind="rows"],
+[data-floatprompt] .floatprompt-band[data-kind="top"]:not([data-filter-band]) { padding-left: var(--fp-text-inset); }
+[data-floatprompt] .floatprompt-band > floatprompt-collapsible-panel,
+[data-floatprompt] .floatprompt-settings-body { padding-left: var(--fp-stack-inset); }
+[data-floatprompt] .floatprompt-stack[data-tail="line"] { padding-bottom: var(--fp-open-step); }
+[data-floatprompt] .floatprompt-stack[data-tail="closed-line"] { padding-bottom: var(--fp-gap); }
+[data-floatprompt] .floatprompt-stack[data-tail="well-line"] { padding-bottom: var(--fp-open-step-well); }
+[data-floatprompt] .floatprompt-stack[data-tail="edge"] { padding-bottom: var(--fp-open-step-edge); }
+/* Rows never shrink while a group expands or collapses. */
+[data-floatprompt] :is(.floatprompt-stack, .floatprompt-band) > *,
+[data-floatprompt] .floatprompt-buttonbox > * { flex-shrink: 0; }
+
+/* Groups. */
+[data-floatprompt] .floatprompt-group { gap: 0; }
+[data-floatprompt] .floatprompt-headrow { position: relative; display: flex; }
+[data-floatprompt] .floatprompt-headrow > floatprompt-collapsible-trigger { display: block; flex: 1; min-width: 0; }
+[data-floatprompt] .floatprompt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fp-label-gap);
+  width: 100%;
+  height: var(--fp-row);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: var(--fp-font-weight-heading);
+  text-align: left;
+  cursor: default;
+}
+/* Typographic hierarchy: a section heading is --fp-heading at 500; a sub group's heading and every top-level row label
+   are --fp-heading at 400; a row label inside a sub group is --fp-nested-label at 400. Indent marks nesting without
+   extra divider lines. */
+[data-floatprompt] .floatprompt-band[data-kind="group"] > .floatprompt-headrow .floatprompt-head { color: var(--fp-heading); }
+[data-floatprompt] .floatprompt-well .floatprompt-head { color: var(--fp-heading); font-weight: var(--fp-font-weight); }
+[data-floatprompt] .floatprompt-headname { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+[data-floatprompt] .floatprompt-headend { display: flex; align-items: center; gap: var(--fp-label-gap); }
+[data-floatprompt] .floatprompt-iconbox { display: grid; place-items: center; width: var(--fp-icon-box); height: var(--fp-row); flex: none; }
+[data-floatprompt] .floatprompt-chev { width: var(--fp-chev-w); height: var(--fp-chev-h); color: var(--fp-icon); transition: color var(--fp-fast); }
+/* Open and closed chevrons stay quiet --fp-icon by default and brighten on hover. */
+[data-floatprompt] .floatprompt-head:hover .floatprompt-chev { color: var(--fp-text); }
+/* Clean promoted element swaps its chevron for x, signaling that clicking removes the empty row. */
+[data-floatprompt] .floatprompt-promoted-close {
+  display: none;
+  color: var(--fp-icon);
+  transition: color var(--fp-fast);
+}
+[data-floatprompt] [data-promoted][data-clean] > .floatprompt-headrow .floatprompt-chev { display: none; }
+[data-floatprompt] [data-promoted][data-clean] > .floatprompt-headrow .floatprompt-promoted-close { display: grid; place-items: center; }
+[data-floatprompt] [data-promoted][data-clean] > .floatprompt-headrow .floatprompt-head:hover .floatprompt-promoted-close { color: var(--fp-text); }
+[data-floatprompt] .floatprompt-head:focus-visible { outline: var(--fp-focus-outline); outline-offset: var(--fp-focus-offset); border-radius: var(--fp-inner-radius); }
+[data-floatprompt] .floatprompt-changed { color: var(--fp-secondary); font-weight: var(--fp-font-weight); }
+[data-floatprompt] [data-slot="collapsible"][data-open] > .floatprompt-headrow .floatprompt-changed { display: none; }
+/* Section compare eye & reset icons: hidden while the section matches code; sit side by side at 14px beside the
+   chevron (or switch) whenever any value inside differs. */
+[data-floatprompt] .floatprompt-eyewrap[hidden],
+[data-floatprompt] .floatprompt-resetwrap[hidden] { display: none; }
+[data-floatprompt] .floatprompt-headrow > .floatprompt-eyewrap {
+  position: absolute;
+  top: 0;
+  right: var(--fp-eye-right);
+  display: flex;
+  align-items: center;
+  height: var(--fp-row);
+}
+[data-floatprompt] [data-grid-section] > .floatprompt-headrow > .floatprompt-eyewrap { right: var(--fp-reset-right); }
+[data-floatprompt] .floatprompt-headrow > .floatprompt-resetwrap,
+[data-floatprompt] .floatprompt-headrow > .floatprompt-veracts {
+  position: absolute;
+  top: 0;
+  right: var(--fp-reset-right);
+  display: flex;
+  align-items: center;
+  height: var(--fp-row);
+}
+[data-floatprompt] .floatprompt-headrow:has(> :is(.floatprompt-resetwrap, .floatprompt-veracts):not([hidden])) .floatprompt-headname,
+[data-floatprompt] .floatprompt-headrow:has(> :is(.floatprompt-resetwrap, .floatprompt-veracts):not([hidden])) .floatprompt-changed { padding-right: var(--fp-reset-right); }
+[data-floatprompt] .floatprompt-headrow:has(> .floatprompt-eyewrap:not([hidden])) .floatprompt-headname,
+[data-floatprompt] .floatprompt-headrow:has(> .floatprompt-eyewrap:not([hidden])) .floatprompt-changed { padding-right: var(--fp-eye-right); }
+[data-floatprompt] .floatprompt-eyebox,
+[data-floatprompt] .floatprompt-reset,
+[data-floatprompt] .floatprompt-richicon { display: grid; place-items: center; }
+[data-floatprompt] .floatprompt-resetbtn {
+  display: grid;
+  place-items: center;
+  width: var(--fp-icon-box);
+  height: var(--fp-row);
+  padding: 0;
+  border: 0;
+  border-radius: var(--fp-control-radius);
+  background: none;
+  color: var(--fp-icon);
+  cursor: default;
+  transition: color var(--fp-fast);
+}
+[data-floatprompt] .floatprompt-resetbtn:hover { color: var(--fp-text); }
+[data-floatprompt] .floatprompt-band:is([data-element], [data-promoted]) > .floatprompt-headrow:hover .floatprompt-eyebtn:not([data-pressed]) { color: var(--fp-grip); }
+[data-floatprompt] .floatprompt-resetbtn:focus-visible { outline: var(--fp-focus-outline); outline-offset: var(--fp-focus-offset-tight); }
+[data-floatprompt] .floatprompt-switchend { display: flex; align-items: center; gap: var(--fp-gap); }
+[data-floatprompt] .floatprompt-switchend > .floatprompt-eyewrap { display: flex; align-items: center; margin-right: var(--fp-switchend-eye-gap); }
+[data-floatprompt] .floatprompt-switchend > .floatprompt-resetwrap { display: flex; align-items: center; }
+
+/* Wells (sub groups): no lines, no fill, no extra margin. A well sits in its stack like a row, 4px from its neighbors,
+   and its indent alone marks nesting. */
+[data-floatprompt] .floatprompt-well { display: flex; flex-direction: column; }
+
+/* Rows: the label column and the control column, 4px apart, at least 22px tall. */
+[data-floatprompt][data-labels="fit"] { --fp-live-col: var(--fp-label-col); }
+[data-floatprompt] .floatprompt-row {
+  --fp-row-col: var(--fp-live-col);
+  display: grid;
+  grid-template-columns: var(--fp-row-col) minmax(0, 1fr);
+  gap: var(--fp-label-gap);
+  align-items: center;
+  min-width: 0;
+  min-height: var(--fp-row);
+}
+[data-floatprompt] [data-depth="1"] { --fp-row-col: var(--fp-label-col-1); }
+[data-floatprompt] [data-depth="2"] { --fp-row-col: var(--fp-label-col-2); }
+[data-floatprompt] [data-depth="3"] { --fp-row-col: var(--fp-label-col-3); }
+[data-floatprompt] [data-depth="4"] { --fp-row-col: var(--fp-label-col-4); }
+[data-floatprompt] .floatprompt-row[data-full] { grid-template-columns: minmax(0, 1fr); }
+/* Labeled multi-line text stacks its label above a full-width textarea. */
+[data-floatprompt] .floatprompt-row[data-stacked] {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--fp-gap);
+  align-items: start;
+}
+[data-floatprompt] .floatprompt-row[data-stacked] > .floatprompt-label { height: var(--fp-list-heading); }
+[data-floatprompt] .floatprompt-row[data-stacked]:not(:last-child) { margin-bottom: var(--fp-gap); }
+/* An all-around value with per-side controls: the toggle sits in a third column on the icon line, and the side rows
+   stack below it with the standard 4px row gap. */
+/* The toggle at a row's end sits one row gap (4px) from its field; the label column takes the remainder so the field
+   starts on the standard spine. */
+[data-floatprompt] .floatprompt-row[data-sides] {
+  grid-template-columns: calc(var(--fp-row-col) + var(--fp-label-gap) - var(--fp-gap)) minmax(0, 1fr) var(--fp-row);
+  column-gap: var(--fp-gap);
+}
+[data-floatprompt] :is(.floatprompt-sideset, .floatprompt-sides, .floatprompt-sides-all, .floatprompt-sides-axes) { display: flex; flex-direction: column; gap: var(--fp-gap); }
+[data-floatprompt] :is(.floatprompt-sides, .floatprompt-sides-all, .floatprompt-sides-axes)[hidden] { display: none; }
+[data-floatprompt] .floatprompt-row[data-row="switch"] { grid-template-columns: minmax(0, 1fr) auto; }
+[data-floatprompt] .floatprompt-row[data-align="top"] { align-items: start; }
+[data-floatprompt] .floatprompt-row[data-dimmed] { opacity: var(--fp-dimmed); }
+[data-floatprompt] :is(floatprompt-select, floatprompt-number-input, floatprompt-tooltip) { display: contents; }
+
+
+/* Single-row footer: Settings toggle on the left, hidden-at-zero count + Reset icon + compact primary Copy on the right. */
+[data-floatprompt] .floatprompt-band[data-kind="foot"] { padding-top: var(--fp-edge-y); padding-bottom: var(--fp-edge-y); }
+[data-floatprompt] .floatprompt-band[data-kind="foot"][hidden] { display: none; }
+[data-floatprompt] .floatprompt-footbar { display: flex; align-items: center; gap: var(--fp-edge-x); min-height: var(--fp-row); }
+[data-floatprompt] .floatprompt-footbar[hidden] { display: none; }
+[data-floatprompt] .floatprompt-foottools { display: flex; align-items: center; gap: var(--fp-eye-gap); flex: none; }
+[data-floatprompt] .floatprompt-footspacer { display: none; }
+[data-floatprompt] .floatprompt-footactions { display: flex; align-items: center; gap: var(--fp-gap); margin-left: auto; min-width: 0; }
+/* Keep comfortable horizontal breathing room between the status text and the Copy button. */
+[data-floatprompt] .floatprompt-footactions[data-clean] { gap: var(--fp-foot-clean-gap); }
+[data-floatprompt] .floatprompt-footactions[hidden] { display: none; }
+/* Footer compare eye: sits beside Reset with extra breathing room after the changed count, matching section actions. */
+[data-floatprompt] .floatprompt-footeye {
+  display: block;
+  flex: none;
+  margin-right: var(--fp-gap-back);
+  margin-left: var(--fp-foot-eye-gap);
+}
+[data-floatprompt] .floatprompt-footeye[hidden] { display: none; }
+[data-floatprompt] .floatprompt-footiconbox,
+[data-floatprompt] .floatprompt-footbtnbox,
+[data-floatprompt] .floatprompt-footcopybox { display: block; flex: none; }
+/* Keep "N changed" visible at narrow widths and truncate cleanly with an ellipsis once it meets the symmetric gap
+   beside Settings. */
+[data-floatprompt] .floatprompt-footbar .floatprompt-count {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-floatprompt] .floatprompt-footbar .floatprompt-count:empty { display: none; }
+[data-floatprompt] .floatprompt-footcopy {
+  --fp-foot-primary-hover: color-mix(in srgb, var(--fp-text), var(--fp-surface) var(--fp-sw-edge-amt));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--fp-foot-copy);
+  height: var(--fp-row);
+  padding: 0 var(--fp-field-pad-x);
+  border: 0;
+  border-radius: var(--fp-control-radius);
+  background: var(--fp-text);
+  color: var(--fp-surface);
+  font: var(--fp-font-weight-strong) var(--fp-font-size)/var(--fp-row) var(--fp-font-family);
+  white-space: nowrap;
+  cursor: default;
+  transition: background-color var(--fp-fast);
+}
+/* Copy sits at the foot's right end, so its width places every icon to its left. Use integer minimum widths in each
+   state so Reset and the compare eye always land on whole pixels instead of subpixel fractions. */
+[data-floatprompt] .floatprompt-footcopy[data-copied] { min-width: var(--fp-foot-copied); }
+[data-floatprompt] .floatprompt-footcopy:hover { background: var(--fp-foot-primary-hover); }
+[data-floatprompt] .floatprompt-footcopy:focus-visible { outline: var(--fp-focus-outline); outline-offset: var(--fp-focus-offset); }
+
+
+/* Header: ghost on the left, mode toggles on the right; the whole row drags the panel. */
+[data-floatprompt] .floatprompt-header { display: flex; align-items: center; gap: var(--fp-gap); height: var(--fp-row); }
+/* The ghost's place in the header: the 24px button's room, 4px left of the content edge. The ghost itself is the
+   launcher's trigger, drawn over it ("The launcher," below). */
+[data-floatprompt] .floatprompt-ghostspot { display: block; flex: none; width: var(--fp-head-btn); height: var(--fp-head-btn); margin-left: var(--fp-left-icon-pull); }
+[data-floatprompt] .floatprompt-status {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--fp-gap);
+  min-width: 0;
+  height: var(--fp-row);
+}
+/* Split pill style for promo link: [ x | label -> ], 22px tall, 11px corners, 12px inset divider that fades out when
+   either side is hovered. */
+[data-floatprompt] .floatprompt-getapp {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  height: var(--fp-pill-height);
+  border-radius: var(--fp-pill-corner);
+  background: var(--fp-control);
+  overflow: hidden;
+  transition: opacity var(--fp-t) var(--fp-ease);
+}
+/* Narrow panels (<= 220px): truncate cleanly at rest so right-hand mode icons stay uncrowded, and expand over them on
+   hover/focus without transform so fixed tooltips stay unclipped. */
+[data-floatprompt="launcher"][data-narrow] .floatprompt-getapp:is(:hover, :focus-within),
+[data-floatprompt][data-narrow] .floatprompt-getapp:is(:hover, :focus-within) {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--fp-pin-layer);
+  max-width: none;
+  margin-block: auto;
+  box-shadow: var(--fp-popup-shadow);
+}
+[data-floatprompt] .floatprompt-getapp > :is(floatprompt-tooltip, floatprompt-tooltip-trigger),
+[data-floatprompt] .floatprompt-getapp floatprompt-tooltip-trigger { display: contents; }
+[data-floatprompt] .floatprompt-xbox { display: flex; flex: none; align-items: stretch; height: 100%; }
+[data-floatprompt] .floatprompt-x {
+  display: grid;
+  place-items: center;
+  width: var(--fp-pill-height);
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--fp-icon);
+  cursor: default;
+  transition: background-color var(--fp-fast), color var(--fp-fast);
+}
+[data-floatprompt] .floatprompt-x:hover { background: var(--fp-hover); color: var(--fp-text); }
+[data-floatprompt] .floatprompt-x:focus-visible { outline: var(--fp-focus-outline); outline-offset: var(--fp-focus-offset-tight); }
+[data-floatprompt] .floatprompt-getappdiv {
+  width: var(--fp-line-width);
+  height: var(--fp-icon-inset);
+  flex: none;
+  align-self: center;
+  background: var(--fp-line);
+  transition: opacity var(--fp-fast);
+}
+[data-floatprompt] .floatprompt-getapp:has(:is(.floatprompt-x, .floatprompt-getapplink):hover) .floatprompt-getappdiv { opacity: 0; }
+[data-floatprompt] .floatprompt-getapplink {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding-inline: var(--fp-control-radius) var(--fp-field-pad-x);
+  color: var(--fp-text);
+  font-weight: var(--fp-font-weight-strong);
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background-color var(--fp-fast);
+}
+[data-floatprompt] .floatprompt-getapptext {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-floatprompt] .floatprompt-getapplink:hover { background: var(--fp-hover); }
+[data-floatprompt] .floatprompt-getapplink:focus-visible { outline: var(--fp-focus-outline); outline-offset: var(--fp-focus-offset-tight); }
+[data-floatprompt] .floatprompt-ne { margin-left: var(--fp-arrow-gap); color: var(--fp-label); }
+/* The way back beside the ghost, and the modes at the right end: 24px buttons, icon gray lighting up on hover. */
+[data-floatprompt] :is(.floatprompt-back, .floatprompt-mode) {
+  display: grid;
+  place-items: center;
+  width: var(--fp-row);
+  height: var(--fp-row);
+  padding: 0;
+  border: 0;
+  border-radius: var(--fp-control-radius);
+  background: none;
+  color: var(--fp-icon);
+  cursor: default;
+  transition: color var(--fp-fast), background-color var(--fp-fast);
+}
+[data-floatprompt] :is(.floatprompt-back, .floatprompt-mode):hover { color: var(--fp-text); }
+[data-floatprompt] :is(.floatprompt-back, .floatprompt-mode):focus-visible { outline: var(--fp-focus-outline); }
+/* Collapsed restore button: 22px circle matching the expanded pill's height, radius, and fill. */
+[data-floatprompt] .floatprompt-back {
+  width: var(--fp-pill-height);
+  height: var(--fp-pill-height);
+  border-radius: var(--fp-pill-corner);
+  background: var(--fp-control);
+}
+[data-floatprompt] .floatprompt-back:hover { background: var(--fp-hover); }
+[data-floatprompt] .floatprompt-back .floatprompt-ne { margin-left: 0; color: inherit; }
+/* Header mode toggles (Target, Comments, Grid) at the right end. Hover brightens only the icon without a background;
+   active state applies the fill tint behind the text color. */
+[data-floatprompt] .floatprompt-modes { display: flex; flex: none; gap: var(--fp-mode-pitch-gap); }
+[data-floatprompt] .floatprompt-modebox { display: block; flex: none; }
+[data-floatprompt] .floatprompt-mode { width: var(--fp-row); }
+[data-floatprompt] .floatprompt-mode:not(.floatprompt-lock) { width: var(--fp-head-btn); height: var(--fp-head-btn); }
+[data-floatprompt] .floatprompt-modes > :last-child .floatprompt-mode { margin-right: var(--fp-mode-end); }
+[data-floatprompt] .floatprompt-mode[data-pressed] { background: var(--fp-hover); color: var(--fp-text); }
+/* Active Target/Edit mode uses grip pink (16% pink fill behind a pink icon, no border) to distinguish live page
+   editing from neutral panel toggles. */
+[data-floatprompt] .floatprompt-modebox:is([data-mode="target"], [data-mode="comment"], [data-foot="grid"]) .floatprompt-mode[data-pressed] { background: var(--fp-edit-on); color: var(--fp-grip); }
+[data-floatprompt] floatprompt-tooltip[hidden] { display: none; }
+/* Increments unit lock: shares the sides toggle appearance, closed lock while pressed and open lock while unpressed;
+   when unlocked, inactive step inputs dim. */
+[data-floatprompt] .floatprompt-lockbox .floatprompt-mode[data-pressed] .floatprompt-unlocked,
+[data-floatprompt] .floatprompt-lockbox .floatprompt-mode:not([data-pressed]) .floatprompt-locked { display: none; }
+/* Compare eye toggle: open eye with solid pupil when changes are shown, closed eye in --fp-text when comparing with code. */
+[data-floatprompt] .floatprompt-eyebtn .floatprompt-eye-closed,
+[data-floatprompt] .floatprompt-eyebtn[data-pressed] .floatprompt-eye-open { display: none; }
+[data-floatprompt] .floatprompt-eyebtn[data-pressed] .floatprompt-eye-closed { display: block; }
+[data-floatprompt] .floatprompt-eyebox .floatprompt-eyebtn[data-pressed] { background: none; color: var(--fp-text); }
+[data-floatprompt] .floatprompt-row[data-increments][data-unlocked] floatprompt-slider { opacity: var(--fp-dimmed); }
+

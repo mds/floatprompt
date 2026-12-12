@@ -1,0 +1,46 @@
+{
+  "header": true,
+  "simple": true,
+  "status": "recording",
+  "notice": "pill",
+  "top": [
+    {
+      "type": "switch",
+      "id": "sr-sp",
+      "label": "Spacing grips",
+      "value": true
+    }
+  ],
+  "groups": [
+    {
+      "label": "Layout",
+      "open": false,
+      "controls": [
+        {
+          "type": "slider",
+          "id": "sr-pad",
+          "label": "Padding",
+          "value": 40,
+          "min": 0,
+          "max": 96,
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "label": "Typography",
+      "open": false,
+      "controls": [
+        {
+          "type": "slider",
+          "id": "sr-size",
+          "label": "Size",
+          "value": 16,
+          "min": 8,
+          "max": 72,
+          "unit": "px"
+        }
+      ]
+    }
+  ]
+}

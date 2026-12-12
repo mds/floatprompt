@@ -1,0 +1,49 @@
+name: Bug report
+description: Report a bug in the floatprompt npm package or dev-page design tools
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This tracker is for the open-source `floatprompt` npm package only.
+        For FloatPrompt Mac app issues (dictation, captures, billing, or app crashes), please use [floatprompt.com/support](https://floatprompt.com/support).
+  - type: input
+    id: version
+    attributes:
+      label: floatprompt version
+      description: Version from `node_modules/floatprompt/package.json`
+      placeholder: "2.0.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Framework, bundler, Node version, browser, and OS
+      placeholder: "Next.js 15, React 19, Node 22, Chrome 135 on macOS"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Steps to reproduce on a local dev page (or a minimal declaration JSON / standalone HTML snippet). Please omit private code or secrets.
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs actual behavior
+      description: What you expected to happen, what happened instead, and any console or CLI error output.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Quick checks
+      options:
+        - label: This is about the `floatprompt` npm package (not the FloatPrompt Mac app)
+          required: true
+        - label: Verified with `?float=hide` whether the issue disappears when tools are hidden
+        - label: Ran `npx floatprompt check <declaration.json>` (if using custom controls)

@@ -1,0 +1,357 @@
+{
+  "groups": [
+    {
+      "label": "Collapsed",
+      "controls": [
+        {
+          "type": "slider",
+          "id": "line-space",
+          "label": "Around",
+          "value": 4,
+          "min": 0,
+          "max": 16,
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "label": "Expanded",
+      "controls": [
+        {
+          "type": "slider",
+          "id": "line-above",
+          "label": "Above line",
+          "value": 12,
+          "min": 0,
+          "max": 24,
+          "unit": "px"
+        },
+        {
+          "type": "slider",
+          "id": "row-gap",
+          "label": "Row gap",
+          "value": 4,
+          "min": 0,
+          "max": 16,
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "label": "Groups",
+      "controls": [
+        {
+          "type": "slider",
+          "id": "indent",
+          "label": "Indent",
+          "value": 8,
+          "min": 0,
+          "max": 24,
+          "unit": "px"
+        },
+        {
+          "type": "tabs",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            "Chevron",
+            "Plus, minus"
+          ],
+          "value": "Chevron"
+        },
+        {
+          "type": "choice",
+          "id": "group-motion",
+          "label": "Motion",
+          "options": [
+            "None",
+            "Ease",
+            "Spring"
+          ],
+          "value": "None"
+        },
+        {
+          "type": "slider",
+          "id": "group-t",
+          "label": "Duration",
+          "value": 300,
+          "min": 120,
+          "max": 600,
+          "unit": "ms"
+        },
+        {
+          "type": "slider",
+          "id": "group-bounce",
+          "label": "Bounce",
+          "value": 35,
+          "min": 0,
+          "max": 60,
+          "unit": "%"
+        }
+      ]
+    },
+    {
+      "label": "Edges",
+      "controls": [
+        {
+          "type": "tabs",
+          "id": "lines",
+          "label": "Lines",
+          "options": [
+            "Inset",
+            "Full bleed"
+          ],
+          "value": "Inset"
+        },
+        {
+          "type": "slider",
+          "id": "icon-inset",
+          "label": "Icon inset",
+          "value": 12,
+          "min": 8,
+          "max": 24,
+          "unit": "px"
+        },
+        {
+          "type": "slider",
+          "id": "edge-y",
+          "label": "Top, bottom",
+          "value": 8,
+          "min": 4,
+          "max": 16,
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "label": "Indicator",
+      "controls": [
+        {
+          "type": "select",
+          "id": "state",
+          "label": "State",
+          "value": "Connected",
+          "options": [
+            "No app",
+            "Not connected",
+            "Connected",
+            "Recording",
+            "Can’t connect"
+          ]
+        },
+        {
+          "type": "tabs",
+          "id": "status-style",
+          "label": "Status",
+          "options": [
+            "Plain",
+            "Pill"
+          ],
+          "value": "Pill"
+        },
+        {
+          "type": "tabs",
+          "id": "status-place",
+          "label": "Place",
+          "options": [
+            "Left",
+            "Right"
+          ],
+          "value": "Right"
+        }
+      ]
+    },
+    {
+      "label": "Switches",
+      "controls": [
+        {
+          "type": "tabs",
+          "id": "switch-color",
+          "label": "Color",
+          "options": [
+            "Green",
+            "Mono"
+          ],
+          "value": "Mono"
+        },
+        {
+          "type": "slider",
+          "id": "sw-mono",
+          "label": "Brightness",
+          "value": 75,
+          "min": 40,
+          "max": 100,
+          "unit": "%"
+        },
+        {
+          "type": "choice",
+          "id": "switch-outline",
+          "label": "Outline",
+          "options": [
+            "None",
+            "Soft",
+            "Figma"
+          ],
+          "value": "None"
+        },
+        {
+          "type": "slider",
+          "id": "sw-w",
+          "label": "Width",
+          "value": 24,
+          "min": 18,
+          "max": 40,
+          "unit": "px"
+        },
+        {
+          "type": "slider",
+          "id": "sw-h",
+          "label": "Height",
+          "value": 12,
+          "min": 10,
+          "max": 20,
+          "unit": "px"
+        },
+        {
+          "type": "tabs",
+          "id": "switch-align",
+          "label": "Align",
+          "options": [
+            "Icon line",
+            "Edge"
+          ],
+          "value": "Icon line"
+        }
+      ]
+    },
+    {
+      "label": "Color picker",
+      "controls": [
+        {
+          "type": "choice",
+          "id": "dropper",
+          "label": "Eyedropper",
+          "options": [
+            {
+              "label": "Target",
+              "icon": "target"
+            },
+            {
+              "label": "Crosshair",
+              "icon": "crosshair"
+            },
+            {
+              "label": "Locate",
+              "icon": "locate"
+            },
+            {
+              "label": "Focus",
+              "icon": "focus"
+            },
+            {
+              "label": "Pipette",
+              "icon": "pipette"
+            }
+          ],
+          "value": "Crosshair"
+        }
+      ]
+    },
+    {
+      "label": "Spacing grips",
+      "controls": [
+        {
+          "type": "tabs",
+          "id": "grips-show",
+          "label": "Show",
+          "options": [
+            "Row",
+            "Icon"
+          ],
+          "value": "Icon"
+        },
+        {
+          "type": "choice",
+          "id": "grips-icon",
+          "label": "Icon",
+          "options": [
+            {
+              "label": "Ruler",
+              "icon": "ruler"
+            },
+            {
+              "label": "Dashed square",
+              "icon": "dashed"
+            },
+            {
+              "label": "Corners",
+              "icon": "corners"
+            },
+            {
+              "label": "Dashed panel",
+              "icon": "panel"
+            }
+          ],
+          "value": "Dashed square"
+        },
+        {
+          "type": "choice",
+          "id": "grips-place",
+          "label": "Place",
+          "options": [
+            "Left",
+            "Before the status",
+            "Far right"
+          ],
+          "value": "Far right"
+        }
+      ]
+    },
+    {
+      "label": "Dark mode",
+      "controls": [
+        {
+          "type": "slider",
+          "id": "dark",
+          "label": "Lightness",
+          "value": 50,
+          "min": 0,
+          "max": 100,
+          "unit": "%"
+        }
+      ]
+    },
+    {
+      "label": "Tabs",
+      "controls": [
+        {
+          "type": "tabs",
+          "id": "tabs-style",
+          "label": "Look",
+          "options": [
+            "Stroke",
+            "Raised"
+          ],
+          "value": "Stroke"
+        }
+      ]
+    },
+    {
+      "label": "Labels",
+      "controls": [
+        {
+          "type": "choice",
+          "id": "labels",
+          "label": "Long",
+          "options": [
+            "Cut",
+            "Wrap",
+            "Fit",
+            "Icons"
+          ],
+          "value": "Cut"
+        }
+      ]
+    }
+  ]
+}

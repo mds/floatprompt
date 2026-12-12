@@ -1,0 +1,61 @@
+{
+  "groups": [
+    {
+      "label": "Card",
+      "controls": [
+        {
+          "type": "slider",
+          "id": "o-radius",
+          "label": "Radius",
+          "value": 8,
+          "min": 0,
+          "max": 32,
+          "unit": "px"
+        },
+        {
+          "type": "switchgroup",
+          "id": "o-border",
+          "label": "Border",
+          "value": true,
+          "controls": [
+            {
+              "type": "slider",
+              "id": "o-bw",
+              "label": "Width",
+              "value": 1,
+              "min": 0,
+              "max": 8,
+              "unit": "px"
+            }
+          ]
+        },
+        {
+          "type": "switchgroup",
+          "id": "o-shadow",
+          "label": "Shadow",
+          "value": false,
+          "controls": [
+            {
+              "type": "slider",
+              "id": "o-y",
+              "label": "Y",
+              "value": 4,
+              "min": 0,
+              "max": 24,
+              "unit": "px"
+            },
+            {
+              "type": "slider",
+              "id": "o-blur",
+              "label": "Blur",
+              "value": 28,
+              "min": 0,
+              "max": 64,
+              "unit": "px"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

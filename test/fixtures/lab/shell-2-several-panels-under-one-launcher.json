@@ -1,0 +1,57 @@
+{
+  "groups": [
+    {
+      "label": "Hero",
+      "open": false,
+      "controls": [
+        {
+          "type": "slider",
+          "id": "h-pad",
+          "label": "Padding",
+          "value": 64,
+          "min": 0,
+          "max": 160,
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "label": "Pricing card",
+      "controls": [
+        {
+          "type": "slider",
+          "id": "p-pad",
+          "label": "Padding",
+          "value": 32,
+          "min": 0,
+          "max": 96,
+          "unit": "px"
+        },
+        {
+          "type": "slider",
+          "id": "p-size",
+          "label": "Price size",
+          "value": 48,
+          "min": 12,
+          "max": 96,
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "label": "Footer",
+      "open": false,
+      "controls": [
+        {
+          "type": "slider",
+          "id": "ft-pad",
+          "label": "Padding",
+          "value": 24,
+          "min": 0,
+          "max": 96,
+          "unit": "px"
+        }
+      ]
+    }
+  ]
+}

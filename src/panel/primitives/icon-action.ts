@@ -1,0 +1,33 @@
+// Reusable 24px icon action button / toggle primitive for Rail 1/2/3 actions with built-in tooltip.
+
+import { attr, esc, flag } from "../render/html.ts"
+import { tip } from "./tooltip.ts"
+
+export interface IconActionOptions {
+  icon: string
+  label: string
+  tipText?: string
+  toggle?: boolean
+  pressed?: boolean
+  disabled?: boolean
+  boxClass?: string
+  buttonClass?: string
+  boxAttrs?: string
+  buttonAttrs?: string
+  tipClass?: string
+  tipAttrs?: string
+}
+
+/** Renders a 24px icon button or toggle wrapped in a tooltip. */
+export function iconActionMarkup(opts: IconActionOptions): string {
+  const tag = opts.toggle ? "floatprompt-toggle" : "floatprompt-button"
+  const boxCls = opts.boxClass ? ` class="${esc(opts.boxClass)}"` : ""
+  const btnCls = opts.buttonClass ?? "floatprompt-resetbtn"
+  const pressedAttr = opts.toggle ? flag("default-pressed", opts.pressed) : ""
+  const trigger =
+    `<${tag}${boxCls}${opts.boxAttrs ?? ""}${pressedAttr}>` +
+    `<button type="button" class="${esc(btnCls)}"${attr("aria-label", opts.label)}${opts.buttonAttrs ?? ""}${flag("disabled", opts.disabled)}>${opts.icon}</button>` +
+    `</${tag}>`
+  if (opts.tipText === "") return trigger
+  return tip(trigger, opts.tipText ?? opts.label, { className: opts.tipClass, attrs: opts.tipAttrs })
+}

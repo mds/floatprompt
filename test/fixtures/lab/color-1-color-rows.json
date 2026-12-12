@@ -1,0 +1,28 @@
+{
+  "rows": [
+    {
+      "type": "color",
+      "id": "c-accent",
+      "label": "Accent",
+      "value": "#3D5AFE"
+    },
+    {
+      "type": "color",
+      "id": "c-muted",
+      "label": "Muted",
+      "value": "#B8B8B8"
+    },
+    {
+      "type": "color",
+      "label": "Border",
+      "follows": "Accent",
+      "swatchOf": "#3D5AFE"
+    },
+    {
+      "type": "color",
+      "label": "Hover",
+      "expr": "color-mix()",
+      "help": "color-mix(in srgb, Accent, white 12%)"
+    }
+  ]
+}

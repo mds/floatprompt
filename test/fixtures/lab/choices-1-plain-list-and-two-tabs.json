@@ -1,0 +1,28 @@
+{
+  "rows": [
+    {
+      "type": "choice",
+      "id": "c-align",
+      "label": "Align",
+      "options": [
+        {
+          "label": "Left",
+          "end": "in code"
+        },
+        "Center",
+        "Right"
+      ],
+      "value": "Left"
+    },
+    {
+      "type": "tabs",
+      "id": "c-width",
+      "label": "Width",
+      "options": [
+        "Fixed",
+        "Fill"
+      ],
+      "value": "Fixed"
+    }
+  ]
+}

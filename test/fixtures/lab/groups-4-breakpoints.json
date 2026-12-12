@@ -1,0 +1,27 @@
+{
+  "groups": [
+    {
+      "label": "Breakpoints",
+      "controls": [
+        {
+          "type": "slider",
+          "id": "m-large",
+          "label": "Large",
+          "value": 1280,
+          "min": 320,
+          "max": 1920,
+          "unit": "px"
+        },
+        {
+          "type": "slider",
+          "id": "m-medium",
+          "label": "Medium",
+          "value": 768,
+          "min": 320,
+          "max": 1920,
+          "unit": "px"
+        }
+      ]
+    }
+  ]
+}

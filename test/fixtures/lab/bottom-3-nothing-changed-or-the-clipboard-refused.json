@@ -1,0 +1,20 @@
+{
+  "rows": [
+    {
+      "type": "slider",
+      "id": "cr-pad",
+      "label": "Padding",
+      "value": 40,
+      "min": 0,
+      "max": 96,
+      "unit": "px"
+    }
+  ],
+  "foot": {
+    "count": 1,
+    "notice": {
+      "text": "The clipboard refused. Copy this by hand:",
+      "detail": "Padding · in code 24px · on page 40px · Card.tsx:12"
+    }
+  }
+}

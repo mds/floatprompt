@@ -1,0 +1,15 @@
+{
+  "rows": [
+    {
+      "type": "choice",
+      "id": "area",
+      "label": "Area",
+      "options": [
+        "All",
+        "Panel design",
+        "Capture format"
+      ],
+      "value": "All"
+    }
+  ]
+}

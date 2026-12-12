@@ -1,0 +1,13 @@
+# Default owner for all files in this repository
+* @mds
+
+# Workflows, package metadata, legal notices, and generated/synced files
+/.github/ @mds
+/package.json @mds
+/LICENSE @mds
+/NOTICE @mds
+/THIRD_PARTY_NOTICES @mds
+/src/floatprompt.js @mds
+/src/panel/generated/ @mds
+/src/panel/vendor/ @mds
+/docs/CODE-MAP.md @mds

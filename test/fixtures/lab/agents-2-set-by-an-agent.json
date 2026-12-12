@@ -1,0 +1,22 @@
+{
+  "rows": [
+    {
+      "type": "slider",
+      "id": "ag-gap",
+      "label": "Stack gap",
+      "value": 16,
+      "min": 0,
+      "max": 64,
+      "unit": "px"
+    },
+    {
+      "type": "slider",
+      "id": "ag-pad",
+      "label": "Inset",
+      "value": 40,
+      "min": 0,
+      "max": 96,
+      "unit": "px"
+    }
+  ]
+}

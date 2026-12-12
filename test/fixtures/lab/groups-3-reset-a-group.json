@@ -1,0 +1,28 @@
+{
+  "groups": [
+    {
+      "label": "Layout",
+      "reset": true,
+      "controls": [
+        {
+          "type": "slider",
+          "id": "r-pad",
+          "label": "Padding",
+          "value": 40,
+          "min": 0,
+          "max": 96,
+          "unit": "px"
+        },
+        {
+          "type": "slider",
+          "id": "r-gap",
+          "label": "Gap",
+          "value": 16,
+          "min": 0,
+          "max": 64,
+          "unit": "px"
+        }
+      ]
+    }
+  ]
+}

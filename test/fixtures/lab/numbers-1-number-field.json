@@ -1,0 +1,24 @@
+{
+  "rows": [
+    {
+      "type": "number",
+      "id": "z",
+      "label": "Z index",
+      "value": 10
+    },
+    {
+      "type": "number",
+      "id": "cols",
+      "label": "Columns",
+      "value": 24
+    },
+    {
+      "type": "number",
+      "id": "delay",
+      "label": "Delay",
+      "value": 120,
+      "unit": "ms",
+      "step": 10
+    }
+  ]
+}

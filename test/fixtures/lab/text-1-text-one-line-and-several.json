@@ -1,0 +1,16 @@
+{
+  "rows": [
+    {
+      "type": "text",
+      "id": "btn",
+      "label": "Button",
+      "value": "Start free trial"
+    },
+    {
+      "type": "textarea",
+      "id": "sub",
+      "label": "Subhead",
+      "value": "Design better interfaces with a system you can feel in every pixel."
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "rows": [
+    {
+      "type": "slider",
+      "id": "s-rest",
+      "label": "Rest",
+      "value": 40,
+      "min": 0,
+      "max": 96,
+      "unit": "px"
+    },
+    {
+      "type": "slider",
+      "id": "s-hover",
+      "label": "Hover",
+      "value": 40,
+      "min": 0,
+      "max": 96,
+      "unit": "px",
+      "state": "hover"
+    },
+    {
+      "type": "slider",
+      "id": "s-drag",
+      "label": "Dragging",
+      "value": 56,
+      "min": 0,
+      "max": 96,
+      "unit": "px",
+      "state": "dragging"
+    },
+    {
+      "type": "slider",
+      "id": "s-type",
+      "label": "Typing",
+      "value": 48,
+      "min": 0,
+      "max": 96,
+      "unit": "px",
+      "state": "typing"
+    },
+    {
+      "type": "slider",
+      "id": "s-focus",
+      "label": "Keyboard",
+      "value": 40,
+      "min": 0,
+      "max": 96,
+      "unit": "px",
+      "state": "focus"
+    }
+  ]
+}

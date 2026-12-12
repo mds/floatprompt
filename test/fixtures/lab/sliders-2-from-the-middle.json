@@ -1,0 +1,42 @@
+{
+  "rows": [
+    {
+      "type": "slider",
+      "id": "x",
+      "label": "Offset X",
+      "value": 12,
+      "min": -48,
+      "max": 48,
+      "unit": "px"
+    },
+    {
+      "type": "slider",
+      "id": "y",
+      "label": "Offset Y",
+      "value": -16,
+      "min": -48,
+      "max": 48,
+      "unit": "px"
+    },
+    {
+      "type": "slider",
+      "id": "dur",
+      "label": "Duration",
+      "value": 300,
+      "min": 0,
+      "max": 1000,
+      "unit": "ms",
+      "step": 10
+    },
+    {
+      "type": "slider",
+      "id": "scale",
+      "label": "Scale",
+      "value": 1.25,
+      "min": 0.5,
+      "max": 2,
+      "unit": "×",
+      "step": 0.05
+    }
+  ]
+}

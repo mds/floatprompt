@@ -1,0 +1,27 @@
+{
+  "panel": "Card",
+  "header": true,
+  "status": "connected",
+  "corner": "tl",
+  "labels": "wrap",
+  "top": [
+    { "type": "hint", "text": "Record with the FloatPrompt app." },
+    { "type": "switch", "id": "spacing", "label": "Spacing grips", "value": true }
+  ],
+  "groups": [
+    {
+      "label": "Effects",
+      "controls": {
+        "shadow": {
+          "type": "group",
+          "label": "Shadow",
+          "controls": {
+            "y": { "type": "slider", "label": "Offset Y", "value": 4, "min": -40, "max": 40, "step": 1, "unit": "px", "source": "src/card.css:10" },
+            "color": { "type": "color", "label": "Color", "value": "#00000033", "alpha": true, "source": "src/card.css:10" }
+          }
+        }
+      }
+    }
+  ],
+  "foot": { "count": 1, "buttons": true }
+}

@@ -1,0 +1,39 @@
+{
+  "rows": [
+    {
+      "type": "choice",
+      "id": "tone",
+      "name": "Tone",
+      "options": [
+        {
+          "heading": "Calm"
+        },
+        {
+          "label": "Slate",
+          "desc": "Cool gray, low contrast",
+          "swatch": "#64748b"
+        },
+        {
+          "label": "Sand",
+          "desc": "Warm, for long reading",
+          "swatch": "#d6c7a1"
+        },
+        {
+          "heading": "Loud"
+        },
+        {
+          "label": "Signal",
+          "desc": "Blue, for actions",
+          "swatch": "#3d5afe"
+        },
+        {
+          "label": "Alarm",
+          "desc": "Fails contrast on white",
+          "swatch": "#ff6b6b",
+          "disabled": true
+        }
+      ],
+      "value": "Slate"
+    }
+  ]
+}

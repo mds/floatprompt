@@ -1,0 +1,326 @@
+[
+  {
+    "file": "every-1-a-full-panel.json",
+    "section": "Every control in one panel",
+    "caption": "A full panel",
+    "ids": "GROUP-4; DEFAULT-1"
+  },
+  {
+    "file": "simple-1-connected.json",
+    "section": "The simple status",
+    "caption": "Connected",
+    "ids": "FloatPrompt answers: the status and its green dot"
+  },
+  {
+    "file": "simple-2-recording.json",
+    "section": "The simple status",
+    "caption": "Recording",
+    "ids": "FloatPrompt is recording: the status and its red dot"
+  },
+  {
+    "file": "simple-3-not-answering-get-the-app.json",
+    "section": "The simple status",
+    "caption": "Not answering: Get the app",
+    "ids": "Not installed or not open: Get the app as a status pill, in the others' place, a link to the download; its x shows on the header's hover"
+  },
+  {
+    "file": "simple-4-the-indicator-alone.json",
+    "section": "The simple status",
+    "caption": "The indicator alone",
+    "ids": "No controls: the ghost and Get the app"
+  },
+  {
+    "file": "simple-5-closed-into-the-chip.json",
+    "section": "The simple status",
+    "caption": "Closed into the chip",
+    "ids": "Not answering: the chip has no dot"
+  },
+  {
+    "file": "corners-1-ghost-top-left.json",
+    "section": "Where the ghost sits",
+    "caption": "Ghost top left",
+    "ids": "The panel as it is: the ghost in the top-left corner; click the ghost to close it into its corner"
+  },
+  {
+    "file": "corners-2-ghost-top-right.json",
+    "section": "Where the ghost sits",
+    "caption": "Ghost top right",
+    "ids": "The header mirrored: the ghost at the right end, the status and the grips icon at the left; click the ghost to close it into its corner"
+  },
+  {
+    "file": "corners-3-ghost-bottom-right.json",
+    "section": "Where the ghost sits",
+    "caption": "Ghost bottom right",
+    "ids": "The header row last, mirrored; click the ghost to close it into its corner"
+  },
+  {
+    "file": "corners-4-ghost-bottom-left.json",
+    "section": "Where the ghost sits",
+    "caption": "Ghost bottom left",
+    "ids": "The header row last; click the ghost to close it into its corner"
+  },
+  {
+    "file": "shell-1-spacing-and-the-filter.json",
+    "section": "Launcher and shell",
+    "caption": "Spacing, and the filter",
+    "ids": "GRIP-8, SHELL-9: the top of the panel"
+  },
+  {
+    "file": "shell-2-several-panels-under-one-launcher.json",
+    "section": "Launcher and shell",
+    "caption": "Several panels under one launcher",
+    "ids": "SHELL-10: named sections"
+  },
+  {
+    "file": "shell-3-inside-an-element-no-launcher.json",
+    "section": "Launcher and shell",
+    "caption": "Inside an element, no launcher",
+    "ids": "SHELL-13: for an explorations index page"
+  },
+  {
+    "file": "groups-1-open-closed-nested.json",
+    "section": "Groups and breakpoints",
+    "caption": "Open, closed, nested",
+    "ids": "GROUP-1, 2, 5: a closed group says how many values changed"
+  },
+  {
+    "file": "groups-2-groups-that-are-on-or-off.json",
+    "section": "Groups and breakpoints",
+    "caption": "Groups that are on or off",
+    "ids": "GROUP-6: a switch in the heading; off hides its rows and keeps their values"
+  },
+  {
+    "file": "groups-3-reset-a-group.json",
+    "section": "Groups and breakpoints",
+    "caption": "Reset a group",
+    "ids": "RESET-1, 3: on hover of its heading; one control resets by double-clicking its label"
+  },
+  {
+    "file": "groups-4-breakpoints.json",
+    "section": "Groups and breakpoints",
+    "caption": "Breakpoints",
+    "ids": "MODE-1: a group of breakpoints, each set where it starts"
+  },
+  {
+    "file": "sliders-1-at-rest-hover-dragging-typing-keyboard-focus.json",
+    "section": "Sliders",
+    "caption": "At rest, hover, dragging, typing, keyboard focus",
+    "ids": "SLIDER-1, 2, 3, 6; ALL-3, 6: held in each state"
+  },
+  {
+    "file": "sliders-2-from-the-middle.json",
+    "section": "Sliders",
+    "caption": "From the middle",
+    "ids": "SLIDER-13, 10"
+  },
+  {
+    "file": "sliders-3-link-and-a-held-key.json",
+    "section": "Sliders",
+    "caption": "Link, and a held key",
+    "ids": "SLIDER-8, 19; KEYS-2: linking is not wired yet"
+  },
+  {
+    "file": "sliders-4-a-value-that-drives-others.json",
+    "section": "Sliders",
+    "caption": "A value that drives others",
+    "ids": "SLIDER-14, 15: a type scale's ratio sets the sizes"
+  },
+  {
+    "file": "numbers-1-number-field.json",
+    "section": "Number fields and switches",
+    "caption": "Number field",
+    "ids": "NUMBER-1 to 4: scrub the label, or type"
+  },
+  {
+    "file": "numbers-2-switches.json",
+    "section": "Number fields and switches",
+    "caption": "Switches",
+    "ids": "SWITCH-1, 2: never a choice between On and Off"
+  },
+  {
+    "file": "choices-1-plain-list-and-two-tabs.json",
+    "section": "Choice lists and dropdowns",
+    "caption": "Plain list, and two tabs",
+    "ids": "CHOICE-1, 4, 6: the code's option is marked"
+  },
+  {
+    "file": "choices-2-rich-rows.json",
+    "section": "Choice lists and dropdowns",
+    "caption": "Rich rows",
+    "ids": "CHOICE-3, 5, 6: descriptions, swatches, headings, one ruled out"
+  },
+  {
+    "file": "choices-3-rows-with-previews.json",
+    "section": "Choice lists and dropdowns",
+    "caption": "Rows with previews",
+    "ids": "CHOICE-3: a thumbnail or a rendered preview"
+  },
+  {
+    "file": "choices-4-dropdown.json",
+    "section": "Choice lists and dropdowns",
+    "caption": "Dropdown",
+    "ids": "DROP-1 to 5: fonts in their own face, grouped"
+  },
+  {
+    "file": "color-1-color-rows.json",
+    "section": "Color",
+    "caption": "Color rows",
+    "ids": "COLOR-1, 7, 9, 11; contrast only in the picker"
+  },
+  {
+    "file": "text-1-text-one-line-and-several.json",
+    "section": "Text and images",
+    "caption": "Text, one line and several",
+    "ids": "TEXT-1, 2"
+  },
+  {
+    "file": "text-2-image.json",
+    "section": "Text and images",
+    "caption": "Image",
+    "ids": "IMAGE-1, 2: small squares; + to choose a file"
+  },
+  {
+    "file": "presets-1-presets.json",
+    "section": "Presets, actions, help and read-only rows",
+    "caption": "Presets",
+    "ids": "PRESET-1 to 5: the current one shows until a value moves"
+  },
+  {
+    "file": "presets-2-actions.json",
+    "section": "Presets, actions, help and read-only rows",
+    "caption": "Actions",
+    "ids": "ACTION-1: shows it's working while it runs"
+  },
+  {
+    "file": "presets-3-read-only-and-mixed.json",
+    "section": "Presets, actions, help and read-only rows",
+    "caption": "Read-only and Mixed",
+    "ids": "ALL-16, 17; help shows on hover"
+  },
+  {
+    "file": "presets-4-dimmed-with-its-reason.json",
+    "section": "Presets, actions, help and read-only rows",
+    "caption": "Dimmed, with its reason",
+    "ids": "ALL-12, 13: the reason shows on hover of the label"
+  },
+  {
+    "file": "playback-1-playback.json",
+    "section": "Playback",
+    "caption": "Playback",
+    "ids": "PLAY-1 to 5, 7"
+  },
+  {
+    "file": "options-1-page-concepts.json",
+    "section": "Pages and component options",
+    "caption": "Page concepts",
+    "ids": "PAGE-1, 3, 8: rounds open and close, newest first"
+  },
+  {
+    "file": "options-2-component-options.json",
+    "section": "Pages and component options",
+    "caption": "Component options",
+    "ids": "COMP-1, 3, 4, 5, 7: a Version group inside the part's group"
+  },
+  {
+    "file": "options-3-try-compact-rows.json",
+    "section": "Pages and component options",
+    "caption": "Try: compact rows",
+    "ids": "Eight pages, one 24px row each: a small thumbnail and the name, no second line"
+  },
+  {
+    "file": "options-4-compact-rows-lots-of-pages.json",
+    "section": "Pages and component options",
+    "caption": "Compact rows, lots of pages",
+    "ids": "Twenty pages, six and a half showing; drag the grip under them for more or fewer, double-click it for all"
+  },
+  {
+    "file": "options-5-try-a-list-that-scrolls.json",
+    "section": "Pages and component options",
+    "caption": "Try: a list that scrolls",
+    "ids": "The same eight pages at full size, three and a half showing, scrolling inside"
+  },
+  {
+    "file": "options-6-try-a-horizontal-strip-pages.json",
+    "section": "Pages and component options",
+    "caption": "Try: a horizontal strip, pages",
+    "ids": "The same eight pages side by side under their names, scrolling sideways"
+  },
+  {
+    "file": "options-7-try-a-horizontal-strip-versions.json",
+    "section": "Pages and component options",
+    "caption": "Try: a horizontal strip, versions",
+    "ids": "Five versions of one part, where the picture tells them apart"
+  },
+  {
+    "file": "versions-1-versions.json",
+    "section": "Saved versions",
+    "caption": "Versions",
+    "ids": "VERSION-1 to 6 (proposed)"
+  },
+  {
+    "file": "states-1-theme-and-state.json",
+    "section": "States, themes and preview",
+    "caption": "Theme and state",
+    "ids": "THEME-1, STATE-1 (proposed)"
+  },
+  {
+    "file": "states-2-preview-switches.json",
+    "section": "States, themes and preview",
+    "caption": "Preview switches",
+    "ids": "PREVIEW-1 to 3 (proposed)"
+  },
+  {
+    "file": "bottom-1-copied.json",
+    "section": "Copy values, Set as default, and what they say",
+    "caption": "Copied",
+    "ids": "COPY-1, 3"
+  },
+  {
+    "file": "bottom-2-set-as-default.json",
+    "section": "Copy values, Set as default, and what they say",
+    "caption": "Set as default",
+    "ids": "DEFAULT-2, 4: no default is final"
+  },
+  {
+    "file": "bottom-3-nothing-changed-or-the-clipboard-refused.json",
+    "section": "Copy values, Set as default, and what they say",
+    "caption": "Nothing changed, or the clipboard refused",
+    "ids": "COPY-5"
+  },
+  {
+    "file": "agents-1-an-agent-s-question.json",
+    "section": "Agents in the panel",
+    "caption": "An agent's question",
+    "ids": "AGENT-6"
+  },
+  {
+    "file": "agents-2-set-by-an-agent.json",
+    "section": "Agents in the panel",
+    "caption": "Set by an agent",
+    "ids": "AGENT-3, 5: through UI SDK's agent bridge; how it's marked is open"
+  },
+  {
+    "file": "errors-1-errors.json",
+    "section": "Errors",
+    "caption": "Errors",
+    "ids": "ERR-1 to 4: why a row is dimmed shows on hover of its label"
+  },
+  {
+    "file": "phone-1-phone-frame.json",
+    "section": "Phone preview",
+    "caption": "Phone frame",
+    "ids": "MODE-5; PHONE-1 to 6"
+  },
+  {
+    "file": "page-1-pick-element.json",
+    "section": "On the page",
+    "caption": "Pick element",
+    "ids": "PICK-1 to 4; ALL-18"
+  },
+  {
+    "file": "tune.json",
+    "section": "The lab's own controls",
+    "caption": "Tune",
+    "ids": ""
+  }
+]

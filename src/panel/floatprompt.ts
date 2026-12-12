@@ -1,0 +1,197 @@
+// FloatPrompt page-client bridge: a panel with a header acts as FloatPrompt's corner ghost, taking over the page
+// client's indicator and reflecting its connection state. The panel never opens a socket itself; the page client keeps
+// its own local connection and pushes `set(state)` updates one way, in either load order:
+//
+// - The client is already on the page: `FloatPromptPageBridge.attachIndicator(indicator)` takes its own chip away,
+//   replays the state at once, and returns `release()`, which puts the chip back.
+// - The client isn't yet: `globalThis.__floatpromptIndicator = indicator` before it starts, and it never draws its own
+//   chip at all, so the page never shows two ghosts.
+//
+// One indicator per page, however many panels have a header: each one follows the same hub, and the hub lets go of
+// the client when the last one goes.
+
+/** What the page client says. Connected and Recording mean the app answered; Hidden means its helper is up. */
+export const FLOATPROMPT_STATES = ["missing", "off", "connected", "recording", "update", "hidden"] as const
+export type FloatPromptState = (typeof FLOATPROMPT_STATES)[number]
+
+/** FloatPrompt's own page-client storage key: set to "1" once the Mac app has answered on this origin. */
+export const FLOATPROMPT_APP_SEEN_KEY = "floatprompt:app-seen"
+
+/** Handshake grace before revealing Get the app on a brand-new origin so an installed app never flashes it. */
+export const GET_THE_APP_GRACE_MS = 800
+
+export const isFloatPromptState = (value: unknown): value is FloatPromptState =>
+  typeof value === "string" && (FLOATPROMPT_STATES as readonly string[]).includes(value)
+
+/** What FloatPrompt hands the page client: the same shape as the client's own indicator. */
+export interface FloatPromptIndicator {
+  set: (state: string) => void
+}
+
+/** Component name and source location returned by FloatPrompt's page client for an element. */
+export interface FloatPromptIdentity {
+  component?: string
+  /** Strictly `file:line` (or `file:line:col`), matching `FloatDataValue.source` and `cli.ts`'s `checkSource`. */
+  source?: string
+}
+
+/** The page client's global, from web/page-bridge.js. */
+export interface FloatPromptPageBridge {
+  attachIndicator?: (indicator: FloatPromptIndicator) => () => void
+  readonly state?: string
+  readonly build?: string
+  /** Optional hook from FloatPrompt's page client to identify a picked element's component and source location. */
+  identify?: (element: Element) => FloatPromptIdentity | null | undefined
+  /** One-time claim for the comment anti-forgery token (returns null on any second call). */
+  claimCommentToken?: () => string | null
+  /** Checks whether a comment event carries the valid page-bridge token. */
+  isValidCommentToken?: (candidate: unknown) => boolean
+}
+
+/** Strict `file:line` (or `file:line:col`) format expected by `FloatDataValue.source` and `cli.ts`. */
+export const SOURCE_LOCATION = /^(.+?):(\d+)(?::\d+)?$/
+
+/** Where the page client looks: its global, and the indicator left for it before it starts. */
+export interface FloatPromptPage {
+  FloatPromptPageBridge?: FloatPromptPageBridge
+  __floatpromptIndicator?: FloatPromptIndicator
+}
+
+type Listener = (state: FloatPromptState) => void
+
+interface Hub {
+  listeners: Set<Listener>
+  state: FloatPromptState | undefined
+  indicator: FloatPromptIndicator
+  giveBack: () => void
+}
+
+// Shared on globalThis so separate bundles on the same window attach to one indicator hub.
+const HUBS_KEY = "__floatpromptIndicatorHubs__"
+const hubs: WeakMap<object, Hub> =
+  ((globalThis as Record<string, unknown>)[HUBS_KEY] as WeakMap<object, Hub> | undefined) ??
+  (((globalThis as Record<string, unknown>)[HUBS_KEY] = new WeakMap<object, Hub>()) as WeakMap<object, Hub>)
+
+const bridgeOf = (page: FloatPromptPage): FloatPromptPageBridge | undefined => {
+  const bridge = page.FloatPromptPageBridge
+  return bridge && typeof bridge.attachIndicator === "function" ? bridge : undefined
+}
+
+// Module-private comment token map: never stored on globalThis or window so page scripts cannot forge comments.
+const claimedCommentTokens = new WeakMap<object, string>()
+
+/**
+ * Claims the page bridge's one-time comment anti-forgery token once per page and keeps it in module closure.
+ * Safe to call repeatedly across panel boot and comment dispatches; returns the cached token once claimed.
+ */
+export function claimPanelCommentToken(page: FloatPromptPage | null | undefined = globalThis as unknown as FloatPromptPage): string | null {
+  if (!page || typeof page !== "object") return null
+  const existing = claimedCommentTokens.get(page)
+  if (existing) return existing
+  const claim = page.FloatPromptPageBridge?.claimCommentToken
+  if (typeof claim !== "function") return null
+  try {
+    const token = claim()
+    if (typeof token === "string" && token.length > 0) {
+      claimedCommentTokens.set(page, token)
+      return token
+    }
+  } catch {
+    // Bridge unavailable or threw.
+  }
+  return null
+}
+
+/** Takes the page client's indicator, whichever loaded first, and returns the way to give it back. */
+function take(page: FloatPromptPage, indicator: FloatPromptIndicator): () => void {
+  claimPanelCommentToken(page)
+  const bridge = bridgeOf(page)
+  if (bridge) {
+    try {
+      return bridge.attachIndicator!(indicator)
+    } catch {
+      return () => {}
+    }
+  }
+  // The client hasn't started. A page that left an indicator of its own keeps it.
+  const left = page.__floatpromptIndicator
+  if (left && left !== indicator) return () => {}
+  page.__floatpromptIndicator = indicator
+  return () => {
+    if (page.__floatpromptIndicator === indicator) delete page.__floatpromptIndicator
+    // The client may have started since and taken this indicator as its own. Attaching it again and releasing it at
+    // once is the client's way to put its own chip back.
+    const started = bridgeOf(page)
+    if (started) {
+      try {
+        started.attachIndicator!(indicator)()
+      } catch {
+        // The chip comes back on the next page load.
+      }
+    }
+  }
+}
+
+/**
+ * Hears FloatPrompt's state on this page, now and whenever it changes, and returns the way to stop. The first panel to
+ * follow takes the page client's indicator; the last to stop gives it back. A state the client already knows arrives
+ * at once.
+ */
+export function followFloatPrompt(page: FloatPromptPage | null | undefined, listener: Listener): () => void {
+  if (!page) return () => {}
+  let hub = hubs.get(page)
+  if (!hub) {
+    const fresh: Hub = {
+      listeners: new Set(),
+      state: undefined,
+      indicator: {
+        set: (state) => {
+          claimPanelCommentToken(page)
+          if (!isFloatPromptState(state) || hubs.get(page) !== fresh) return
+          fresh.state = state
+          for (const heard of [...fresh.listeners]) {
+            try {
+              heard(state)
+            } catch {
+              // One panel's trouble never stops the others hearing.
+            }
+          }
+        },
+      },
+      giveBack: () => {},
+    }
+    hubs.set(page, fresh)
+    fresh.giveBack = take(page, fresh.indicator)
+    hub = fresh
+  }
+  const joined = hub
+  joined.listeners.add(listener)
+  if (joined.state) listener(joined.state)
+  return () => {
+    if (!joined.listeners.delete(listener) || joined.listeners.size) return
+    hubs.delete(page)
+    joined.giveBack()
+  }
+}
+
+/**
+ * Asks FloatPrompt's page client (if present on the page now) for a picked element's component name and source
+ * location (`file:line`). Looked up dynamically on every pick so it works whichever script loaded first; returns
+ * undefined when standalone, when the bridge has no `identify` hook, or if the hook throws or returns invalid data.
+ */
+export function identifyFloatPromptElement(page: FloatPromptPage | null | undefined, element: Element): FloatPromptIdentity | undefined {
+  const identify = page?.FloatPromptPageBridge?.identify
+  if (typeof identify !== "function") return undefined
+  let raw: FloatPromptIdentity | null | undefined
+  try {
+    raw = identify(element)
+  } catch {
+    return undefined
+  }
+  if (!raw || typeof raw !== "object") return undefined
+  const component = typeof raw.component === "string" ? raw.component.trim() : ""
+  const sourceRaw = typeof raw.source === "string" ? raw.source.trim() : ""
+  const source = SOURCE_LOCATION.test(sourceRaw) ? sourceRaw : ""
+  if (!component && !source) return undefined
+  return { ...(component ? { component } : {}), ...(source ? { source } : {}) }
+}

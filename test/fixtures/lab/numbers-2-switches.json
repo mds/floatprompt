@@ -1,0 +1,22 @@
+{
+  "rows": [
+    {
+      "type": "switch",
+      "id": "n-badge",
+      "label": "Badge",
+      "value": true
+    },
+    {
+      "type": "switch",
+      "id": "upper",
+      "label": "Uppercase",
+      "value": false
+    },
+    {
+      "type": "switch",
+      "id": "sticky",
+      "label": "Sticky nav",
+      "value": true
+    }
+  ]
+}

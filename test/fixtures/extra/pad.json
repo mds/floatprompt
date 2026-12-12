@@ -1,0 +1,32 @@
+{
+  "panel": "Gradient",
+  "header": true,
+  "groups": [
+    {
+      "label": "Position",
+      "open": true,
+      "controls": {
+        "focal": {
+          "type": "pad",
+          "label": "Focal point",
+          "value": { "x": 50, "y": 50 },
+          "x": { "min": 0, "max": 100, "step": 1, "unit": "%", "label": "X" },
+          "y": { "min": 0, "max": 100, "step": 1, "unit": "%", "label": "Y" },
+          "target": ".hero",
+          "property": "background-position",
+          "source": "src/hero.css:12"
+        },
+        "offset": {
+          "type": "pad",
+          "label": "Offset",
+          "value": { "x": 0, "y": -4 },
+          "x": [0, -24, 24, 1],
+          "y": [-4, -24, 24, 1],
+          "unit": "px",
+          "source": "src/hero.css:18"
+        }
+      }
+    }
+  ],
+  "foot": { "count": 0 }
+}

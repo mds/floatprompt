@@ -1,0 +1,46 @@
+{
+  "header": true,
+  "simple": true,
+  "status": "connected",
+  "notice": "pill",
+  "top": [
+    {
+      "type": "switch",
+      "id": "sc-sp",
+      "label": "Spacing grips",
+      "value": true
+    }
+  ],
+  "groups": [
+    {
+      "label": "Layout",
+      "open": false,
+      "controls": [
+        {
+          "type": "slider",
+          "id": "sc-pad",
+          "label": "Padding",
+          "value": 40,
+          "min": 0,
+          "max": 96,
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "label": "Typography",
+      "open": false,
+      "controls": [
+        {
+          "type": "slider",
+          "id": "sc-size",
+          "label": "Size",
+          "value": 16,
+          "min": 8,
+          "max": 72,
+          "unit": "px"
+        }
+      ]
+    }
+  ]
+}

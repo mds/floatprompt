@@ -1,0 +1,17 @@
+{
+  "rows": [
+    {
+      "type": "slider",
+      "id": "df-pad",
+      "label": "Padding",
+      "value": 40,
+      "min": 0,
+      "max": 96,
+      "unit": "px"
+    }
+  ],
+  "foot": {
+    "count": 0,
+    "status": "Set as default at 4:02 PM"
+  }
+}

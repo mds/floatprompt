@@ -1,0 +1,30 @@
+{
+  "panel": "Motion",
+  "header": true,
+  "groups": [
+    {
+      "label": "Motion",
+      "open": true,
+      "controls": {
+        "spring": {
+          "type": "spring",
+          "label": "Spring",
+          "visualDuration": 0.3,
+          "bounce": 0.2,
+          "target": ".card",
+          "property": "transition-timing-function",
+          "source": "src/motion.ts:12"
+        },
+        "ease": {
+          "type": "spring",
+          "label": "Easing",
+          "mode": "cubic",
+          "duration": 0.3,
+          "curve": [0.22, 1, 0.36, 1],
+          "source": "src/motion.ts:18"
+        }
+      }
+    }
+  ],
+  "foot": { "count": 0 }
+}

@@ -1,0 +1,70 @@
+{
+  "groups": [
+    {
+      "label": "Card",
+      "controls": [
+        {
+          "type": "group",
+          "label": "Version",
+          "controls": [
+            {
+              "type": "choice",
+              "id": "card-v",
+              "name": "Card version",
+              "options": [
+                {
+                  "label": "A, Flat",
+                  "desc": "A border",
+                  "thumb": {
+                    "color": "#e4e4e4",
+                    "light": true
+                  }
+                },
+                {
+                  "label": "B, Lifted",
+                  "desc": "Soft shadow",
+                  "thumb": {
+                    "color": "#3d5afe",
+                    "light": true
+                  }
+                },
+                {
+                  "label": "C, Inset",
+                  "desc": "Darker well",
+                  "thumb": {
+                    "color": "#3d5afe"
+                  }
+                }
+              ],
+              "value": "B, Lifted"
+            }
+          ]
+        },
+        {
+          "type": "slider",
+          "id": "cv-blur",
+          "label": "Blur",
+          "value": 28,
+          "min": 0,
+          "max": 64,
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "label": "Nav",
+      "open": false,
+      "controls": [
+        {
+          "type": "slider",
+          "id": "nav-h",
+          "label": "Height",
+          "value": 56,
+          "min": 32,
+          "max": 96,
+          "unit": "px"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "top": [
+    {
+      "type": "action",
+      "label": "Pick element"
+    },
+    {
+      "type": "readonly",
+      "label": "button.cta",
+      "value": "Parent"
+    },
+    {
+      "type": "tabs",
+      "id": "pick-scope",
+      "label": "Scope",
+      "options": [
+        "This one",
+        "All 3"
+      ],
+      "value": "This one"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Layout",
+      "controls": [
+        {
+          "type": "slider",
+          "id": "pk-px",
+          "label": "Padding X",
+          "value": 14,
+          "min": 0,
+          "max": 48,
+          "unit": "px"
+        },
+        {
+          "type": "slider",
+          "id": "pk-r",
+          "label": "Radius",
+          "value": 6,
+          "min": 0,
+          "max": 24,
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "label": "Fill",
+      "open": false,
+      "controls": [
+        {
+          "type": "color",
+          "id": "pk-fill",
+          "label": "Fill",
+          "value": "#3D5AFE"
+        }
+      ]
+    },
+    {
+      "label": "Typography",
+      "open": false,
+      "controls": [
+        {
+          "type": "slider",
+          "id": "pk-size",
+          "label": "Size",
+          "value": 14,
+          "min": 8,
+          "max": 32,
+          "unit": "px"
+        }
+      ]
+    }
+  ]
+}

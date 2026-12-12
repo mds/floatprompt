@@ -1,0 +1,49 @@
+{
+  "rows": [
+    {
+      "type": "select",
+      "id": "d-font",
+      "label": "Font",
+      "value": "Söhne",
+      "groups": [
+        {
+          "label": "On this page",
+          "options": [
+            "Söhne",
+            "Söhne Mono"
+          ]
+        },
+        {
+          "label": "System",
+          "options": [
+            "SF Pro",
+            "New York",
+            "Georgia",
+            "Menlo"
+          ]
+        }
+      ],
+      "faces": {
+        "Söhne": "Söhne, system-ui",
+        "Söhne Mono": "'Söhne Mono', ui-monospace",
+        "SF Pro": "-apple-system, system-ui",
+        "New York": "ui-serif, 'New York', serif",
+        "Georgia": "Georgia, serif",
+        "Menlo": "Menlo, monospace"
+      }
+    },
+    {
+      "type": "select",
+      "id": "weight",
+      "label": "Weight",
+      "value": "600",
+      "options": [
+        "300",
+        "400",
+        "500",
+        "600",
+        "700"
+      ]
+    }
+  ]
+}

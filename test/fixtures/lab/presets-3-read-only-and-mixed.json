@@ -1,0 +1,26 @@
+{
+  "rows": [
+    {
+      "type": "slider",
+      "id": "track",
+      "label": "Tracking",
+      "value": -0.01,
+      "min": -0.1,
+      "max": 0.1,
+      "unit": "em",
+      "step": 0.005,
+      "help": "Letter spacing. Negative pulls letters together."
+    },
+    {
+      "type": "readonly",
+      "label": "Card height",
+      "value": "412px",
+      "help": "Set by its content; read only."
+    },
+    {
+      "type": "mixed",
+      "label": "Radius",
+      "help": "The 3 picked cards have different radii."
+    }
+  ]
+}

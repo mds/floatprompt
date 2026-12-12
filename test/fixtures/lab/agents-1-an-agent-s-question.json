@@ -1,0 +1,22 @@
+{
+  "rows": [
+    {
+      "type": "note",
+      "text": "Which card corner feels right?"
+    },
+    {
+      "type": "choice",
+      "id": "corner",
+      "name": "Which card corner feels right?",
+      "options": [
+        "8px",
+        {
+          "label": "12px",
+          "end": "suggested"
+        },
+        "16px"
+      ],
+      "value": "12px"
+    }
+  ]
+}

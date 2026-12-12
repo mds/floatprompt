@@ -1,0 +1,119 @@
+{
+  "schema": "floatdata/1",
+  "id": "card",
+  "revision": 7,
+  "address": "http://localhost:3461/pricing",
+  "viewport": "1512×861",
+  "values": [
+    {
+      "id": "padding",
+      "label": "Padding",
+      "type": "slider",
+      "page": 40,
+      "code": 24,
+      "changed": true,
+      "group": "Card",
+      "target": ".card",
+      "property": "padding",
+      "unit": "px",
+      "source": "src/card.css:8",
+      "setBy": "person"
+    },
+    {
+      "id": "radius",
+      "label": "Corner radius",
+      "type": "slider",
+      "page": 8,
+      "code": 12,
+      "changed": true,
+      "group": "Card",
+      "target": ".card",
+      "property": "border-radius",
+      "unit": "px",
+      "source": "src/card.css:9",
+      "setBy": "person"
+    },
+    {
+      "id": "shadow-blur",
+      "label": "Blur",
+      "type": "slider",
+      "page": 28,
+      "code": 16,
+      "changed": true,
+      "group": "Card › Shadow",
+      "target": ".card",
+      "property": "box-shadow (blur)",
+      "unit": "px",
+      "source": "src/card.css:10",
+      "setBy": "person"
+    },
+    {
+      "id": "gap",
+      "label": "Gap",
+      "type": "slider",
+      "page": 24,
+      "code": 16,
+      "changed": true,
+      "group": "Card",
+      "target": ".card",
+      "property": "gap",
+      "unit": "px",
+      "source": "src/card.css:11",
+      "setBy": "person"
+    },
+    {
+      "id": "accent",
+      "label": "Accent",
+      "type": "color",
+      "page": "#FF0000",
+      "code": "#3D5AFE",
+      "changed": true,
+      "group": "Card",
+      "target": ":root",
+      "property": "--accent",
+      "source": "src/theme.css:4",
+      "setBy": "agent"
+    },
+    {
+      "id": "columns",
+      "label": "Columns",
+      "type": "slider",
+      "page": 3,
+      "code": 3,
+      "changed": false,
+      "group": "Card",
+      "target": ".grid",
+      "property": "--columns",
+      "error": "Nothing on this page matches \".grid\"."
+    }
+  ],
+  "setAsDefault": [
+    {
+      "time": "1:04 PM",
+      "scope": "Card",
+      "values": [
+        {
+          "id": "padding",
+          "value": 40
+        },
+        {
+          "id": "radius",
+          "value": 8
+        }
+      ],
+      "setBy": "person"
+    },
+    {
+      "time": "1:09 PM",
+      "scope": "Card",
+      "values": [
+        {
+          "id": "gap",
+          "value": 20
+        }
+      ],
+      "setBy": "person"
+    }
+  ],
+  "complete": true
+}
