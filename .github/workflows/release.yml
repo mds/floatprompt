@@ -8,7 +8,7 @@ on:
         type: string
         required: true
       dry_run:
-        description: "Run full verification and npm publish --dry-run without publishing"
+        description: "Run full verification and npm stage publish --dry-run without staging"
         type: boolean
         default: true
 
@@ -66,7 +66,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Publish Verified Tarball to npm
+    name: Stage Verified Tarball on npm
     needs: build-and-verify
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -108,24 +108,16 @@ jobs:
             echo "Expected npm ${PINNED_NPM_VERSION}, got ${ACTUAL}" >&2
             exit 1
           fi
-      - name: Publish dry-run
+      - name: Stage publish dry-run
         if: ${{ inputs.dry_run }}
-        run: npm publish --provenance --dry-run --ignore-scripts release-tarball/*.tgz
-      - name: Publish to npm
+        run: npm stage publish --provenance --dry-run --ignore-scripts release-tarball/*.tgz
+      - name: Stage verified tarball on npm
         if: ${{ !inputs.dry_run }}
-        run: npm publish --provenance --ignore-scripts release-tarball/*.tgz
-      - name: Verify published package on npm
+        run: npm stage publish --provenance --ignore-scripts release-tarball/*.tgz
+      - name: Print approval instructions
         if: ${{ !inputs.dry_run }}
         run: |
           TARBALL=$(ls release-tarball/*.tgz)
           VERSION=$(tar -xOf "$TARBALL" package/package.json | node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(d.version)')
-          for attempt in 1 2 3 4 5; do
-            if PUBLISHED=$(npm view "floatprompt@${VERSION}" version 2>/dev/null) && [ "$PUBLISHED" = "$VERSION" ]; then
-              echo "Verified floatprompt@${VERSION} on npm."
-              npm view floatprompt dist-tags
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "Failed to verify floatprompt@${VERSION} on npm." >&2
-          exit 1
+          echo "Staged floatprompt@${VERSION} on npm with provenance."
+          echo "Approve with 2FA on npmjs.com (Staged Packages) or run: npm stage list && npm stage approve <stage-id>"
