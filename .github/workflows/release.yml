@@ -110,10 +110,10 @@ jobs:
           fi
       - name: Stage publish dry-run
         if: ${{ inputs.dry_run }}
-        run: npm stage publish --provenance --dry-run --ignore-scripts release-tarball/*.tgz
+        run: npm stage publish --provenance --dry-run --ignore-scripts ./release-tarball/*.tgz
       - name: Stage verified tarball on npm
         if: ${{ !inputs.dry_run }}
-        run: npm stage publish --provenance --ignore-scripts release-tarball/*.tgz
+        run: npm stage publish --provenance --ignore-scripts ./release-tarball/*.tgz
       - name: Print approval instructions
         if: ${{ !inputs.dry_run }}
         run: |
