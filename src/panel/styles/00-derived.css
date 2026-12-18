@@ -8,11 +8,9 @@
 [data-floatprompt] {
   /* A right-hand icon's box: twice the icon inset wide, so the icon centered in it sits on the icon line. */
   --fp-icon-box: calc(2 * var(--fp-icon-inset));
-  /* What a stack that opens adds after open rows: up to the 12px above a line, or to the panel's edge. */
+  /* Open stacks add space above internal dividers. The outer band owns the panel edge. */
   --fp-open-step: calc(var(--fp-line-above) - var(--fp-line-space));
   --fp-open-step-well: calc(var(--fp-open-step) - var(--fp-gap));
-  /* Open stack at a surface's bottom edge gets +4px (12px total) so bottom rows match the 12px left heading inset. */
-  --fp-open-step-edge: var(--fp-gap);
   --fp-stack-top: calc(var(--fp-gap) / 2);
   /* Takes back a stack's gap. */
   --fp-gap-back: calc(-1 * var(--fp-gap));
@@ -84,7 +82,7 @@
      right one, in the middle of the header row at the top or the bottom. */
   --fp-chip-inner: calc((var(--fp-chip-box) - var(--fp-head-btn)) / 2);
   /* Several lines of text at their tallest: five lines and the field's padding. */
-  --fp-text-most: calc(5 * var(--fp-line-height) + 2 * var(--fp-gap));
+  --fp-text-most: calc(5 * var(--fp-line-height) + 2 * var(--fp-field-pad-x));
   /* The closed chip's box: its ground at rest (28px) with room all around to grow by --fp-chip-grow under the pointer, at
      the open panel's corner. The ghost sits in its middle, still, hovered or not. */
   --fp-chip-box: calc(var(--fp-chip) + 2 * var(--fp-chip-grow));
@@ -115,7 +113,7 @@
 }
 
 
-/* Divider hierarchy: solid dividers sit at 8% contrast against surface, dashed well/hint dividers at 12% so dashed reads evenly. */
+/* Divider hierarchy: solid dividers sit at 8% contrast against surface, dashed well dividers at 12% so dashed reads evenly. */
 [data-floatprompt],
 [data-floatprompt][data-theme="light"] {
   --fp-line: color-mix(in srgb, var(--fp-sw-edge-to) 8%, var(--fp-surface));

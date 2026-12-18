@@ -1,4 +1,4 @@
-/*! FloatPrompt page client (build db99cca9b9f4). MIT License. Copyright (c) Studio MDS LLC.
+/*! FloatPrompt page client (build 5be805d32bd3). MIT License. Copyright (c) Studio MDS LLC.
    Records pointing on local dev pages for the FloatPrompt Mac app over 127.0.0.1. */
 (() => {
   const script = document.currentScript;
@@ -29,7 +29,7 @@ function floatpromptStarts({ host, protocol, top, viaPackage, optIn, allowIframe
   }
   if (!floatpromptStarts({ host: location.hostname, protocol: location.protocol, top: isTop, viaPackage, optIn, allowIframe, sameOriginTop, topHasClient })) return;
   globalThis.__FLOATPROMPT_VIA_PACKAGE__ = viaPackage;
-  globalThis.__floatpromptClient = "db99cca9b9f4";
+  globalThis.__floatpromptClient = "5be805d32bd3";
 (() => {
   const max = (value, length) => String(value ?? "").slice(0, length * 4).replace(/\s+/g, " ").trim().slice(0, length);
   const pageURL = (value, files = false) => {
@@ -1657,7 +1657,7 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
   .edge { position: absolute; inset: -1px; background: var(--chip-line); transition: clip-path var(--t) var(--ease); }
   .face { position: absolute; inset: 0; background: var(--chip); cursor: pointer; pointer-events: auto; transition: clip-path var(--t) var(--ease); }
   .fp.dragging .face { cursor: grabbing; }
-  .fp.instant .box, .fp.instant .box * { transition: none !important; }
+  .fp.instant, .fp.instant .box, .fp.instant .box * { transition: none !important; }
   .g { position: absolute; left: 0; top: 0; display: block; width: 14px; height: 14px; color: var(--ghost); transition: transform var(--t) var(--ease); }
   .g svg { display: block; width: 100%; height: 100%; }
   .cdot { position: absolute; left: 0; top: 0; z-index: 2; width: 7px; height: 7px; border-radius: 50%; background: var(--dot-grey);

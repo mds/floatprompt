@@ -1,6 +1,7 @@
 // Reusable scrub slider primitive combining <floatprompt-slider> markup with bindTyping double-click type-in.
 
 import { attr, esc, flag } from "../render/html.ts"
+import { tabIcon } from "../render/icons.ts"
 import { bindTyping } from "../render/typing.ts"
 import { controlRowMarkup } from "./control-row.ts"
 
@@ -17,6 +18,9 @@ export interface SliderMarkupOptions {
   attrs?: string
   disabled?: boolean
   centerZero?: boolean
+  startIcon?: string
+  endIcon?: string
+  showValue?: boolean
   chipHtml?: string
   valueHtml?: string
 }
@@ -32,18 +36,26 @@ export interface InlineSliderRowOptions {
   className?: string
 }
 
+function sliderIcon(name?: string): string {
+  const icon = name && tabIcon(name)
+  return icon ? `<span class="floatprompt-slider-icon" aria-hidden="true">${icon}</span>` : ""
+}
+
 /** Renders a FloatPrompt UI SDK scrub slider. */
 export function sliderMarkup(opts: SliderMarkupOptions): string {
   const cls = opts.className ? ` class="${esc(opts.className)}"` : ""
   const idAttr = opts.id !== undefined ? attr("data-id", opts.id) : ""
   const ariaAttr = opts.ariaLabel ? attr("aria-label", opts.ariaLabel) : ""
   const zeroAttr = opts.centerZero ? attr("data-floatprompt-zero", ((0 - opts.min) / (opts.max - opts.min)) * 100) : ""
+  // Keep the SDK value mounted so keyboard and double-click editing share the normal input lifecycle.
+  const start = opts.chipHtml || sliderIcon(opts.startIcon)
+  const end = sliderIcon(opts.endIcon)
   const valInner = opts.valueHtml ?? "<floatprompt-slider-value></floatprompt-slider-value>"
   return (
-    `<floatprompt-slider${cls}${idAttr}${ariaAttr}${attr("default-value", opts.value)}${attr("min", opts.min)}${attr("max", opts.max)}${attr("step", opts.step)}${flag("disabled", opts.disabled)}${zeroAttr}${opts.attrs ?? ""}>` +
+    `<floatprompt-slider${cls}${idAttr}${ariaAttr}${attr("default-value", opts.value)}${attr("min", opts.min)}${attr("max", opts.max)}${attr("step", opts.step)}${flag("disabled", opts.disabled)}${zeroAttr}${flag("data-hide-value", opts.showValue === false)}${opts.attrs ?? ""}>` +
     `<floatprompt-slider-control><floatprompt-slider-track><floatprompt-slider-indicator></floatprompt-slider-indicator><floatprompt-slider-thumb></floatprompt-slider-thumb></floatprompt-slider-track></floatprompt-slider-control>` +
-    `${opts.chipHtml ?? ""}` +
-    `<span class="floatprompt-value">${valInner}</span>` +
+    start +
+    `<span class="floatprompt-value">${valInner}${end}</span>` +
     `</floatprompt-slider>`
   )
 }
@@ -65,7 +77,16 @@ export function inlineSliderRowMarkup(opts: InlineSliderRowOptions): string {
   })
 }
 
-/** Tracks when a slider's thumb overlaps its readout digits so CSS shrinks and dims the grip consistently everywhere. */
+/** Dim the grip over either endpoint, including icon-only scales. */
+export function syncSliderThumbUnder(slider: HTMLElement, thumb: HTMLElement, value: HTMLElement): void {
+  const grip = thumb.getBoundingClientRect()
+  if (!grip.width) return
+  const start = slider.querySelector(":scope > .floatprompt-slider-icon")?.getBoundingClientRect()
+  const overStart = start && grip.right + 2 > start.left && grip.left - 2 < start.right
+  slider.toggleAttribute("data-floatprompt-under", overStart || grip.right + 2 > value.getBoundingClientRect().left)
+}
+
+/** Tracks the grip while the slider moves. */
 export function bindSliderThumbUnder(slider: HTMLElement, listen: Listen, onDestroy?: (fn: () => void) => void): void {
   const thumb = slider.querySelector<HTMLElement>("floatprompt-slider-thumb")
   const number = slider.querySelector<HTMLElement>(".floatprompt-value")
@@ -78,8 +99,7 @@ export function bindSliderThumbUnder(slider: HTMLElement, listen: Listen, onDest
     const run = () => {
       frame = 0
       if (dead || !slider.isConnected) return
-      const t = thumb.getBoundingClientRect()
-      if (t.width) slider.toggleAttribute("data-floatprompt-under", t.right + 2 > number.getBoundingClientRect().left)
+      syncSliderThumbUnder(slider, thumb, number)
     }
     frame = win ? win.requestAnimationFrame(run) : requestAnimationFrame(run)
   }

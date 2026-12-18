@@ -73,7 +73,7 @@ jobs:
       - run: node scripts/check-bundle-size.mjs
       - run: node scripts/check-svelte-compile.mjs
       - run: npx --yes publint --strict
-      - run: npx --yes @arethetypeswrong/cli --pack --profile esm-only --exclude-entrypoints floatprompt.js global.js global.min.js floatprompt.css skills/floatprompt-panel/SKILL.md
+      - run: npx --yes @arethetypeswrong/cli --pack --profile esm-only --exclude-entrypoints floatprompt.js global.js global.min.js floatprompt.css skills/floatprompt-ui/SKILL.md skills/floatprompt-panel/SKILL.md
 
   browser-chromium:
     name: Browser Tests (Chromium)

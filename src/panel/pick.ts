@@ -382,7 +382,7 @@ interface SelectionTracker {
  * elements stay tightly covered in batched read-then-write frames.
  */
 const following = new Map<Window, SelectionTracker>()
-const SELECTION_ATTRS = ["style", "class", "id", "data-floatprompt-dock"]
+const SELECTION_ATTRS = ["style", "class", "id"]
 
 function followSelection(win: Window, entry: SelectionEntry): () => void {
   let tracker = following.get(win)

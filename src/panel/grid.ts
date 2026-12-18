@@ -59,16 +59,11 @@ function* pageElements(parent: Element, own = parent.closest(OWN) !== null, samp
   }
 }
 
-/**
- * Horizontal origin (px from `pageAreaOf(doc).left`) of the page's primary centered content container,
- * or `null` when no centered container is detected (guides stay anchored to the visible page edge).
- */
-export function contentOriginX(doc: Document): number | null {
+/** Read older saved X guides that were relative to centered content. */
+function contentOriginX(doc: Document): number | null {
   const win = doc.defaultView
   if (!win || !doc.body) return null
-  const area = pageAreaOf(doc)
-  const vw = area.width
-  const areaRight = area.left + area.width
+  const vw = viewportWidth(doc)
   if (vw < 100) return null
   const minWidth = Math.min(320, vw * 0.4)
   let best: { left: number; width: number; area: number } | undefined
@@ -84,10 +79,10 @@ export function contentOriginX(doc: Document): number | null {
     const contentR = r.right - padR
     const contentW = contentR - contentL
     if (contentW < minWidth) continue
-    const outerLeft = r.left - area.left
-    const outerRight = areaRight - r.right
-    const leftMargin = contentL - area.left
-    const rightMargin = areaRight - contentR
+    const outerLeft = r.left
+    const outerRight = vw - r.right
+    const leftMargin = contentL
+    const rightMargin = vw - contentR
     const hasExplicitMax = /^(\d+(?:\.\d+)?)px$/.test(cs.maxWidth)
     const boxCentered = outerLeft >= 1 && outerRight >= 1 && Math.abs(outerLeft - outerRight) <= 8
     const maxCentered = hasExplicitMax && leftMargin >= 0 && Math.abs(leftMargin - rightMargin) <= 8
@@ -104,16 +99,12 @@ function guideRenderAt(g: GridGuide, originX: number | null): number {
   return g.axis === "x" && g.ref === "content" && originX !== null ? originX + g.at : g.at
 }
 
-function guideToStore(axis: "x" | "y", renderAt: number, originX: number | null): GridGuide {
-  return axis === "x" && originX !== null ? { axis: "x", at: renderAt - originX, ref: "content" } : { axis, at: renderAt }
-}
-
 /** Collects visible page snap lines along `axis`: element edges, text baselines, sibling midpoints, and centers. */
 function collectGuideSnapTargets(doc: Document, host: HTMLElement, axis: "x" | "y", cachedHostRect?: DOMRect): GuideSnapTarget[] {
   const win = doc.defaultView
   if (!win || !doc.body) return []
   const hostRect = cachedHostRect ?? host.getBoundingClientRect()
-  const area = pageAreaOf(doc)
+  const vw = viewportWidth(doc)
   const vh = win.innerHeight
   const best = new Map<number, number>()
   const add = (coord: number, priority: number) => {
@@ -165,7 +156,7 @@ function collectGuideSnapTargets(doc: Document, host: HTMLElement, axis: "x" | "
     if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) === 0) continue
     const r = el.getBoundingClientRect()
     if (r.width < 1 || r.height < 1) continue
-    if (r.bottom < 0 || r.top > vh || r.right < area.left || r.left > area.left + area.width) continue
+    if (r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) continue
 
     const left = r.left - hostRect.left
     const right = r.right - hostRect.left
@@ -292,22 +283,14 @@ export interface GridOptions {
   before?: Element
   theme?: string | (() => "dark" | "light")
   settings: () => GridSettings
-  /** Called whenever viewport size or docked panel bounds change while the grid overlay is visible. */
+  /** Called when the page layout may have changed while the grid overlay is visible. */
   onAreaChange?: () => void
   /** Called when the user adds, moves, or removes a dragged ruler guide. */
   onGuidesChange?: (guides: GridGuide[]) => void
 }
 
-/** Visible horizontal page area inside any docked panel push (`--fp-dock-left` / `--fp-dock-right` on `<html>`). */
-export function pageAreaOf(doc: Document): { left: number; right: number; width: number } {
-  const win = doc.defaultView
-  const html = doc.documentElement
-  const vw = html?.clientWidth || win?.innerWidth || 0
-  if (!html || !html.hasAttribute("data-floatprompt-dock")) return { left: 0, right: 0, width: vw }
-  const left = Math.max(0, parseFloat(html.style.getPropertyValue("--fp-dock-left")) || 0)
-  const right = Math.max(0, parseFloat(html.style.getPropertyValue("--fp-dock-right")) || 0)
-  return { left, right, width: Math.max(0, vw - left - right) }
-}
+/** The page coordinate system always starts at the top-left of the viewport. */
+const viewportWidth = (doc: Document) => doc.documentElement.clientWidth || doc.defaultView?.innerWidth || 0
 
 export interface GuideTrack {
   at: number
@@ -376,9 +359,7 @@ export function computeGuideTracks(
 export function detectPageGrid(doc: Document): Partial<GridSettings> | undefined {
   const win = doc.defaultView
   if (!win || !doc.body) return undefined
-  const area = pageAreaOf(doc)
-  const vw = area.width
-  const areaRight = area.left + area.width
+  const vw = viewportWidth(doc)
   if (vw < 100) return undefined
 
   interface GridCandidate {
@@ -415,8 +396,8 @@ export function detectPageGrid(doc: Document): Partial<GridSettings> | undefined
         if (avg >= 24 && cols.every((c) => Math.abs(c - avg) <= tol)) {
           const trackSize = Math.max(8, Math.round(avg))
           const gutter = Math.max(0, Math.round(parseFloat(cs.columnGap) || 0))
-          const leftMargin = Math.max(0, Math.round(contentL - area.left))
-          const rightMargin = Math.max(0, Math.round(areaRight - contentR))
+          const leftMargin = Math.max(0, Math.round(contentL))
+          const rightMargin = Math.max(0, Math.round(vw - contentR))
           const sig = `${cols.length}:${trackSize}:${gutter}:${leftMargin}:${rightMargin}`
           const prev = bySig.get(sig)
           if (prev) {
@@ -433,8 +414,8 @@ export function detectPageGrid(doc: Document): Partial<GridSettings> | undefined
     const maxW = /^(\d+(?:\.\d+)?)px$/.exec(cs.maxWidth)
     if (maxW && r.height >= 200) {
       const limit = Number(maxW[1])
-      const leftMargin = Math.round(contentL - area.left)
-      const rightMargin = Math.round(areaRight - contentR)
+      const leftMargin = Math.round(contentL)
+      const rightMargin = Math.round(vw - contentR)
       if (limit >= 360 && limit <= vw - 32 && leftMargin >= 16 && Math.abs(leftMargin - rightMargin) <= 6) {
         if (!bestContainer || contentW > bestContainer.contentW) bestContainer = { contentW }
       }
@@ -488,10 +469,21 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
     return raw === "light" ? "light" : "dark"
   }
 
+  // The launcher reports the visible left inset during docking and resizing.
+  // Moving the Y ruler never changes the X canvas, the page or stored guides.
+  const launcher = options.before
+  let leftInset = launcher?.getAttribute("data-dock") === "left" ? launcher.getBoundingClientRect().width : 0
+  const onInset = (event: Event) => {
+    leftInset = (event as CustomEvent<number>).detail
+    root?.style.setProperty("--fp-live-ruler-inset", `${leftInset}px`)
+  }
+  launcher?.addEventListener("dockinset", onInset)
+
   const ensureRoot = (): HTMLElement => {
     if (root?.isConnected) return root
     root = doc.createElement("div")
     root.classList.add(PANEL_UI_CLASS)
+    if (leftInset) root.style.setProperty("--fp-live-ruler-inset", `${leftInset}px`)
     root.setAttribute("data-floatprompt", GRID_OVERLAY)
     root.setAttribute("data-floatprompt-overlay", "")
     root.setAttribute("aria-hidden", "true")
@@ -504,7 +496,7 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
   const appendBands = (host: HTMLElement, s: GridSettings) => {
     if (!win) return
     const axis = s.type === "rows" ? "row" : "col"
-    const span = axis === "row" ? win.innerHeight : pageAreaOf(doc).width
+    const span = axis === "row" ? win.innerHeight : viewportWidth(doc)
     const tracks = computeGuideTracks(span, s.count, s.align, s.trackSize, s.margin, s.gutter)
     for (const track of tracks) {
       if (track.size <= 0) continue
@@ -572,12 +564,10 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
   }
 
   let stopDrag: (() => void) | undefined
-  let legacyOriginX: number | null | undefined
 
   const drawRuler = (canvas: HTMLCanvasElement, axis: "x" | "y", host: HTMLElement) => {
     if (!win) return
-    const area = pageAreaOf(doc)
-    const span = axis === "x" ? Math.max(0, area.width - RULER_SIZE) : Math.max(0, win.innerHeight - RULER_SIZE)
+    const span = Math.max(0, (axis === "x" ? viewportWidth(doc) : win.innerHeight) - RULER_SIZE)
     const w = axis === "x" ? span : RULER_SIZE
     const h = axis === "x" ? RULER_SIZE : span
     if (w <= 0 || h <= 0) return
@@ -694,14 +684,15 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
       cleanup()
       const s = options.settings()
       const maxSpan = axis === "x" ? hostRect.width : hostRect.height
-      const minKeep = s.rulers ? RULER_SIZE : 4
+      // Dropping back onto the vertical ruler removes a guide even when the
+      // ruler sits beside an overlay panel and X is measured from the page.
+      const minKeep = s.rulers ? RULER_SIZE + (axis === "x" ? leftInset : 0) : 4
       const drop = cancel || at < minKeep || at > maxSpan - 4
-      const originX = axis === "x" ? contentOriginX(doc) : null
       if (existingIndex === null) {
         if (drop) {
           guideEl.remove()
         } else {
-          options.onGuidesChange?.([...s.guides, guideToStore(axis, at, originX)])
+          options.onGuidesChange?.([...s.guides, { axis, at }])
           refresh()
         }
       } else if (!moved && !cancel) {
@@ -710,7 +701,7 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
         options.onGuidesChange?.(s.guides.filter((_, i) => i !== existingIndex))
         refresh()
       } else {
-        options.onGuidesChange?.(s.guides.map((g, i) => (i === existingIndex ? guideToStore(axis, at, originX) : g)))
+        options.onGuidesChange?.(s.guides.map((g, i) => (i === existingIndex ? { axis, at } : g)))
         refresh()
       }
     }
@@ -740,16 +731,8 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
     const layer = doc.createElement("div")
     layer.className = "floatprompt-guides"
     if (!s.guidesHidden) {
-      const hasVertical = s.guides.some((g) => g.axis === "x")
-      const originX = hasVertical ? contentOriginX(doc) : null
-      if (legacyOriginX === undefined && originX !== null) legacyOriginX = originX
-      s.guides.forEach((g, i) => {
-        const at =
-          g.axis === "x" && g.ref === undefined && originX !== null && legacyOriginX != null
-            ? g.at + (originX - legacyOriginX)
-            : guideRenderAt(g, originX)
-        layer.append(makeGuideEl(g.axis, at, i))
-      })
+      const originX = s.guides.some((g) => g.ref === "content") ? contentOriginX(doc) : null
+      s.guides.forEach((g, i) => layer.append(makeGuideEl(g.axis, guideRenderAt(g, originX), i)))
     }
     host.append(layer)
     return layer
@@ -760,6 +743,7 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
     layer.className = "floatprompt-rulers"
     const corner = doc.createElement("div")
     corner.className = "floatprompt-ruler-corner"
+    corner.textContent = "0"
     layer.append(corner)
     for (const axis of ["x", "y"] as const) {
       const bar = doc.createElement("div")
@@ -851,14 +835,14 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
 
   const appendXrayBoxes = (host: HTMLElement) => {
     if (!win || !doc.body) return
-    const area = pageAreaOf(doc)
+    const vw = viewportWidth(doc)
     // Phase 1: batch all geometry and computed-style reads before creating/appending nodes.
     const boxes: Array<{ x: number; y: number; w: number; h: number }> = []
     for (const el of doc.body.querySelectorAll("*")) {
       if (XRAY_SKIP_TAGS.has(el.tagName) || isOwn(el) || el.closest("svg")) continue
       const r = el.getBoundingClientRect()
       if (r.width < 2 || r.height < 2) continue
-      if (r.bottom < 0 || r.top > win.innerHeight || r.right < area.left || r.left > area.left + area.width) continue
+      if (r.bottom < 0 || r.top > win.innerHeight || r.right < 0 || r.left > vw) continue
       const cs = win.getComputedStyle(el)
       const hasRadius =
         (parseFloat(cs.borderTopLeftRadius) || 0) > 0.5 ||
@@ -867,7 +851,7 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
         (parseFloat(cs.borderBottomLeftRadius) || 0) > 0.5
       if (!hasRadius) continue
       boxes.push({
-        x: Math.round(r.left - area.left),
+        x: Math.round(r.left),
         y: Math.round(r.top),
         w: Math.round(r.width),
         h: Math.round(r.height),
@@ -912,17 +896,17 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
     })
   }
 
-  let dockObserver: MutationObserver | undefined
-  const watchDock = (on: boolean) => {
+  let layoutObserver: MutationObserver | undefined
+  const watchLayout = (on: boolean) => {
     if (!on) {
-      dockObserver?.disconnect()
-      dockObserver = undefined
+      layoutObserver?.disconnect()
+      layoutObserver = undefined
       return
     }
-    if (dockObserver || typeof MutationObserver === "undefined") return
-    dockObserver = new MutationObserver(scheduleRedraw)
-    dockObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ["style", "data-floatprompt-dock"] })
-    if (root) dockObserver.observe(root, { attributes: true, attributeFilter: ["data-theme"] })
+    if (layoutObserver || typeof MutationObserver === "undefined") return
+    layoutObserver = new MutationObserver(scheduleRedraw)
+    layoutObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ["style"] })
+    if (root) layoutObserver.observe(root, { attributes: true, attributeFilter: ["data-theme"] })
   }
 
   const setListening = (mode: "none" | "resize" | "scroll") => {
@@ -944,7 +928,7 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
     } else if (mode === "resize") {
       win.addEventListener("resize", scheduleRedraw, { passive: true })
     }
-    watchDock(mode !== "none")
+    watchLayout(mode !== "none")
   }
 
   const refresh = () => {
@@ -977,6 +961,7 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
   return {
     refresh,
     destroy: () => {
+      launcher?.removeEventListener("dockinset", onInset)
       stopDrag?.()
       setListening("none")
       clearXray()

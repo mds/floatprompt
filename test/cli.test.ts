@@ -1146,7 +1146,9 @@ describe("unified CLI init and build check", () => {
 
     // 2. AGENTS_BRIEF carries the exact agent rule without @beta or "no UI without ?float"
     expect(AGENTS_BRIEF).toContain(AGENT_RULE)
-    expect(AGENTS_BRIEF).toContain("Hide tools in Settings")
+    expect(AGENTS_BRIEF).toContain("reuse an existing FloatPrompt primitive")
+    expect(AGENTS_BRIEF).not.toContain("Hide tools in Settings")
+    expect(AGENTS_BRIEF).toContain("Cmd+Shift+F")
     expect(AGENTS_BRIEF).not.toContain("Hide button")
     expect(AGENTS_BRIEF).not.toContain("@beta")
     expect(AGENTS_BRIEF).not.toContain("no UI without")
@@ -1190,7 +1192,7 @@ describe("unified CLI init and build check", () => {
     expect(rmRes.agentsMd).toBe("removed")
     expect(readFileSync(join(dryDir, "vite.config.ts"), "utf8")).toBe(origVite)
     expect(existsSync(join(dryDir, "AGENTS.md"))).toBe(false)
-    expect(existsSync(join(dryDir, ".agents/skills/floatprompt-panel"))).toBe(false)
+    expect(existsSync(join(dryDir, ".agents/skills/floatprompt-ui"))).toBe(false)
 
     // 6. CLAUDE.md skipped when it already imports/references AGENTS.md
     expect(claudeReferencesAgents("@AGENTS.md\n")).toBe(true)
@@ -1205,13 +1207,13 @@ describe("unified CLI init and build check", () => {
     expect(claudeRes.claudeMd).toBe("skipped (references AGENTS.md)")
     expect(readFileSync(join(claudeImportDir, "CLAUDE.md"), "utf8")).toBe(origClaude)
 
-    // 7. Skill refresh on upgrade removes stale files in .agents/skills/floatprompt-panel
-    const staleFile = join(claudeImportDir, ".agents/skills/floatprompt-panel/stale-old-doc.md")
-    writeFileSync(staleFile, "stale")
-    expect(existsSync(staleFile)).toBe(true)
+    // 7. A refresh must preserve files added by the user.
+    const localSkillFile = join(claudeImportDir, ".agents/skills/floatprompt-ui/local-doc.md")
+    writeFileSync(localSkillFile, "local changes")
+    expect(existsSync(localSkillFile)).toBe(true)
     runInit({ cwd: claudeImportDir, yes: true, noInstall: true, packageRoot: PACKAGE })
-    expect(existsSync(staleFile)).toBe(false)
-    expect(existsSync(join(claudeImportDir, ".agents/skills/floatprompt-panel/SKILL.md"))).toBe(true)
+    expect(readFileSync(localSkillFile, "utf8")).toBe("local changes")
+    expect(existsSync(join(claudeImportDir, ".agents/skills/floatprompt-ui/SKILL.md"))).toBe(true)
   })
 })
 

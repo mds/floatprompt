@@ -30,6 +30,14 @@ async function drawPicker(page: Page): Promise<void> {
   })
 }
 
+async function dockPanel(page: Page, side: "left" | "right" | null): Promise<void> {
+  await page.locator('[data-floatprompt="launcher"]').evaluate((el, side) => {
+    const move = el as HTMLElement & { api: { setDock(side: "left" | "right" | null, opts: { instant: boolean }): void } }
+    move.api.setDock(side, { instant: true })
+  }, side)
+  await frames(page)
+}
+
 const state = (page: Page) =>
   page.evaluate(() => {
     const w = window as unknown as {
@@ -1746,7 +1754,7 @@ test("Grid auto-detects a page's existing CSS grid and centered container, and M
       }),
     ).toEqual({ mode: "columns", count: 3, firstLeftDiff: 0, width: 232, matchChecked: true, matchLabel: "Page" })
 
-    // Docking the panel shifts the grid overlay to stay inside the visible page area and aligned with #site-grid.
+    // The grid continues behind the right dock without rescaling #site-grid.
     await page.evaluate(() => {
       const move = document.querySelector<HTMLElement & { api?: { setDock?: (s: string, o?: object) => void } }>('[data-floatprompt="launcher"]')
       move?.api?.setDock?.("right", { instant: true })
@@ -1760,12 +1768,12 @@ test("Grid auto-detects a page's existing CSS grid and centered container, and M
       const panelRect = document.querySelector<HTMLElement>('[data-floatprompt="launcher"]')!.getBoundingClientRect()
       return {
         ovRight: Math.round(ov.getBoundingClientRect().right),
-        panelLeft: Math.round(panelRect.left),
+        panelRight: Math.round(panelRect.right),
         firstLeftDiff: Math.abs(Math.round(bands[0]!.getBoundingClientRect().left - gridRect.left)),
         matchChecked: document.querySelector('[data-id="floatprompt-grid-match"]')?.hasAttribute("data-checked") ?? false,
       }
     })
-    expect(Math.abs(dockedGrid.ovRight - dockedGrid.panelLeft)).toBeLessThanOrEqual(1)
+    expect(Math.abs(dockedGrid.ovRight - dockedGrid.panelRight)).toBeLessThanOrEqual(1)
     expect(dockedGrid.firstLeftDiff).toBeLessThanOrEqual(2)
     expect(dockedGrid.matchChecked).toBe(true)
     await page.evaluate(() => {
@@ -1779,6 +1787,17 @@ test("Grid auto-detects a page's existing CSS grid and centered container, and M
     await page.locator('[data-id="floatprompt-grid-match"]').click()
     await frames(page)
     expect(await page.evaluate(() => document.querySelector<HTMLElement>('[data-floatprompt="grid-overlay"]')?.dataset.gridMode)).toBe("grid")
+
+    // An explicit Page selection shows the layout even after hiding the custom grid.
+    const match = page.locator('[data-id="floatprompt-grid-match"]')
+    const eye = page.locator('[data-id="floatprompt-grid-eye"] button')
+    await eye.click()
+    await expect(eye).toHaveAttribute("aria-label", "Show grid")
+    await match.click()
+    await expect(page.locator('[data-floatprompt="grid-overlay"] .floatprompt-gridband')).toHaveCount(3)
+    await expect(eye).toHaveAttribute("aria-label", "Hide grid")
+    await match.click()
+    await expect(page.locator('[data-floatprompt="grid-overlay"]')).toHaveAttribute("data-grid-mode", "grid")
 
     await page.evaluate(() => {
       document.getElementById("site-grid")!.style.gridTemplateColumns = "repeat(4,1fr)"
@@ -1821,6 +1840,15 @@ test("Grid auto-detects a page's existing CSS grid and centered container, and M
         }
       }),
     ).toEqual({ mode: "columns", count: 12 })
+
+    // A dock or a responsive layout can remove the match after the row was drawn.
+    await match.click()
+    await page.locator("main").first().evaluate((el) => {
+      el.style.maxWidth = "none"
+    })
+    await match.click()
+    await expect(match).toHaveAttribute("aria-checked", "false")
+    await expect(match).toBeHidden()
   })
 })
 
@@ -3237,7 +3265,7 @@ test("Target pushes declared sections down and promotes edited elements to the t
   })
 })
 
-test("Grid Rulers toggle shows dock-aware top and left rulers, drags guides out, and keeps guides when Rulers toggles off", async () => {
+test("Grid Rulers keep the viewport origin across real dock changes and preserve guides with rulers off", async () => {
   await withLocal(async (open) => {
     const page = await open(PAGE)
     await drawPicker(page)
@@ -3280,34 +3308,52 @@ test("Grid Rulers toggle shows dock-aware top and left rulers, drags guides out,
       { axis: "x", at: "220px" },
     ])
 
-    // Dock-aware bounds: docking left shifts the overlay and rulers to start right at the docked panel's edge;
-    // docking right stops the top ruler cleanly at the right docked panel's left edge.
-    const dockMetrics = await page.evaluate(async () => {
-      const html = document.documentElement
-      const measure = () => {
-        const overlay = document.querySelector<HTMLElement>('[data-floatprompt="grid-overlay"]')!.getBoundingClientRect()
-        const tr = document.querySelector<HTMLElement>('[data-floatprompt="grid-overlay"] .floatprompt-ruler[data-axis="x"]')!.getBoundingClientRect()
-        const lr = document.querySelector<HTMLElement>('[data-floatprompt="grid-overlay"] .floatprompt-ruler[data-axis="y"]')!.getBoundingClientRect()
-        return { overlayLeft: Math.round(overlay.left), overlayRight: Math.round(overlay.right), topLeft: Math.round(tr.left), topRight: Math.round(tr.right), leftX: Math.round(lr.left) }
-      }
-      const vw = window.innerWidth
-      html.setAttribute("data-floatprompt-dock", "left")
-      html.style.setProperty("--fp-dock-left", "260px")
-      html.style.removeProperty("--fp-dock-right")
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-      const leftDock = measure()
-      html.setAttribute("data-floatprompt-dock", "right")
-      html.style.removeProperty("--fp-dock-left")
-      html.style.setProperty("--fp-dock-right", "260px")
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-      const rightDock = measure()
-      html.removeAttribute("data-floatprompt-dock")
-      html.style.removeProperty("--fp-dock-right")
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-      return { vw, leftDock, rightDock }
-    })
-    expect(dockMetrics.leftDock).toEqual({ overlayLeft: 260, overlayRight: dockMetrics.vw, topLeft: 280, topRight: dockMetrics.vw, leftX: 260 })
-    expect(dockMetrics.rightDock).toEqual({ overlayLeft: 0, overlayRight: dockMetrics.vw - 260, topLeft: 20, topRight: dockMetrics.vw - 260, leftX: 0 })
+    const launcher = page.locator('[data-floatprompt="launcher"]')
+    const overlay = page.locator('[data-floatprompt="grid-overlay"]')
+    const tickCanvas = await topRuler.locator("canvas").elementHandle()
+    const initial = await overlay.boundingBox()
+    await expect(overlay.locator(".floatprompt-ruler-corner")).toHaveText("0")
+    const before = await topRuler.boundingBox()
+    const guide = overlay.locator('.floatprompt-guide[data-axis="x"]')
+    await dockPanel(page, "left")
+    expect(await overlay.boundingBox()).toEqual(initial)
+    expect(await topRuler.boundingBox()).toEqual(before)
+    expect(await tickCanvas!.evaluate((el) => el.isConnected)).toBe(true)
+    await expect(guide.first().locator(".floatprompt-guide-tag")).toHaveText("220px")
+    const left = (await leftRuler.boundingBox())!
+    expect(left.x).toBeCloseTo((await launcher.boundingBox())!.width, 0)
+
+    // A guide pulled out of the side ruler reads 300px from the viewport.
+    await page.mouse.move(left.x + 10, 100)
+    await page.mouse.down()
+    await page.keyboard.down("Alt")
+    await page.mouse.move(300, 100, { steps: 5 })
+    await page.mouse.up()
+    await page.keyboard.up("Alt")
+    await frames(page)
+    const added = guide.nth(1)
+    await expect(added.locator(".floatprompt-guide-tag")).toHaveText("300px")
+    const at300 = await added.boundingBox()
+    expect(at300!.x + at300!.width / 2).toBeCloseTo(300, 1)
+    const rulerAfterEdit = await topRuler.locator("canvas").elementHandle()
+    // Cover the guide by widening the dock, then reveal it on the other side.
+    await page.mouse.move(left.x - 1, 120)
+    await page.mouse.down()
+    await page.mouse.move(460, 120, { steps: 6 })
+    await page.mouse.up()
+    await frames(page)
+    expect((await leftRuler.boundingBox())!.x).toBeCloseTo(460, 0)
+    for (const side of [null, "left", "right"] as const) {
+      await dockPanel(page, side)
+      expect(await added.boundingBox()).toEqual(at300)
+      expect(await topRuler.boundingBox()).toEqual(before)
+      expect(await rulerAfterEdit!.evaluate((el) => el.isConnected)).toBe(true)
+      expect((await leftRuler.boundingBox())!.x).toBeCloseTo(side === "left" ? 460 : 0, 0)
+    }
+    // Remove the extra guide before checking the visibility toggle.
+    await dockPanel(page, null)
+    await added.dblclick({ position: { x: at300!.width / 2, y: 100 } })
+    await expect(guide).toHaveCount(1)
 
     // Turn Rulers OFF: ruler bars hide while dragged guides remain visible inside Grid.
     await rulersSwitch.click()
@@ -3471,7 +3517,7 @@ test("Settings layout: no Position/Grid rows, Units hidden under Global scope, a
 test("Grid Rulers draw 100px-only ticks, magnetically snap to edges/baselines/midpoints, and keep vertical guides aligned across docking", async () => {
   await withLocal(async (open) => {
     const page = await open(PAGE)
-    // Center the pricing section inside a 640px max-width container so docking shifts it horizontally.
+    // A centered container makes a change in the host page width immediately visible.
     await page.evaluate(() => {
       const pricing = document.querySelector<HTMLElement>(".pricing")!
       pricing.style.maxWidth = "640px"
@@ -3550,56 +3596,17 @@ test("Grid Rulers draw 100px-only ticks, magnetically snap to edges/baselines/mi
       { axis: "y", at: boxes.c1Bottom },
     ])
 
-    // 3. Docking left, docking right, and undocking keep vertical guides aligned with centered content.
-    const dockAlignment = await page.evaluate(async () => {
-      const html = document.documentElement
-      const delta = () => {
-        const overlay = document.querySelector<HTMLElement>('[data-floatprompt="grid-overlay"]')!.getBoundingClientRect()
-        const cards = [...document.querySelectorAll<HTMLElement>(".card")].map((c) => c.getBoundingClientRect())
-        const xs = [...document.querySelectorAll<HTMLElement>('[data-floatprompt="grid-overlay"] .floatprompt-guide[data-axis="x"]')].map(
-          (g) => overlay.left + parseFloat(g.style.getPropertyValue("--fp-live-guide-at")),
-        )
-        const midX = (cards[0]!.right + cards[1]!.left) / 2
-        return {
-          cardLeftDiff: Math.round(Math.abs(xs[0]! - cards[0]!.left)),
-          midDiff: Math.round(Math.abs(xs[1]! - midX)),
-          cardLeft: Math.round(cards[0]!.left),
-        }
-      }
-      const floating = delta()
-      html.setAttribute("data-floatprompt-dock", "left")
-      html.style.setProperty("--fp-dock-left", "260px")
-      html.style.setProperty("--fp-dock-right", "0px")
-      html.style.paddingLeft = "260px"
-      html.style.paddingRight = ""
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-      const dockedLeft = delta()
-      html.setAttribute("data-floatprompt-dock", "right")
-      html.style.setProperty("--fp-dock-left", "0px")
-      html.style.setProperty("--fp-dock-right", "260px")
-      html.style.paddingLeft = ""
-      html.style.paddingRight = "260px"
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-      const dockedRight = delta()
-      html.removeAttribute("data-floatprompt-dock")
-      html.style.removeProperty("--fp-dock-left")
-      html.style.removeProperty("--fp-dock-right")
-      html.style.paddingLeft = ""
-      html.style.paddingRight = ""
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-      const undocked = delta()
-      return { floating, dockedLeft, dockedRight, undocked }
-    })
-    expect(dockAlignment.dockedLeft.cardLeft).not.toBe(dockAlignment.floating.cardLeft)
-    expect(dockAlignment.dockedRight.cardLeft).not.toBe(dockAlignment.floating.cardLeft)
-    expect(dockAlignment.floating.cardLeftDiff).toBeLessThanOrEqual(1)
-    expect(dockAlignment.floating.midDiff).toBeLessThanOrEqual(1)
-    expect(dockAlignment.dockedLeft.cardLeftDiff).toBeLessThanOrEqual(1)
-    expect(dockAlignment.dockedLeft.midDiff).toBeLessThanOrEqual(1)
-    expect(dockAlignment.dockedRight.cardLeftDiff).toBeLessThanOrEqual(1)
-    expect(dockAlignment.dockedRight.midDiff).toBeLessThanOrEqual(1)
-    expect(dockAlignment.undocked.cardLeftDiff).toBeLessThanOrEqual(1)
-    expect(dockAlignment.undocked.midDiff).toBeLessThanOrEqual(1)
+    // 3. Both the page and its guides keep their viewport coordinates.
+    const geometry = () => page.evaluate(() => ({
+      cards: [...document.querySelectorAll(".card")].map((card) => card.getBoundingClientRect().left),
+      guides: [...document.querySelectorAll(".floatprompt-guide-line")].map((line) => line.getBoundingClientRect().left),
+      styles: document.documentElement.style.cssText,
+    }))
+    const original = await geometry()
+    for (const side of ["left", "right", null] as const) {
+      await dockPanel(page, side)
+      expect(await geometry()).toEqual(original)
+    }
   })
 })
 

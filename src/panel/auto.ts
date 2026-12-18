@@ -1,5 +1,5 @@
 // floatprompt/auto: FloatPrompt for a dev page. floatPrompt() draws on local dev addresses in the top frame unless
-// hidden for this site (`?float=hide`, the panel's Hide button, or Cmd+Shift+F / Ctrl+Shift+F). Anywhere else or
+// hidden for this site (`?float=hide`, or Cmd+Shift+F / Ctrl+Shift+F). Anywhere else or
 // under production/unknown environments it returns a panel that draws nothing and hands back the code values (inert.ts).
 //
 // Exports match src/panel/production.ts 1:1 so any consumer code importing from floatprompt/auto builds cleanly under

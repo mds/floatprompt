@@ -1,5 +1,5 @@
 // The CLI must undo only the source and project instructions it added itself.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { expect, it, onTestFinished } from "vitest"
@@ -49,7 +49,7 @@ it.each([
   expect(p.read(rel)).toBe(original)
   expect(p.read("AGENTS.md")).toBe(agents)
   expect(p.read("CLAUDE.md")).toBe("")
-  expect(existsSync(join(p.cwd, ".agents/skills/floatprompt-panel"))).toBe(false)
+  expect(existsSync(join(p.cwd, ".agents/skills/floatprompt-ui"))).toBe(false)
 })
 
 it.each([
@@ -202,7 +202,7 @@ it("scans non-ignored custom directories for other imports, handles .claude as a
     ".claude": "not-a-directory",
   })
   const initRes = p.init()
-  expect(initRes.skills).toEqual([".agents/skills/floatprompt-panel"])
+  expect(initRes.skills).toEqual([".agents/skills/floatprompt-ui"])
   expect(runRemove({ cwd: p.cwd, dryRun: true }).uninstalled).toContain("would run")
 
   p.write("client/CustomPanel.tsx", control)
@@ -244,6 +244,56 @@ it("keeps AGENTS.md ownership and hook intact if package uninstall throws so ret
   // Ownership marker, hook, and skill remain intact for a subsequent retry
   expect(p.read("AGENTS.md")).toBe(agentsBefore)
   expect(p.read("vite.config.ts")).toBe(viteBefore)
-  expect(existsSync(join(p.cwd, ".agents/skills/floatprompt-panel"))).toBe(true)
+  expect(existsSync(join(p.cwd, ".agents/skills/floatprompt-ui"))).toBe(true)
   expect(runRemove({ cwd: p.cwd, dryRun: true }).unwired).toBe("vite.config.ts (would unwire)")
+})
+
+it("updates the UI skill and both briefs while keeping hand-edited panel and UI copies", () => {
+  const panel = ".agents/skills/floatprompt-panel"
+  const ui = ".agents/skills/floatprompt-ui"
+  const oldBrief = "<!-- floatprompt:begin -->\nUse floatprompt-panel\n<!-- floatprompt:end -->\n"
+  const custom = "---\nname: floatprompt-panel\n---\n\nMy custom instructions\n"
+  const p = project({ "AGENTS.md": oldBrief, "CLAUDE.md": oldBrief, ".claude/config": "", [panel + "/SKILL.md"]: custom })
+  expect(p.init(true).plan).toContain("would install")
+  expect(p.read("AGENTS.md")).toBe(oldBrief)
+  expect(existsSync(join(p.cwd, ui))).toBe(false)
+  expect(p.init().skills.join()).toContain("floatprompt-panel (kept")
+  for (const file of ["AGENTS.md", "CLAUDE.md"]) {
+    expect(p.read(file)).toContain(".agents/skills/floatprompt-ui/SKILL.md")
+    expect(p.read(file)).not.toContain("floatprompt-panel")
+  }
+  expect(p.read(ui + "/SKILL.md")).toContain("name: floatprompt-ui")
+  expect(p.read(".claude/skills/floatprompt-ui/SKILL.md")).toBe(p.read(ui + "/SKILL.md"))
+  p.write(ui + "/references/build-panel.md", "My custom reference")
+  expect(p.init(true).plan).toContain("floatprompt-ui (kept")
+  p.init()
+  expect(p.remove(true).plan).toContain("floatprompt-ui (kept")
+  p.remove()
+  expect(p.read(panel + "/SKILL.md")).toBe(custom)
+  expect(p.read(ui + "/references/build-panel.md")).toBe("My custom reference")
+  expect(existsSync(join(p.cwd, ".claude/skills/floatprompt-ui"))).toBe(false)
+})
+
+it("refreshes an intact managed UI copy, including obsolete files from a previous install", () => {
+  const source = "fixture/skills/floatprompt-ui/"
+  const p = project({ [source + "SKILL.md"]: "prior version", [source + "obsolete.md"]: "out of date" })
+  runInit({ cwd: p.cwd, yes: true, noInstall: true, packageRoot: join(p.cwd, "fixture") })
+  expect(p.init(true).plan).toContain("would refresh")
+  expect(p.read(".agents/skills/floatprompt-ui/obsolete.md")).toBe("out of date")
+  p.init()
+  expect(p.read(".agents/skills/floatprompt-ui/SKILL.md")).toContain("name: floatprompt-ui")
+  expect(existsSync(join(p.cwd, ".agents/skills/floatprompt-ui/obsolete.md"))).toBe(false)
+  p.remove()
+  expect(existsSync(join(p.cwd, ".agents"))).toBe(false)
+})
+
+it("leaves unowned skills and linked folders alone, even on removal", () => {
+  const local = ".agents/skills/floatprompt-ui/SKILL.md"
+  const linked = ".claude/skills/floatprompt-ui/SKILL.md"
+  const p = project({ [local]: "handwritten", ".claude/config": "", "shared/floatprompt-ui/SKILL.md": "shared" })
+  symlinkSync(join(p.cwd, "shared"), join(p.cwd, ".claude/skills"), "junction")
+  p.init()
+  p.remove()
+  expect(p.read(local)).toBe("handwritten")
+  expect(p.read(linked)).toBe("shared")
 })

@@ -1,6 +1,8 @@
 // Reusable 24px icon action button / toggle primitive for Rail 1/2/3 actions with built-in tooltip.
 
 import { attr, esc, flag } from "../render/html.ts"
+import { NAVIGATION_CHEVRON } from "../render/icons.ts"
+import type { ActionControl } from "../types.ts"
 import { tip } from "./tooltip.ts"
 
 export interface IconActionOptions {
@@ -30,4 +32,19 @@ export function iconActionMarkup(opts: IconActionOptions): string {
     `</${tag}>`
   if (opts.tipText === "") return trigger
   return tip(trigger, opts.tipText ?? opts.label, { className: opts.tipClass, attrs: opts.tipAttrs })
+}
+
+/** A full-width action or a destination row. Both dispatch the same UI SDK action event. */
+export function actionButtonMarkup(control: ActionControl, depth: number, preview = ""): string {
+  const { id, label, layout, pending } = control
+  const navigation = layout === "navigation"
+  const compact = navigation && control.compact ? attr("data-layout", "compact") : ""
+  const spinner = pending ? '<span class="floatprompt-spinner" aria-hidden="true"></span>' : ""
+  const content = navigation
+    ? `${preview}<span class="floatprompt-optiontext"><span>${esc(label)}</span></span><span class="floatprompt-iconbox">${NAVIGATION_CHEVRON}</span>`
+    : esc(label)
+  return (
+    `<floatprompt-button class="floatprompt-buttonbox"${attr("data-depth", depth)} style="--fp-live-depth:${depth}" data-tone="open"${attr("data-action", id ?? label ?? "")}${navigation ? attr("data-layout", layout) : ""}>` +
+    `<button type="button" class="floatprompt-button"${compact}${flag("data-pending", pending)}>${spinner}${content}</button></floatprompt-button>`
+  )
 }

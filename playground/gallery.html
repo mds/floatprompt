@@ -34,92 +34,136 @@
       min-height: 100vh;
     }
 
-    /* Ultra-clean Top Bar */
     .bar {
       position: sticky;
       top: 0;
       z-index: 10000;
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 12px;
-      height: 48px;
-      padding: 0 20px;
       background: var(--lab-bar);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--lab-border);
     }
-    .seg {
-      display: inline-flex;
-      align-items: center;
-      gap: 1px;
+    .toolbar, main {
+      width: min(100% - 32px, calc(5 * var(--lab-col-w) + 4 * var(--lab-gap)));
+      margin-inline: auto;
+    }
+    .toolbar, .seg, .pair { display: flex; align-items: center; }
+    .toolbar { padding-block: 12px; gap: 12px; flex-wrap: wrap; }
+    .pair { gap: 8px; }
+    .appearance { margin-left: auto; }
+    .seg, .search {
       padding: 2px;
-      border-radius: 7px;
-      background: color-mix(in srgb, var(--lab-ink) 6%, transparent);
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--lab-ink) 5%, transparent);
       border: 1px solid var(--lab-border);
     }
-    .seg button {
+    .seg button, .search, .scene button, #clear {
+      font: inherit;
+      font-weight: 500;
+      color: var(--lab-muted);
+    }
+    .seg button, .scene button, #clear {
       appearance: none;
       border: 0;
       background: transparent;
-      color: var(--lab-muted);
-      font: 500 11px/1 inherit;
-      padding: 4px 9px;
       border-radius: 5px;
+      padding: 5px 10px;
       cursor: pointer;
     }
-    .seg button:hover { color: var(--lab-ink); }
+    .bar button:hover, .scene button:hover, #clear:hover { color: var(--lab-ink); }
     .seg button[aria-pressed="true"] {
       background: var(--lab-surface);
       color: var(--lab-ink);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+      box-shadow: 0 1px 2px rgb(0 0 0 / 16%), 0 0 0 0.5px var(--lab-border);
     }
-
-    /* Uniform-Width 5-Column Bento Wall (exact same width & 16px gutter on every single panel) */
-    .wall {
-      display: grid;
-      grid-template-columns: repeat(5, var(--lab-col-w));
-      justify-content: safe center;
-      align-items: start;
-      gap: var(--lab-gap);
-      padding: 20px 20px 64px;
+    .search { width: 168px; padding: 7px 10px; color: var(--lab-ink); font-weight: 400; }
+    .search::placeholder { color: var(--lab-muted); }
+    .bar :focus-visible, .scene button:focus-visible, #clear:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
     }
-    @media (max-width: 1320px) {
-      .wall { grid-template-columns: repeat(4, var(--lab-col-w)); }
-    }
-    @media (max-width: 1050px) {
-      .wall { grid-template-columns: repeat(3, var(--lab-col-w)); }
-    }
-    @media (max-width: 790px) {
-      .wall { grid-template-columns: repeat(2, var(--lab-col-w)); }
-    }
-    @media (max-width: 530px) {
-      .wall { grid-template-columns: var(--lab-col-w); }
-    }
-    @media (max-width: 1520px) {
-      html[data-lab-size="13"] .wall { grid-template-columns: repeat(4, var(--lab-col-w)); }
-    }
-    @media (max-width: 1220px) {
-      html[data-lab-size="13"] .wall { grid-template-columns: repeat(3, var(--lab-col-w)); }
-    }
-    @media (max-width: 920px) {
-      html[data-lab-size="13"] .wall { grid-template-columns: repeat(2, var(--lab-col-w)); }
-    }
-    @media (max-width: 1740px) {
-      html[data-lab-size="15"] .wall { grid-template-columns: repeat(4, var(--lab-col-w)); }
-    }
-    @media (max-width: 1400px) {
-      html[data-lab-size="15"] .wall { grid-template-columns: repeat(3, var(--lab-col-w)); }
-    }
-    @media (max-width: 1050px) {
-      html[data-lab-size="15"] .wall { grid-template-columns: repeat(2, var(--lab-col-w)); }
-    }
-    .col {
+    .collection { padding: 22px 0; scroll-margin-top: 144px; }
+    .collection + .collection { border-top: 1px solid var(--lab-border); }
+    .collection h2 {
       display: flex;
-      flex-direction: column;
-      gap: var(--lab-gap);
-      width: var(--lab-col-w);
-      min-width: 0;
+      gap: 8px;
+      align-items: baseline;
+      font: 600 13px/1.3 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      letter-spacing: -0.01em;
+      margin: 0 0 16px;
+    }
+    .collection h2 span, .scene button {
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--lab-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    #empty { margin: 56px auto; text-align: center; color: var(--lab-muted); }
+    #clear { text-decoration: underline; }
+    main { padding-bottom: 48px; }
+    main [hidden]:is(.tile, .collection, .scene) { display: none; }
+    .wall, .col { display: flex; gap: var(--lab-gap); }
+    .col { flex-direction: column; width: var(--lab-col-w); min-width: 0; }
+    /* Keep the curated five-column order at full width. Flow individual specimens
+       into the available space on smaller screens and in search results. */
+    .flow { display: block; columns: var(--columns); column-gap: var(--lab-gap); }
+    .flow .col { display: contents; }
+    .flow.single-row { display: flex; align-items: flex-start; }
+    .flow .tile {
+      zoom: var(--tile-scale, 1);
+      display: inline-block;
+      vertical-align: top;
+      break-inside: avoid;
+      margin-bottom: var(--lab-gap);
+    }
+    .wall, .collection h2 {
+      width: min(100%, calc(var(--columns) * (var(--lab-col-w) + var(--lab-gap)) - var(--lab-gap)));
+      margin-inline: auto;
+    }
+    .caption, .scene figcaption {
+      font-size: 12px;
+      line-height: 18px;
+      font-weight: 500;
+      margin-bottom: 8px;
+      color: var(--lab-muted);
+    }
+    .scenes {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 540px), 1fr));
+      gap: 24px var(--lab-gap);
+    }
+    .scene { margin: 0; min-width: 0; }
+    .scene figcaption { display: flex; align-items: center; justify-content: space-between; }
+    .scene button { padding: 3px 6px; }
+    #canvas h2 { width: 100%; }
+    .viewport {
+      overflow: hidden;
+      border-radius: 12px;
+      border: 1px solid var(--lab-border);
+      background: var(--lab-surface);
+    }
+    .scene iframe {
+      width: 100%;
+      height: 388px;
+      display: block;
+      border: 0;
+      transform-origin: top left;
+    }
+    @media (max-width: 820px) {
+      .toolbar { gap: 8px; justify-content: center; }
+      .appearance { margin-left: 0; }
+      .pair { justify-content: center; flex-wrap: wrap; }
+      .search { width: 130px; }
+    }
+    @media (max-width: 468px) {
+      .toolbar { gap: 6px; }
+      .seg button { padding-inline: 7px; }
+      .browse { flex: 1; flex-wrap: nowrap; }
+      .search { flex: 1; min-width: 62px; width: 0; }
+    }
+    @media (pointer: coarse) {
+      .seg button, .search, .scene button, #clear { min-height: 44px; }
+      .search { font-size: 16px; }
     }
 
     /* Every card sits at exact --lab-col-w with zero extra wrapper chrome; each FloatPrompt surface owns its own shadow and stroke. */
@@ -207,45 +251,94 @@
   <div id="cp-light-ref" aria-hidden="true"></div>
 
   <header class="bar">
-    <div class="seg" role="group" aria-label="Theme">
-      <button type="button" data-theme-btn="dark" aria-pressed="false">Dark</button>
-      <button type="button" data-theme-btn="light" aria-pressed="true">Light</button>
-    </div>
-    <div class="seg" role="group" aria-label="Size">
-      <button type="button" data-size-btn="11" aria-pressed="true">Small</button>
-      <button type="button" data-size-btn="13" aria-pressed="false">Medium</button>
-      <button type="button" data-size-btn="15" aria-pressed="false">Large</button>
+    <div class="toolbar">
+      <div class="pair browse">
+        <div class="seg" role="group" aria-label="Show specimens">
+          <button type="button" data-view="all" aria-pressed="true">All</button>
+          <button type="button" data-view="controls" aria-pressed="false">Controls</button>
+          <button type="button" data-view="states" aria-pressed="false">States</button>
+          <button type="button" data-view="canvas" aria-pressed="false">Canvas</button>
+        </div>
+        <input class="search" type="search" placeholder="Search" aria-label="Search specimens" />
+      </div>
+      <div class="pair appearance">
+        <div class="seg" role="group" aria-label="Theme">
+          <button type="button" data-theme-btn="dark" aria-pressed="false">Dark</button>
+          <button type="button" data-theme-btn="light" aria-pressed="true">Light</button>
+        </div>
+        <div class="seg" role="group" aria-label="Size">
+          <button type="button" data-size-btn="11" aria-pressed="true">Small</button>
+          <button type="button" data-size-btn="13" aria-pressed="false">Medium</button>
+          <button type="button" data-size-btn="15" aria-pressed="false">Large</button>
+        </div>
+      </div>
     </div>
   </header>
 
-  <main class="wall" id="wall">
-    <div class="col" data-col="0"></div>
-    <div class="col" data-col="1"></div>
-    <div class="col" data-col="2"></div>
-    <div class="col" data-col="3"></div>
-    <div class="col" data-col="4"></div>
+  <main>
+    <section class="collection" id="controls">
+      <h2>Controls <span></span></h2>
+      <div class="wall" id="wall"></div>
+    </section>
+    <section class="collection" id="states">
+      <h2>States <span></span></h2>
+      <div class="wall"></div>
+    </section>
+    <section class="collection" id="canvas">
+      <h2>Canvas <span></span></h2>
+      <div class="scenes"></div>
+    </section>
+    <p id="empty" role="status" hidden>No matching specimens. <button id="clear" type="button">Clear search</button></p>
   </main>
 
+  <script src="gallery-storage.js"></script>
   <script src="../dist/floatprompt.global.js"></script>
   <script>
     const FP = window.FloatPrompt
-    const cols = [...document.querySelectorAll(".col")]
+    function columns(section) {
+      const wall = document.querySelector(section + " .wall")
+      return Array.from({ length: 5 }, (_, index) => {
+        const col = document.createElement("div")
+        col.className = "col"
+        col.dataset.col = index
+        wall.append(col)
+        return col
+      })
+    }
+    const cols = columns("#controls")
+    const stateCols = columns("#states")
     const mountedRoots = []
     const mountedLaunchers = []
 
-    try {
-      localStorage.removeItem("floatprompt:settings-position")
-      localStorage.setItem("floatprompt:indicator-corner", "tl")
-      localStorage.removeItem("floatprompt:place")
-      localStorage.removeItem("floatprompt:grid")
-    } catch {}
+    // Index the actual declaration, including nested controls but excluding values
+    // such as a spring's cubic curve, which have a separate type of their own.
+    function controlTypes(declaration) {
+      const types = new Set()
+      function visit(item) {
+        if (item.type) types.add(item.type)
+        for (const field of ["controls", "groups", "top", "rows"]) {
+          if (item[field]) Object.values(item[field]).forEach(visit)
+        }
+      }
+      visit(declaration)
+      return [...types].join(" ")
+    }
 
     function addPanel(colIdx, declaration, opts = {}) {
       const tile = document.createElement("div")
       tile.className = "tile" + (opts.tileClass ? ` ${opts.tileClass}` : "")
       const host = document.createElement("div")
       tile.append(host)
-      cols[colIdx].append(tile)
+      const column = opts.caption ? stateCols[colIdx] : cols[colIdx]
+      column.append(tile)
+      if (opts.caption) {
+        const caption = document.createElement("div")
+        caption.className = "caption"
+        caption.textContent = opts.caption
+        tile.prepend(caption)
+      }
+      tile.dataset.controls = controlTypes(declaration)
+      tile.dataset.keywords = opts.keywords ?? ""
 
       const store = new FP.FloatStore()
       const view = FP.renderPanel(host, declaration, store, {
@@ -254,6 +347,7 @@
       })
       mountedRoots.push(view.root)
       if (view.launcher) mountedLaunchers.push(view.launcher)
+      if (view.problems.length) tile.dataset.problems = view.problems.join(" · ")
       if (opts.afterMount) opts.afterMount(view, tile, store)
       return { view, tile, store }
     }
@@ -574,33 +668,34 @@
       }],
     })
 
-    // 9. Spacing Panel C - Each Side
+    // 9. Individual corner radii with independent smoothing
     addPanel(1, {
       groups: [{
         label: "Corners",
         open: true,
         controls: {
-          corners: {
+          "border-radius": {
             type: "slider",
-            label: "All",
+            label: "Radius",
             property: "border-radius",
             value: 16,
             min: 0,
             max: 48,
             unit: "px",
-            sidesMode: "sides",
+            sidesOpen: true,
             sides: [
-              { id: "corners-top", type: "slider", label: "Top left", value: 16, min: 0, max: 48, unit: "px" },
-              { id: "corners-right", type: "slider", label: "Top right", value: 16, min: 0, max: 48, unit: "px" },
-              { id: "corners-bottom", type: "slider", label: "Bottom right", value: 8, min: 0, max: 48, unit: "px" },
-              { id: "corners-left", type: "slider", label: "Bottom left", value: 8, min: 0, max: 48, unit: "px" },
+              { id: "border-top-left-radius", type: "slider", label: "Top left", value: 16, min: 0, max: 48, unit: "px" },
+              { id: "border-top-right-radius", type: "slider", label: "Top right", value: 16, min: 0, max: 48, unit: "px" },
+              { id: "border-bottom-right-radius", type: "slider", label: "Bottom right", value: 8, min: 0, max: 48, unit: "px" },
+              { id: "border-bottom-left-radius", type: "slider", label: "Bottom left", value: 8, min: 0, max: 48, unit: "px" },
+              { id: "corner-shape", type: "slider", label: "Smoothing", value: 0, min: 0, max: 100, unit: "%" },
             ],
           },
         },
       }],
     })
 
-    // 10. NEW #3: Border (All Sides vs Individual Sides)
+    // 10. Border (All Sides vs Individual Sides)
     addPanel(1, {
       groups: [{
         label: "Border",
@@ -622,11 +717,11 @@
     })
 
     // =========================================================================
-    // COLUMN 2: OPEN COLOR PICKER · NEW #1 GRADIENT · FILL & MEDIA · SLIDERS · NUMBERS
+    // Color, gradient, media and sliders
     // =========================================================================
-    // 11. OPEN Color Picker Flyout (pointing at #cp-light-ref so failing dot grid sits top-left like Figma)
-    let colorFlyoutPop = null
-    {
+    // Use a fixed reference color for the contrast curve in both picker modes.
+    const colorFlyouts = []
+    function addPicker(col, mode) {
       const tile = document.createElement("div")
       tile.className = "tile color-flyout-tile"
       const surface = document.createElement("div")
@@ -636,7 +731,8 @@
       hiddenHost.className = "floatprompt-hidden-source"
       surface.append(hiddenHost)
       tile.append(surface)
-      cols[2].append(tile)
+      tile.dataset.keywords = "color picker flyout contrast " + mode
+      cols[col].append(tile)
       mountedRoots.push(surface)
 
       const store = new FP.FloatStore()
@@ -665,16 +761,20 @@
       }, store, { theme: "light" })
 
       const picker = hiddenHost.querySelector("floatprompt-color-picker")
-      colorFlyoutPop = hiddenHost.querySelector("floatprompt-popover")
+      const pop = hiddenHost.querySelector("floatprompt-popover")
+      colorFlyouts.push(pop)
       if (picker) {
         surface.append(picker)
         requestAnimationFrame(() => {
-          colorFlyoutPop?.dispatchEvent(new CustomEvent("openchange", { detail: { value: true } }))
+          pop.dispatchEvent(new CustomEvent("openchange", { detail: { value: true } }))
+          picker.querySelector("[data-cp-mode]").api.setValue(mode)
         })
       }
     }
 
-    // 12. NEW #1: Interactive Gradient Editor
+    addPicker(2, "custom")
+
+    // 12. Interactive Gradient Editor
     addPanel(2, {
       groups: [{
         label: "Gradient",
@@ -718,6 +818,14 @@
           typing: { type: "slider", label: "Typing", value: 24, min: 0, max: 64, unit: "px", state: "typing", typed: "24" },
           dimmed: { type: "slider", label: "Dimmed", value: 12, min: 0, max: 64, unit: "px", reason: "Controlled by parent flex container." },
           rotate: { type: "slider", label: "Rotate", value: 12, min: -180, max: 180, unit: "deg" },
+          thumbnailSize: {
+            type: "slider", label: "Thumbnail size", value: 4, min: 1, max: 7, step: 1,
+            startIcon: "size-sm", endIcon: "size-lg", showValue: false,
+          },
+          brightness: {
+            type: "slider", label: "Brightness", value: 60, min: 0, max: 100, step: 1,
+            startIcon: "moon", endIcon: "sun", showValue: false,
+          },
           tokenGap: { type: "slider", label: "Gap", value: 16, min: 0, max: 48, step: 4, unit: "px", token: "--space-4" },
           snapped: {
             type: "slider",
@@ -733,7 +841,7 @@
     })
 
     // =========================================================================
-    // COLUMN 3: OPEN SETTINGS · NEW #2 SHADOWS STACK · NEW #4 TRANSFORM DIAL · SPRING & XY PAD
+    // Settings, shadows, transform and spring
     // =========================================================================
     // 15. Open Settings Panel
     {
@@ -783,7 +891,7 @@
       }
     }
 
-    // 16. NEW #2: Multi-Layer Shadow / Effects Stack
+    // 16. Multi-layer shadows
     addPanel(3, {
       groups: [{
         label: "Elevation",
@@ -844,7 +952,7 @@
     })
 
     // =========================================================================
-    // COLUMN 4: NEW #5 TOKEN PICKER · SEGMENTED · 3 SEPARATE CHOICES · CONTENT · PRESETS · 2D PAD
+    // Tokens, segmented controls, choices, content and presets
     // =========================================================================
     // 20. Design Tokens (3 inline collapsible token pickers: Color open, Spacing & Radius collapsed)
     const COLOR_TOKENS = [
@@ -996,6 +1104,10 @@
       }],
     })
 
+    // Shared artwork for choices and navigation rows.
+    const sunsetPreview = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b2667"/><stop offset="0.52" stop-color="#ff5e7e"/><stop offset="1" stop-color="#ffb86c"/></linearGradient></defs><rect width="48" height="48" fill="url(#g)"/><circle cx="31" cy="24" r="8" fill="#ffe29a" opacity="0.92"/><path d="M0 34 Q14 26 28 33 T48 30 V48 H0Z" fill="#2a1647" opacity="0.82"/><path d="M0 40 Q18 35 34 40 T48 38 V48 H0Z" fill="#180d2c"/></svg>`)
+    const oceanPreview = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f2057"/><stop offset="0.55" stop-color="#2563eb"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs><rect width="48" height="48" fill="url(#g)"/><path d="M0 24 Q12 18 24 24 T48 22 V48 H0Z" fill="#1d4ed8" opacity="0.7"/><path d="M0 32 Q14 26 28 32 T48 30 V48 H0Z" fill="#0ea5e9" opacity="0.65"/><path d="M0 40 Q16 36 32 40 T48 39 V48 H0Z" fill="#e0f2fe" opacity="0.35"/></svg>`)
+
     // 23. Choice Panel B - Thumbnail Strip
     addPanel(4, {
       groups: [{
@@ -1011,12 +1123,12 @@
               {
                 label: "Sunset",
                 value: "sunset",
-                thumb: "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b2667"/><stop offset="0.52" stop-color="#ff5e7e"/><stop offset="1" stop-color="#ffb86c"/></linearGradient></defs><rect width="48" height="48" fill="url(#g)"/><circle cx="31" cy="24" r="8" fill="#ffe29a" opacity="0.92"/><path d="M0 34 Q14 26 28 33 T48 30 V48 H0Z" fill="#2a1647" opacity="0.82"/><path d="M0 40 Q18 35 34 40 T48 38 V48 H0Z" fill="#180d2c"/></svg>`),
+                thumb: sunsetPreview,
               },
               {
                 label: "Ocean",
                 value: "ocean",
-                thumb: "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f2057"/><stop offset="0.55" stop-color="#2563eb"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs><rect width="48" height="48" fill="url(#g)"/><path d="M0 24 Q12 18 24 24 T48 22 V48 H0Z" fill="#1d4ed8" opacity="0.7"/><path d="M0 32 Q14 26 28 32 T48 30 V48 H0Z" fill="#0ea5e9" opacity="0.65"/><path d="M0 40 Q16 36 32 40 T48 39 V48 H0Z" fill="#e0f2fe" opacity="0.35"/></svg>`),
+                thumb: oceanPreview,
               },
               {
                 label: "Mint",
@@ -1059,8 +1171,10 @@
       }],
     })
 
-    // 25. Content, Filter, Actions & Notices
-    addPanel(4, {
+    addPicker(4, "tokens")
+
+    // 25. Content, Filter and Actions
+    addPanel(0, {
       top: [{ type: "filter", id: "demo-filter", value: "", count: "6 of 6" }],
       groups: [{
         label: "Content & Actions",
@@ -1073,11 +1187,26 @@
           runBtn: { type: "action", id: "trigger-pulse", label: "Run preview" },
           busyBtn: { type: "action", id: "syncing", label: "Syncing…", pending: true },
         },
+      }, {
+        label: "Navigation",
+        reset: { action: "all", label: "Show all specimens" },
+        controls: {
+          states: { type: "action", layout: "navigation", compact: true, label: "Panel states", thumb: { src: sunsetPreview, crop: "auto" } },
+          canvas: { type: "action", layout: "navigation", compact: true, label: "Canvas", thumb: oceanPreview },
+        },
       }],
+    }, {
+      renderOpts: {
+        onAction(id) {
+          if (!["all", "states", "canvas"].includes(id)) return
+          document.querySelector(".search").value = ""
+          document.querySelector(`.browse [data-view="${id}"]`).click()
+        },
+      },
     })
 
     // 26. 2D Focal Point Pad (2-column spine matching Transform & Spring)
-    addPanel(2, {
+    addPanel(3, {
       groups: [{
         label: "Focal Point",
         open: true,
@@ -1120,7 +1249,7 @@
       }],
     })
 
-    addPanel(4, {
+    addPanel(1, {
       modes: { Desktop: "(min-width: 768px)", Mobile: "(max-width: 767px)" },
       presets: { Crisp: { pad: 16, rad: 8 }, Airy: { pad: 32, rad: 20 }, Pill: { pad: 24, rad: 99 } },
       groups: [
@@ -1149,7 +1278,7 @@
       ],
     })
 
-    addPanel(4, {
+    addPanel(2, {
       panel: "Scoped Versions",
       groups: [
         {
@@ -1184,37 +1313,8 @@
       ],
     })
 
-    // =========================================================================
-    // TOP BAR SWITCHERS (Theme & Size - uniformly scales every panel & column)
-    // =========================================================================
-    document.querySelectorAll("[data-theme-btn]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const theme = btn.getAttribute("data-theme-btn")
-        document.documentElement.dataset.canvasTheme = theme
-        document.querySelectorAll("[data-theme-btn]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)))
-        mountedRoots.forEach((root) => { root.dataset.theme = theme })
-      })
-    })
-
-    document.querySelectorAll("[data-size-btn]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const size = btn.getAttribute("data-size-btn")
-        document.querySelectorAll("[data-size-btn]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)))
-        if (size === "11") delete document.documentElement.dataset.labSize
-        else document.documentElement.dataset.labSize = size
-        mountedRoots.forEach((root) => {
-          if (size === "11") delete root.dataset.size
-          else root.dataset.size = size
-        })
-        mountedLaunchers.forEach((l) => {
-          if (size === "11") delete l.dataset.size
-          else l.dataset.size = size
-        })
-        requestAnimationFrame(() => {
-          colorFlyoutPop?.dispatchEvent(new CustomEvent("openchange", { detail: { value: true } }))
-        })
-      })
-    })
   </script>
+  <script src="gallery-states.js"></script>
+  <script src="gallery.js"></script>
 </body>
 </html>

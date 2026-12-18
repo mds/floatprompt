@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FloatPrompt canvas</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #fff;
+      --ink: #1b1c21;
+      --muted: #686870;
+      --space: 0px;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --paper: #1e1e21;
+      --ink: #f1f1f3;
+      --muted: #acacb5;
+    }
+    body { margin: 0; color: var(--ink); background: var(--paper); font: 13px/1.4 system-ui, sans-serif; }
+    main { box-sizing: border-box; display: grid; place-items: center; min-height: 100vh; }
+    main[data-side="left"] { padding-right: var(--space); }
+    main[data-side="right"] { padding-left: var(--space); }
+    .album {
+      box-sizing: border-box;
+      width: min(232px, calc(100% - 32px));
+      margin: 16px;
+      padding: 16px;
+      background: color-mix(in srgb, var(--ink) 5%, var(--paper));
+      border-radius: 20px;
+    }
+    .cover {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #9BE7FF 0%, #F0BDF5 50%, #FFD6C2 100%);
+    }
+    .album h1 { font-size: 20px; line-height: 1.15; font-weight: 600; letter-spacing: -0.04em; margin: 14px 0 3px; }
+    .artist { font-size: 12px; color: var(--muted); margin: 0; }
+    .track { margin-top: 16px; display: flex; align-items: center; gap: 8px; font: 10px ui-monospace, monospace; }
+    .line { height: 3px; border-radius: 2px; flex: 1; background: linear-gradient(to right, currentColor 32%, color-mix(in srgb, currentColor 15%, transparent) 32%); }
+  </style>
+  <script src="gallery-storage.js"></script>
+  <script src="gallery-rings.js"></script>
+</head>
+<body>
+  <main>
+    <article class="album">
+      <img class="cover" width="200" height="164" alt="" />
+      <h1>Parallel Lines</h1>
+      <p class="artist">Studio Sessions · Vol. 02</p>
+      <div class="track"><span>1:04</span><div class="line"></div><span>3:20</span></div>
+    </article>
+  </main>
+  <script src="../dist/floatprompt.global.js"></script>
+  <script>
+    const params = new URLSearchParams(location.search)
+    const example = params.get("example")
+    const theme = params.get("theme") === "dark" ? "dark" : "light"
+    const size = params.get("size") ?? "11"
+    const paper = document.documentElement
+    const main = document.querySelector("main")
+    const album = document.querySelector(".album")
+    const cover = album.querySelector(".cover")
+    const ink = { strokeWidth: 1, strokeOpacity: 50 }
+    function drawCover() {
+      cover.src = albumRings(ink.strokeWidth, ink.strokeOpacity)
+    }
+    drawCover()
+    const layouts = {
+      grid: { type: "grid", size: 16, rulers: true, guides: [{ axis: "x", at: 112 }, { axis: "y", at: 88 }] },
+      columns: { type: "columns", count: 6, margin: 32, gutter: 12, color: "blue" },
+      rows: { type: "rows", count: 5, margin: 20, gutter: 16 },
+      xray: { xray: true, gridHidden: true, rulers: false, color: "blue" },
+    }
+    const grid = Object.hasOwn(layouts, example) && layouts[example]
+    const corner = example === "comments" ? "tl" : example === "target" ? "tr" : "br"
+    if (grid) {
+      localStorage.setItem("floatprompt:grid", JSON.stringify({ on: true, ...grid }))
+      localStorage.setItem("floatprompt:open", "0")
+    }
+    main.dataset.side = corner.endsWith("l") ? "right" : "left"
+    localStorage.setItem("floatprompt:size", size)
+    localStorage.setItem("floatprompt:theme", theme)
+    paper.dataset.theme = theme
+
+    const artwork = {
+      label: "Artwork",
+      target: ".cover",
+      open: example !== "comments",
+      controls: {
+        strokeWidth: { type: "slider", label: "Stroke width", value: ink.strokeWidth, min: 0, max: 4, step: 0.1, unit: "px" },
+        strokeOpacity: { type: "slider", label: "Opacity", value: ink.strokeOpacity, min: 0, max: 100, step: 1, unit: "%" },
+      },
+    }
+    const panel = FloatPrompt.floatPrompt("Album", {
+      header: true, pick: true, grid: true, motion: false, corner, foot: { count: 0 },
+      // Picking the card already supplies Layout and Spacing. Its cover also exposes Artwork.
+      groups: example === "target" ? [artwork] : [artwork, {
+        label: "Album",
+        open: example !== "comments",
+        controls: {
+          radius: { type: "slider", label: "Radius", value: 20, min: 0, max: 48, unit: "px", property: "border-radius", target: ".album" },
+          inset: { type: "slider", label: "Padding", value: 16, min: 0, max: 32, unit: "px", property: "padding", target: ".album" },
+          title: { type: "slider", label: "Title size", value: 20, min: 12, max: 32, unit: "px", property: "font-size", target: "h1" },
+        },
+      }],
+    }, { always: true, standalone: true, floatprompt: false, status: "connected", strict: true })
+
+    panel.subscribe(({ id, value }) => {
+      if (!Object.hasOwn(ink, id) || !Number.isFinite(value) || ink[id] === value) return
+      ink[id] = value
+      drawCover()
+      if (id === "strokeOpacity" && parent !== window) {
+        parent.postMessage({ gallery: true, strokeOpacity: value }, location.protocol === "file:" ? "*" : location.origin)
+      }
+    })
+
+    // Reserve room for an open panel and center the album when the panel is collapsed.
+    function measure() {
+      const width = panel.launcher.getBoundingClientRect().width
+      const space = panel.open ? Math.ceil(width) + 16 + "px" : "0px"
+      if (space === paper.style.getPropertyValue("--space")) return
+      paper.style.setProperty("--space", space)
+      // Changing the panel scale moves the card without changing the iframe width.
+      if (example === "target") window.dispatchEvent(new Event("resize"))
+    }
+    const resize = new ResizeObserver(measure)
+    function observeLauncher() {
+      resize.disconnect()
+      resize.observe(panel.launcher)
+      measure()
+    }
+    observeLauncher()
+
+    // Enter these modes through their actual buttons, including a real selection
+    // and two saved comments, without moving keyboard focus to an offscreen frame.
+    requestAnimationFrame(() => {
+      if (example === "target") {
+        panel.element.querySelector('[data-mode="target"] button').click()
+        album.click()
+        // Picking replaces the launcher and binds a fresh set of grips.
+        observeLauncher()
+        const box = album.getBoundingClientRect()
+        album.dispatchEvent(new PointerEvent("pointermove", {
+          bubbles: true, isPrimary: true, clientX: box.x + 6, clientY: box.y + box.height / 2,
+        }))
+      }
+      if (example === "comments") {
+        // The comment editor normally focuses itself. Make this document inert
+        // only while seeding the pins so lazy loading never interrupts a search.
+        paper.inert = true
+        try {
+          const toggle = panel.element.querySelector('[data-mode="comment"] button')
+          for (const [selector, text] of [[".cover", "Try a tighter crop."], ["h1", "Bring the title closer to the cover."]]) {
+            if (toggle.getAttribute("aria-pressed") !== "true") toggle.click()
+            const el = document.querySelector(selector)
+            const box = el.getBoundingClientRect()
+            el.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.right - 16, clientY: box.top + 12 }))
+            const field = document.querySelector("textarea.floatprompt-comment-editor")
+            field.value = text
+            field.dispatchEvent(new Event("input", { bubbles: true }))
+            field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+          }
+        } finally {
+          paper.inert = false
+        }
+      }
+    })
+
+    // Apply the gallery appearance to the panel and its overlays.
+    window.addEventListener("message", ({ source, data }) => {
+      if (source !== parent || data?.gallery !== true) return
+      const opacity = data.strokeOpacity
+      if (Number.isFinite(opacity) && opacity >= 0 && opacity <= 100 && opacity !== ink.strokeOpacity) {
+        // Set the cached value first so the panel subscriber won't echo the change.
+        ink.strokeOpacity = opacity
+        drawCover()
+        panel.setValue("strokeOpacity", opacity)
+      }
+      if (!["dark", "light"].includes(data.theme) || !["11", "13", "15"].includes(data.size)) return
+      const resizeChip = !panel.open && data.size !== localStorage.getItem("floatprompt:size")
+      paper.dataset.theme = data.theme
+      for (const [id, value] of [["theme", data.theme], ["size", data.size]]) {
+        panel.element.querySelector('[data-id="floatprompt-' + id + '"]')?.api?.setValue(value)
+      }
+      observeLauncher()
+      if (grid && resizeChip) requestAnimationFrame(() => panel.setCorner(corner))
+    })
+  </script>
+</body>
+</html>

@@ -89,7 +89,7 @@ test("skips public and LAN hosts by default; anyHost allows non-local hosts; alw
   }, pages)
 })
 
-test("Hide button, Settings hint, Cmd/Ctrl+Shift+F hotkey, never mutating URL/history, and floatprompt-ui on all layers", async () => {
+test("Settings omits the hide row and Cmd/Ctrl+Shift+F toggles all FloatPrompt layers without mutating URL/history", async () => {
   const pages = {
     [`${ORIGIN}/gate/interactive.html`]: {
       body: pageWith(
@@ -139,13 +139,12 @@ test("Hide button, Settings hint, Cmd/Ctrl+Shift+F hotkey, never mutating URL/hi
       expect(item.hasUiClass, `layer [data-floatprompt="${item.kind}"] must carry floatprompt-ui`).toBe(true)
     }
 
-    // Open Settings and verify the exact hint + Hide button.
+    // The shortcut works from Settings without a dedicated hide row.
     await page.locator('[data-floatprompt] [data-foot="settings"] button').click()
     await frames(page)
-    await expect(page.locator("[data-floatprompt] .floatprompt-settings-hint")).toHaveText(
-      "Hide or show with ?float=hide and ?float.",
-    )
-    await page.locator("[data-floatprompt] [data-hide-tools]").click()
+    await expect(page.locator("[data-floatprompt] [data-settings-inline]")).toBeVisible()
+    await expect(page.locator("[data-hide-tools], .floatprompt-settings-hint")).toHaveCount(0)
+    await page.keyboard.press("Control+Shift+F")
     await frames(page)
     expect(await page.locator("[data-floatprompt]").count()).toBe(0)
     expect(await page.evaluate(() => localStorage.getItem("floatprompt:hidden"))).toBe("1")

@@ -203,6 +203,8 @@ for (const theme of THEMES) {
           await trigger.hover()
           const tip = page.locator('[data-slot="tooltip-content"]:visible').first()
           await expect(tip, `${file}: tooltip shows`).toBeVisible({ timeout: 3000 })
+          await expect(tip).toHaveCSS("background-color", "rgb(0, 0, 0)")
+          await expect(tip).toHaveCSS("color", "rgb(255, 255, 255)")
           const text = (await tip.textContent())?.trim() ?? ""
           if (words) expect(text).toBe(words)
           else expect(text.length).toBeGreaterThan(0)
@@ -1149,6 +1151,35 @@ test("Dynamic built-in Motion section stays hidden on static pages, appears when
   } finally {
     await browser?.close()
   }
+})
+
+test("Gradient reset restores the bound fill and clears the edit", async () => {
+  await withPage("dark", async (page, errors) => {
+    const value = "linear-gradient(135deg, #9BE7FF 0%, #F0BDF5 50%, #FFD6C2 100%)"
+    await page.evaluate((fill) => {
+      const cover = document.createElement("div")
+      cover.id = "cover"
+      cover.style.backgroundImage = fill
+      document.body.append(cover)
+    }, value)
+    const problems = await draw(page, "gradient-reset", {
+      header: true,
+      foot: { count: 0 },
+      groups: [{
+        label: "Gradient", open: true,
+        controls: { fill: { type: "gradient", label: "Fill", value, open: true, target: "#cover", property: "background-image" } },
+      }],
+    }, "dark")
+    expect(problems).toEqual([])
+    const cover = page.locator("#cover")
+    const initial = await cover.evaluate((el) => getComputedStyle(el).backgroundImage)
+    await page.getByRole("button", { name: "Rotate gradient 90°" }).click()
+    await expect(cover).toHaveCSS("background-image", initial.replace("135deg", "225deg"))
+    await page.getByRole("button", { name: "Reset Gradient", exact: true }).click()
+    await expect(cover).toHaveCSS("background-image", initial)
+    await expect(page.locator(".floatprompt-count")).toHaveText("Matches code")
+    expect(errors).toEqual([])
+  })
 })
 
 test("Compare eye beside section and footer resets hides changes on page and subscribers without touching FloatData", async () => {

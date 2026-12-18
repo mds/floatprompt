@@ -172,6 +172,11 @@ export interface SliderControl extends ControlBase {
   min: number
   max: number
   step?: number
+  /** Optional endpoint icons from the same set as icon tabs. Tokens and snap labels take the start slot. */
+  startIcon?: string
+  endIcon?: string
+  /** Show the numeric readout by default. Exact entry and the accessible value are always available. */
+  showValue?: boolean
   marks?: number[]
   snap?: number[]
   scale?: "linear" | "log"
@@ -232,8 +237,8 @@ export interface TabsControl extends ControlBase {
   full?: boolean
 }
 
-/** A thumbnail: an image's address, or a color standing in for one. */
-export type Thumb = string | { color: string; light?: boolean }
+/** An image URL, a preview framed around its artwork, or a solid color. */
+export type Thumb = string | { src: string; crop: "auto" } | { color: string; light?: boolean }
 
 export interface ChoiceOptionObject {
   label: string
@@ -392,7 +397,8 @@ export interface GroupFields {
   controls: ControlSet
   open?: boolean
   changed?: number
-  reset?: boolean
+  /** A custom action uses the section reset icon and delegates to onAction. */
+  reset?: boolean | { action: string; label: string }
   /** Shows a scoped collapsible Versions section inside this group, tracking only this group's controls. */
   versions?: boolean
   /** Named locked preset versions scoped to this group's control IDs (auto-enables versions inside the group). */
@@ -412,6 +418,12 @@ export interface SwitchGroupControl extends ControlBase {
 export interface ActionControl extends ControlBase {
   type: "action"
   pending?: boolean
+  /** A destination row with a trailing chevron. */
+  layout?: "navigation"
+  /** Use the standard compact row with a 14px square preview. */
+  compact?: boolean
+  /** A square navigation preview, supplied as an image URL or color. */
+  thumb?: Thumb
 }
 
 export interface ReadonlyControl extends ControlBase {

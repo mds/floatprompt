@@ -16,7 +16,7 @@ import {
   springToTime,
 } from "../spring.ts"
 import type { CubicEasingValue, SpringMode, SpringValue } from "../types.ts"
-import { bindDisclosureChevron, bindScrubSlider, inlineSliderRowMarkup } from "../primitives/index.ts"
+import { bindCoordinateInput, bindDisclosureChevron, bindScrubSlider, inlineSliderRowMarkup } from "../primitives/index.ts"
 
 type Listen = (el: EventTarget, type: string, fn: (e: Event) => void, capture?: boolean) => void
 
@@ -264,7 +264,7 @@ export function bindSpring(
         const curve = current.curve
         const inputs = [...cubicHost.querySelectorAll<HTMLInputElement>(".floatprompt-springcoord")]
         inputs.forEach((inp, i) => {
-          if (document.activeElement !== inp) inp.value = String(Number(curve[i]!.toFixed(2)))
+          if (document.activeElement !== inp) inp.value = String(Number(curve[i]!.toFixed(3)))
         })
       }
     }
@@ -505,29 +505,24 @@ export function bindSpring(
   if (cubicHost) {
     const inputs = [...cubicHost.querySelectorAll<HTMLInputElement>(".floatprompt-springcoord")]
     inputs.forEach((inp, idx) => {
-      const commitCoord = () => {
+      const update = (n: number, commit: boolean) => {
         if (current.type !== "cubic") return
-        const raw = Number(inp.value)
-        if (!Number.isFinite(raw)) {
-          inp.value = String(Number(current.curve[idx]!.toFixed(2)))
-          return
-        }
-        const curve = [...current.curve] as [number, number, number, number]
-        curve[idx] = idx === 0 || idx === 2 ? clamp(Number(raw.toFixed(3)), 0, 1) : clamp(Number(raw.toFixed(3)), -0.5, 1.8)
-        const next: CubicEasingValue = { type: "cubic", duration: current.duration, curve }
+        const next: CubicEasingValue = { ...current, curve: [...current.curve] }
+        next.curve[idx] = n
         paint(next)
-        opts.commit(next)
-        playPreviewDot()
+        if (commit) {
+          opts.commit(next)
+          playPreviewDot()
+        } else opts.preview(next)
       }
+      const isX = idx % 2 === 0
       listen(inp, "focusin", (e) => e.stopPropagation())
-      listen(inp, "change", commitCoord)
-      listen(inp, "keydown", (e) => {
-        const k = e as KeyboardEvent
-        k.stopPropagation()
-        if (k.key === "Enter") {
-          commitCoord()
-          inp.blur()
-        }
+      bindCoordinateInput(inp, listen, {
+        min: isX ? 0 : -0.5, max: isX ? 1 : 1.8, step: 0.001, dragStep: 0.01,
+        onDestroy: opts.onDestroy,
+        read: () => lastCubic.curve[idx]!,
+        preview: (n) => update(n, false),
+        commit: (n) => update(n, true),
       })
     })
   }

@@ -135,8 +135,6 @@ const dockCreep = (over: number): number => {
 }
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
 const clampNum = (v: number, lo: number, hi: number): number => (hi < lo ? lo : Math.min(hi, Math.max(lo, v)))
-/** Viewport width below which docked panels overlay the page instead of pushing html padding to near zero. */
-const NARROW_DOCK_OVERLAY_WIDTH = 520
 
 /** Whether a point is in the snap zone of a corner: within the share of the window nearest it, on both axes. */
 export function inSnapZone(corner: Corner, x: number, y: number, width: number, height: number, share = SNAP_SHARE): boolean {
@@ -170,30 +168,6 @@ export interface MovePlace {
 
 const HANDLE = "[data-move-handle]"
 const ARROWS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]
-
-/**
- * Per-document record of the host page's pristine horizontal padding before any docked panel pushed it aside.
- * Shared across redraws (e.g. picking a new element while docked) so a newly mounted launcher never mistakes
- * the previous launcher's dock push for the page's own padding.
- */
-interface SavedPagePush {
-  hadStyle: boolean
-  paddingShorthand: string
-  paddingShorthandPriority: string
-  paddingLeft: string
-  paddingLeftPriority: string
-  paddingRight: string
-  paddingRightPriority: string
-  boxSizing: string
-  boxSizingPriority: string
-  baseLeft: number
-  baseRight: number
-}
-// Shared on globalThis so dock push-in state survives HMR reloads and restores original page padding on undock.
-const SAVED_PAGE_PUSH_KEY = "__floatpromptSavedPagePush__"
-const savedPagePush: WeakMap<Document, SavedPagePush> =
-  ((globalThis as Record<string, unknown>)[SAVED_PAGE_PUSH_KEY] as WeakMap<Document, SavedPagePush> | undefined) ??
-  (((globalThis as Record<string, unknown>)[SAVED_PAGE_PUSH_KEY] = new WeakMap<Document, SavedPagePush>()) as WeakMap<Document, SavedPagePush>)
 
 export const move = definePrimitive({
   name: "floatprompt-move",
@@ -273,10 +247,10 @@ export const move = definePrimitive({
     let dockExtra = 0
     let dockMorphStop: (() => void) | undefined
     let dockSettleStop: (() => void) | undefined
-    let pushDoc: Document | null = null
-    let pushEl: HTMLElement | null = null
-    let activePushSide: DockSide | null = null
-    let activePushPx = 0
+    let justClosedFrame1 = 0
+    let justClosedFrame2 = 0
+    let dragDocument: Document | undefined
+    let leftInset = 0
     interface DragMetricsCache {
       inset: number
       scale: number
@@ -289,14 +263,7 @@ export const move = definePrimitive({
     }
     let dragCache: DragMetricsCache | null = null
 
-    const root = () => {
-      const el = context.element("root") as HTMLElement | undefined
-      if (el) {
-        pushEl = el
-        pushDoc = el.ownerDocument
-      }
-      return el
-    }
+    const root = () => context.element("root") as HTMLElement | undefined
     const handle = () => root()?.querySelector<HTMLElement>(HANDLE) ?? undefined
     const view = () => root()?.ownerDocument.defaultView ?? undefined
     /** Visible viewport width excluding classic vertical scrollbars (15px on Windows/Linux/always-show macOS). */
@@ -345,101 +312,20 @@ export const move = definePrimitive({
       dockSettleStop?.()
       dockSettleStop = undefined
     }
-    /** Restores one inline style property back to its saved value and priority, or removes it when originally unset. */
-    const restoreProp = (style: CSSStyleDeclaration, name: string, value: string, priority: string) => {
-      if (value) style.setProperty(name, value, priority)
-      else style.removeProperty(name)
+    const clearJustClosed = () => {
+      const win = view()
+      if (justClosedFrame1) win?.cancelAnimationFrame(justClosedFrame1)
+      if (justClosedFrame2) win?.cancelAnimationFrame(justClosedFrame2)
+      justClosedFrame1 = 0
+      justClosedFrame2 = 0
+      root()?.removeAttribute("data-just-closed")
     }
-    /** Pushes the host page inward by `px` window pixels on `side`, cleanly restoring only pushed properties when `px === 0`. */
-    const pushPage = (side: DockSide | null, px: number, fallbackDoc?: Document | null, fallbackEl?: HTMLElement | null) => {
-      const el = root()
-      const ownEl = el ?? fallbackEl ?? pushEl
-      const doc = el?.ownerDocument ?? fallbackDoc ?? pushDoc
-      const win = doc?.defaultView ?? view()
-      if (!doc || !win) return
-      const html = doc.documentElement
-      const vw = html.clientWidth || win.innerWidth
-      const narrowViewport = vw > 0 && vw < NARROW_DOCK_OVERLAY_WIDTH
-      const rounded = !narrowViewport && px > 0.25 && side ? Math.round(px * 100) / 100 : 0
-      if (rounded <= 0) {
-        const anotherDocked =
-          !narrowViewport &&
-          [...doc.querySelectorAll<HTMLElement>('[data-floatprompt="launcher"][data-dock]')].some((other) => other !== ownEl)
-        if (!anotherDocked) {
-          const saved = savedPagePush.get(doc)
-          if (saved) {
-            if (/\bvar\(/i.test(saved.paddingShorthand)) {
-              html.style.removeProperty("padding-left")
-              html.style.removeProperty("padding-right")
-              html.style.setProperty("padding", saved.paddingShorthand, saved.paddingShorthandPriority)
-            } else {
-              restoreProp(html.style, "padding-left", saved.paddingLeft, saved.paddingLeftPriority)
-              restoreProp(html.style, "padding-right", saved.paddingRight, saved.paddingRightPriority)
-            }
-            restoreProp(html.style, "box-sizing", saved.boxSizing, saved.boxSizingPriority)
-            html.style.removeProperty("--fp-dock-left")
-            html.style.removeProperty("--fp-dock-right")
-            if (html.style.length === 0 && !saved.hadStyle) {
-              void html.getAttribute("style")
-              html.removeAttribute("style")
-            }
-            savedPagePush.delete(doc)
-          } else {
-            html.style.removeProperty("--fp-dock-left")
-            html.style.removeProperty("--fp-dock-right")
-            if (html.getAttribute("style")?.trim() === "") html.removeAttribute("style")
-          }
-          html.removeAttribute("data-floatprompt-dock")
-        }
-        activePushSide = null
-        activePushPx = 0
-        return
-      }
-      pushDoc = doc
-      if (ownEl) pushEl = ownEl
-      let saved = savedPagePush.get(doc)
-      if (!saved) {
-        const cs = win.getComputedStyle(html)
-        saved = {
-          hadStyle: html.hasAttribute("style"),
-          paddingShorthand: html.style.getPropertyValue("padding"),
-          paddingShorthandPriority: html.style.getPropertyPriority("padding"),
-          paddingLeft: html.style.getPropertyValue("padding-left"),
-          paddingLeftPriority: html.style.getPropertyPriority("padding-left"),
-          paddingRight: html.style.getPropertyValue("padding-right"),
-          paddingRightPriority: html.style.getPropertyPriority("padding-right"),
-          boxSizing: html.style.getPropertyValue("box-sizing"),
-          boxSizingPriority: html.style.getPropertyPriority("box-sizing"),
-          baseLeft: parseFloat(cs.paddingLeft) || 0,
-          baseRight: parseFloat(cs.paddingRight) || 0,
-        }
-        savedPagePush.set(doc, saved)
-        html.style.boxSizing = "border-box"
-      }
-      const expectedPad = `${(side === "left" ? saved.baseLeft : saved.baseRight) + rounded}px`
-      const currentPad = side === "left" ? html.style.paddingLeft : html.style.paddingRight
-      if (
-        activePushSide === side &&
-        Math.abs(activePushPx - rounded) < 0.05 &&
-        currentPad === expectedPad &&
-        html.getAttribute("data-floatprompt-dock") === side
-      ) {
-        return
-      }
-      activePushSide = side
-      activePushPx = rounded
-      html.setAttribute("data-floatprompt-dock", side!)
-      if (side === "left") {
-        html.style.setProperty("--fp-dock-left", `${rounded}px`)
-        html.style.setProperty("--fp-dock-right", "0px")
-        html.style.paddingLeft = `${saved.baseLeft + rounded}px`
-        restoreProp(html.style, "padding-right", saved.paddingRight, saved.paddingRightPriority)
-      } else {
-        html.style.setProperty("--fp-dock-right", `${rounded}px`)
-        html.style.setProperty("--fp-dock-left", "0px")
-        html.style.paddingRight = `${saved.baseRight + rounded}px`
-        restoreProp(html.style, "padding-left", saved.paddingLeft, saved.paddingLeftPriority)
-      }
+    // The dock covers the page. Only the vertical ruler needs to clear its
+    // left edge. Keep animation frames off the host's layout and styles.
+    const setLeftInset = (px: number) => {
+      if (leftInset === px) return
+      leftInset = px
+      root()?.dispatchEvent(new CustomEvent("dockinset", { detail: px }))
     }
     /** Tells the page the current dock state (persisted across reloads, including when closed while docked). */
     const tellDock = () => {
@@ -835,7 +721,7 @@ export const move = definePrimitive({
       return side === "right" ? Math.max(0, (win ? viewWidth(win) : 0) - w) : 0
     }
     const clearDockVisuals = () => {
-      pushPage(null, 0)
+      setLeftInset(0)
       context.store.set({
         dockVisual: "",
         dockSettled: false,
@@ -898,7 +784,7 @@ export const move = definePrimitive({
         floorPanel: shortestPanel(),
       }
     }
-    /** Renders the current dock/morph frame directly into move's reactive store and pushes the host page. */
+    /** Renders the current dock/morph frame directly into move's reactive store. */
     const renderDock = () => {
       const el = root()
       const win = view()
@@ -942,7 +828,7 @@ export const move = definePrimitive({
         pinX = dockSide
         pinY = "top"
       }
-      pushPage(q > 0 ? dockVisualSide : null, w * q)
+      setLeftInset(dockVisualSide === "left" ? w * q : 0)
       context.store.set({
         x,
         y,
@@ -1016,11 +902,9 @@ export const move = definePrimitive({
       settled?.()
       stopFlying()
       stopDockSprings()
+      clearJustClosed()
       dragCache = null
-      const ownEl = root() ?? pushEl
-      const doc = ownEl?.ownerDocument ?? pushDoc
-      if (!ownEl?.hasAttribute("data-dock-keep")) pushPage(null, 0, doc, ownEl)
-      const html = doc?.documentElement
+      const html = dragDocument?.documentElement
       html?.removeAttribute("data-floatprompt-dock-drag")
       html?.removeAttribute("data-floatprompt-dock-resize")
       resizeOn?.removeEventListener("resize", onResize)
@@ -1094,7 +978,7 @@ export const move = definePrimitive({
         }
         tellDock()
       },
-      /** Re-renders docked position, shadow, and page push after theme or Size changes. */
+      /** Re-renders docked position, shadow, and ruler inset after theme or Size changes. */
       refreshDock: (): void => {
         if (dockSide || dockP > 0) renderDock()
       },
@@ -1196,6 +1080,7 @@ export const move = definePrimitive({
         const el = root()
         const win = view()
         if (!el || !win || context.store.get().dragging) return
+        clearJustClosed()
         watchResize()
         settled?.()
         settled = undefined
@@ -1321,6 +1206,7 @@ export const move = definePrimitive({
       /** The close ended: back where the chip was, the chip at the launcher's top left again, with no motion. */
       closed: (): void => {
         const to = closingTo
+        const wasDisplaced = context.store.get().displaced
         origin = undefined
         closingTo = undefined
         if (!to) {
@@ -1331,6 +1217,20 @@ export const move = definePrimitive({
         settled = undefined
         home = to
         desired = { ...to }
+        const el = root()
+        const win = view()
+        if (wasDisplaced && el && win) {
+          // Suppress stale :hover for 2 frames while Chrome re-hit-tests the relocated chip so it never pulses to 36px.
+          clearJustClosed()
+          el.setAttribute("data-just-closed", "")
+          justClosedFrame1 = win.requestAnimationFrame(() => {
+            justClosedFrame1 = 0
+            justClosedFrame2 = win.requestAnimationFrame(() => {
+              justClosedFrame2 = 0
+              el.removeAttribute("data-just-closed")
+            })
+          })
+        }
         context.store.set({ settling: false, x: to.x, y: to.y, chipX: 0, chipY: 0, displaced: false, inPlace: openFitsAt(to).inPlace, corner: ghostCorner() })
         tell()
       },
@@ -1473,8 +1373,7 @@ export const move = definePrimitive({
           cancelOnEscape: true,
           onStart: () => {
             resizingDock = true
-            pushDoc = el.ownerDocument
-            pushEl = el
+            dragDocument = el.ownerDocument
             dragCache = captureDragCache(el, win)
             strip.setAttribute("data-active", "")
             html.setAttribute("data-floatprompt-dock-resize", "")
@@ -1537,8 +1436,7 @@ export const move = definePrimitive({
         let by = y0
         let armed = true
         const html = el.ownerDocument.documentElement
-        pushDoc = el.ownerDocument
-        pushEl = el
+        dragDocument = el.ownerDocument
         stop = bindDrag(grip, event, {
           threshold: dragThreshold,
           cancelOnEscape: true,

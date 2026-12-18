@@ -2,6 +2,13 @@
 
 This repository is the open-source MIT source of truth for the `floatprompt` npm package (the live visual design tools and dev-page bridge for local development pages).
 
+## Required for every FloatPrompt UI change
+
+1. Identify the existing pattern in the [gallery](playground/gallery.html) and trace it to the [UI skill](skills/floatprompt-ui/SKILL.md), [renderer](src/panel/render/) or [primitive](src/panel/primitives/). This includes demos, examples and prototypes.
+2. Reuse that implementation. Configure the declaration and wire the value. Never build a lookalike, override control internals with local CSS or JS, hide the readout with local styles, replace the grip or intercept standard input behavior. A stepped slider uses `min`, `max` and `step` with the standard `slider`. For a visual scale use `startIcon` and `endIcon` with `showValue: false` as in the gallery’s Thumbnail size slider.
+3. If no pattern fits, identify what is missing. An explicitly requested new pattern belongs in the shared library with a gallery example and tests. Never fork a primitive in one consumer.
+4. Verify the rendered result against the reference, including hover, focus, dragging, keyboard and exact entry where applicable. Report which primitive you reused.
+
 Start here when orienting to the codebase:
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): 2-minute overview of entry points, lazy panel loading, core flows, and critical runtime invariants.
 - [docs/CODE-MAP.md](docs/CODE-MAP.md): auto-generated index of every source file in `src/` and what it owns.
@@ -20,7 +27,7 @@ Start here when orienting to the codebase:
 - The ghost is FloatPrompt's logo, with no name of its own.
 - Always refer to the products as "the `floatprompt` package" and "the FloatPrompt Mac app". Never claim the Mac app is open source (only the npm package and panel are open source).
 - Never mention Figma in package copy, README, or consumer skill docs.
-- Consumer skill name: `floatprompt-panel` (`skills/floatprompt-panel/SKILL.md`). The Mac app skill is `floatprompt-mac`.
+- Consumer skill name: `floatprompt-ui` (`skills/floatprompt-ui/SKILL.md`). The Mac app skill is `floatprompt-mac`.
 - Never use em dashes in UI copy, labels, comments, or docs.
 
 ## Architecture (edit in this order)
@@ -39,13 +46,15 @@ Start here when orienting to the codebase:
    - Every `<floatprompt-segmented-control>` auto-syncs its active indicator on resize (`ResizeObserver`).
    - Every `<floatprompt-collapsible>` auto-syncs its chevron path (unless `data-fp-animated-chev` is stamped).
 4. **Composable primitives (`src/panel/primitives/index.ts`):** Always compose control markup from these helpers instead of writing raw HTML strings (`scripts/check-markup.mjs` blocks raw slider, tooltip, segmented-control, and swatch markup outside `src/panel/primitives/` and `src/panel/parts/ui.ts`):
+   - `coordinatePairMarkup` and `bindCoordinateInput` in `coordinate-pair.ts` provide equal-width, labeled X/Y fields with scrubbing and text entry.
    - `controlRowMarkup` (`control-row.ts`): canonical 2-column row on the `108px` spine.
    - `disclosureRowMarkup`, `bindDisclosureChevron` (`disclosure.ts`): collapsible group/sub-group headers and chevron sync.
-   - `iconActionMarkup` (`icon-action.ts`): compact `22px` / `24px` icon buttons and toggles with tooltips.
+   - `actionButtonMarkup`, `iconActionMarkup` (`icon-action.ts`) provide full-width buttons, navigation rows, and compact icon buttons and toggles with tooltips.
    - `optionListMarkup`, `optionRowMarkup` (`option-list.ts`): radio/token/choice lists with optional swatches, icons, and thumbnails.
    - `sliderMarkup`, `inlineSliderRowMarkup`, `bindScrubSlider`, `bindSliderThumbUnder` (`scrub-slider.ts`): scrub sliders and thumb-over-digits dimming.
    - `segmentedMarkup`, `segmentedItemMarkup`, `syncSegmentedIndicator` (`segmented.ts`): icon and text segmented controls.
    - `swatchMarkup`, `swatchEdge` (`swatch.ts`): `square` (`12px`, `3px` radius) for raw colors; `circle` (`border-radius: var(--fp-round)`) for bound design tokens.
+   - `thumbnailMarkup` and `bindThumbnail` (`thumbnail.ts`) frame image and color previews for navigation and choice rows.
    - `tokenPillMarkup` (`token-pill.ts`): bound design token pills.
    - `tip` (`tooltip.ts`): UI SDK tooltip wrapper.
 5. **Render and live page binding:** `src/panel/render/` (`controls.ts`, `rich-controls.ts`, `header.ts`, `panel.ts`, `icons.ts`), `src/panel/declare-from.ts` (DOM -> panel declaration), `src/panel/bind.ts` (`PageWriter`, `corner-shape`, unclamped `width`), `src/panel/pick.ts` (`likeSelector`), `src/panel/settings.ts`.
@@ -63,7 +72,7 @@ Start here when orienting to the codebase:
 2. Compose markup from `src/panel/primitives/` and style with `--fp-*` tokens in `src/panel/styles/`.
 3. Wire live DOM binding in `src/panel/bind.ts` and picked-element detection in `src/panel/declare-from.ts` if applicable.
 4. Add a specimen to `playground/gallery.html` and behavioral assertions to `test/browser/gallery-contracts.spec.ts`.
-5. Update `skills/floatprompt-panel/` if the consumer declaration API or built-in behavior changed (`test/skill-parity.test.ts` enforces schema, adapter, icon, primitive, and naming parity automatically).
+5. Update `skills/floatprompt-ui/` if the consumer declaration API or built-in behavior changed (`test/skill-parity.test.ts` enforces schema, adapter, icon, primitive, and naming parity automatically).
 
 ## Documentation and comment rules
 

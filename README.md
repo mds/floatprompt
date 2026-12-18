@@ -32,14 +32,18 @@ You can use the tools without a Mac, an account or the FloatPrompt Mac app.
 
 ### What setup changes
 
-`init` adds a dev dependency, wires a supported entry point, adds a short section to `AGENTS.md` and installs the `floatprompt-panel` skill. It updates an existing `CLAUDE.md` unless that file already references `AGENTS.md`. For a custom setup, the command prints the remaining step.
+`init` adds a dev dependency, wires a supported entry point, adds a short section to `AGENTS.md` and installs the `floatprompt-ui` skill. It updates an existing `CLAUDE.md` unless that file already references `AGENTS.md`. For a custom setup, the command prints the remaining step.
 
 - Preview changes with `npx floatprompt init --dry-run`. Leave off `-y` to review and confirm them.
 - Run `npx floatprompt remove --dry-run` to preview removal, then `npx floatprompt remove` to confirm. Edited hooks and manual imports are left in place. Check the summary to see whether the dependency was kept.
 
+### Upgrading the agent skill
+
+After updating the package, rerun `npx floatprompt init --dry-run` to preview the upgrade, then `npx floatprompt init`. This updates the project instructions and replaces unmodified `floatprompt-panel` installs with `floatprompt-ui`. The CLI lists any customized skill folders it leaves in place. Review those changes before retiring a custom copy.
+
 ### Hide or show the panel
 
-The tools appear automatically in the top frame of a local development page. Use **Hide tools** in Settings or press `Cmd+Shift+F` (`Ctrl+Shift+F` on Windows and Linux). You can also open the page with `?float=hide` to hide the tools or `?float` to bring them back. FloatPrompt remembers your choice per origin and leaves the URL and browser history alone. The Mac connection keeps working while hidden.
+The tools appear automatically in the top frame of a local development page. Toggle them with `Cmd+Shift+F` (`Ctrl+Shift+F` on Windows and Linux). You can also open the page with `?float=hide` to hide the tools or `?float` to bring them back. FloatPrompt remembers your choice per origin and leaves the URL and browser history alone. The Mac connection keeps working while hidden.
 
 For screenshots or DOM checks, have your agent open its own browser with `?float=hide`. Never write `?float` into application code, links or tests.
 

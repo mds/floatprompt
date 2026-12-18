@@ -50,6 +50,14 @@ function caretAt(input: HTMLInputElement, x: number): number {
   return best
 }
 
+/** The four corners share a radius. Smoothing is a separate property even though it lives in the same drawer. */
+export function linkedSideSliders(sides: HTMLElement): SliderLike[] {
+  return [...sides.querySelectorAll<SliderLike>('floatprompt-slider[data-id]:not([data-id="corner-shape"])')]
+}
+
+/** Type-in and readout drags use the same commit as a track drag, even when the numeric value did not move. */
+export const commitCorners = new WeakMap<HTMLElement, (value: number) => void>()
+
 const boundTyping = new WeakSet<HTMLElement>()
 
 export function bindTyping(slider: SliderLike, listen: Listen, onDestroy: (fn: () => void) => void): void {
@@ -81,9 +89,10 @@ export function bindTyping(slider: SliderLike, listen: Listen, onDestroy: (fn: (
         .map((s) => set.querySelector<SliderLike>(`:scope > .floatprompt-sides floatprompt-slider[data-id="${CSS.escape(`${base}-${s}`)}"]`))
         .filter((el): el is SliderLike => el !== null)
     }
-    if (set.hasAttribute("data-token-all")) return []
+    if (set.hasAttribute("data-token-all") && !set.hasAttribute("data-corner-sides")) return []
     if (!set.querySelector(":scope > .floatprompt-sides-all")?.contains(slider)) return []
-    return [...set.querySelectorAll<SliderLike>(":scope > .floatprompt-sides floatprompt-slider[data-id]")]
+    const drawer = set.querySelector<HTMLElement>(":scope > .floatprompt-sides")
+    return drawer ? linkedSideSliders(drawer) : []
   }
   const hold = () => {
     const held = sides().map((side) => [side, Number(side.api?.getValue())] as const)
@@ -92,6 +101,8 @@ export function bindTyping(slider: SliderLike, listen: Listen, onDestroy: (fn: (
     }
   }
   const setSides = (value: number, event?: Event) => {
+    const corners = commitCorners.get(slider)
+    if (corners) return corners(value)
     for (const side of sides()) {
       makeRoom(side, value)
       side.api?.setValue(value, event ? { event } : undefined)
@@ -100,18 +111,20 @@ export function bindTyping(slider: SliderLike, listen: Listen, onDestroy: (fn: (
 
   const type = (from: "mouse" | "keyboard", x?: number) => {
     if (slider.hasAttribute("data-typing")) return
+    const mixed = slider.hasAttribute("data-mixed")
     const before = Number(slider.api?.getValue() ?? slider.getAttribute("default-value"))
     const putSidesBack = hold()
     const field = document.createElement("floatprompt-input")
     const input = document.createElement("input")
     input.className = "floatprompt-typein"
-    input.value = String(before)
+    if (mixed) input.placeholder = "Mixed"
+    else input.value = String(before)
     input.inputMode = "decimal"
     input.setAttribute("aria-label", `${name}, type a value`)
     const css = slider.ownerDocument.defaultView?.CSS ?? (typeof CSS !== "undefined" ? CSS : undefined)
     const supportsFieldSizing = Boolean(css?.supports?.("field-sizing", "content"))
     const syncWidth = () => {
-      if (!supportsFieldSizing) input.style.width = `${Math.max(1, input.value.length)}ch`
+      if (!supportsFieldSizing) input.style.width = `${Math.max(1, (input.value || input.placeholder).length)}ch`
     }
     syncWidth()
     field.append(input)
@@ -141,11 +154,13 @@ export function bindTyping(slider: SliderLike, listen: Listen, onDestroy: (fn: (
       slider.removeAttribute("data-typing")
       // Back to the value from before as a preview step, then the typed one commits once, as a drag's end does (below).
       slider.api?.setValue(before, { reason: "drag" })
-      if (set && Number.isFinite(typed) && typed !== before) {
+      const commit = set && Number.isFinite(typed) && (mixed || typed !== before)
+      if (!commit || mixed) putSidesBack()
+      if (commit) {
         makeRoom(slider, typed)
         slider.api?.setValue(typed, event ? { event } : undefined)
         setSides(Number(slider.api?.getValue()), event)
-      } else putSidesBack()
+      }
       // Return commits and deselects the field; only keyboard-opened Escape returns focus to the slider thumb.
       if (from === "keyboard" && event instanceof KeyboardEvent && event.key === "Escape") slider.api?.focus()
     }
@@ -243,10 +258,11 @@ export function bindTyping(slider: SliderLike, listen: Listen, onDestroy: (fn: (
           // plain setValue commits, but a setValue to the value already there does nothing: so the slider goes back to
           // the start as a step of the drag, then to the end, which commits once.
           api.setValue(start, { reason: "drag" })
+          if (canceled || end === start || commitCorners.has(slider)) putSidesBack()
           if (!canceled && end !== start) {
             api.setValue(end)
             setSides(end)
-          } else putSidesBack()
+          }
         },
       })
     },

@@ -300,13 +300,20 @@ test("an element's words are several lines, growing with the text up to five, th
         await frames()
         const t = panel.element.querySelector<HTMLTextAreaElement>("floatprompt-textarea textarea")!
         out[name] = [Math.round(t.getBoundingClientRect().height), t.scrollHeight > t.clientHeight ? 1 : 0]
+        if (name === "short") {
+          t.value = "One\nTwo\nThree\nFour\nFive"
+          t.dispatchEvent(new Event("input", { bubbles: true }))
+          await frames()
+          out.five = [Math.round(t.getBoundingClientRect().height), t.scrollHeight > t.clientHeight ? 1 : 0]
+        }
         panel.destroy()
       }
       return out
     })
-    // Content textareas grow with text up to 5 lines (22px single-line; caps at 5 lines + padding, then scrolls).
-    expect(heights.short).toEqual([22, 0])
-    expect(heights.long).toEqual([78, 1])
+    // Five 14px lines fit between two 8px insets before the textarea starts scrolling.
+    expect(heights.short).toEqual([30, 0])
+    expect(heights.five).toEqual([86, 0])
+    expect(heights.long).toEqual([86, 1])
   })
 })
 

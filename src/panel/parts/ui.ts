@@ -20,6 +20,7 @@ import { switchPrimitive } from "@ui-sdk/core/switch"
 import { toggle } from "@ui-sdk/core/toggle"
 import { tooltip } from "@ui-sdk/core/tooltip"
 import { nextKeyboardValue } from "../increments.ts"
+import { syncSliderThumbUnder } from "../primitives/scrub-slider.ts"
 import { syncSegmentedIndicator } from "../primitives/segmented.ts"
 import { chevronPath } from "../render/icons.ts"
 import { bindTyping } from "../render/typing.ts"
@@ -614,10 +615,7 @@ export function defineUiElements(): void {
           const valueBox = el.querySelector<HTMLElement>(".floatprompt-value")
           if (!thumb || !valueBox) return
           const win = el.ownerDocument.defaultView
-          const measure = () => {
-            const t = thumb.getBoundingClientRect()
-            if (t.width) el.toggleAttribute("data-floatprompt-under", t.right + 2 > valueBox.getBoundingClientRect().left)
-          }
+          const measure = () => syncSliderThumbUnder(el, thumb, valueBox)
           if (win) win.requestAnimationFrame(measure)
           else measure()
         }

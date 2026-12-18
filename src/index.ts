@@ -77,12 +77,17 @@ function boot(options: StartOptions = {}): void {
   if (isProductionEnv() && !options.production && g.__FLOATPROMPT_PRODUCTION__ !== true) return
   if (options.inFrame || options.always) g.__FLOATPROMPT_ALLOW_IFRAME__ = true
   g.__FLOATPROMPT_PACKAGE__ = true
+  activeGate = { anyHost: options.anyHost ?? false, always: options.always, inFrame: options.inFrame }
+  const place = pagePlace(window)
+  // Reserve the indicator slot before loading floatprompt.js when the panel will mount so the Mac bridge's dark chip never flashes.
+  if (place && gateOpen(place, activeGate) && !g.__floatpromptIndicator) {
+    g.__floatpromptIndicator = { set: () => {}, [Symbol.for("floatprompt.pendingIndicator")]: true }
+  }
   if (!g[CLIENT_BOOTED_KEY]) {
     g[CLIENT_BOOTED_KEY] = true
     void import("../src/floatprompt.js")
   }
   installVisibilityHotkey(window)
-  activeGate = { anyHost: options.anyHost ?? false, always: options.always, inFrame: options.inFrame }
   if (!reevaluateBound) {
     reevaluateBound = true
     window.addEventListener("popstate", syncZeroConfig)

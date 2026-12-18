@@ -213,7 +213,7 @@ test("once the panel goes, the page is watched no more", async () => {
   })
 })
 
-test("docked page push survives :root token reads and hide toggles across reloads", async () => {
+test("docked panel leaves host padding intact through :root token reads and hide toggles", async () => {
   const page = `<!doctype html><html><head><style>:root { --card-pad: 16px; } .card { padding: var(--card-pad); }</style></head><body><div class="card"></div>
 <script src="/dist/floatprompt.global.js"></script></body></html>`
   await withLocal(
@@ -229,7 +229,7 @@ test("docked page push survives :root token reads and hide toggles across reload
       })
       await p.evaluate(() => (window as unknown as Win).panel.setValue("pad", 32))
       // Wait for dock restore + force a stylesheet re-read (which runs PageWriter.withoutElements on :root).
-      await expect.poll(() => p.evaluate(() => document.documentElement.getAttribute("data-floatprompt-dock"))).toBe("left")
+      await expect.poll(() => p.evaluate(() => document.querySelector("[data-floatprompt=launcher]")?.getAttribute("data-dock"))).toBe("left")
       await p.evaluate(async () => {
         const s = document.createElement("style")
         s.textContent = ".card { color: #111; }"
@@ -237,20 +237,20 @@ test("docked page push survives :root token reads and hide toggles across reload
         await new Promise((r) => setTimeout(r, 120))
       })
       const afterReread = await p.evaluate(() => ({
-        dock: document.documentElement.getAttribute("data-floatprompt-dock"),
+        dock: document.querySelector("[data-floatprompt=launcher]")?.getAttribute("data-dock"),
         padL: parseFloat(getComputedStyle(document.documentElement).paddingLeft),
         token: document.documentElement.style.getPropertyValue("--card-pad").trim(),
       }))
       expect(afterReread.dock).toBe("left")
-      expect(afterReread.padL).toBeGreaterThan(200)
+      expect(afterReread.padL).toBe(0)
       expect(afterReread.token).toBe("32px")
-      // Toggling Hide changes must lift --card-pad without touching the dock push on <html>.
+      // Hiding style edits must lift --card-pad without introducing page padding.
       await p.locator('[data-kind="foot"] button.floatprompt-eyebtn').click()
       const afterHide = await p.evaluate(() => ({
         padL: parseFloat(getComputedStyle(document.documentElement).paddingLeft),
         token: document.documentElement.style.getPropertyValue("--card-pad").trim(),
       }))
-      expect(afterHide.padL).toBeGreaterThan(200)
+      expect(afterHide.padL).toBe(0)
       expect(afterHide.token).toBe("")
     },
     { [`${ORIGIN}/dock-root/page.html`]: { body: page } },

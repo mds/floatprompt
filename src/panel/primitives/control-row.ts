@@ -10,7 +10,7 @@ export interface ControlRowOptions {
   tone?: "open" | "closed"
   full?: boolean
   stacked?: boolean
-  align?: "top"
+  align?: "top" | "bottom"
   className?: string
   attrs?: string
   endHtml?: string

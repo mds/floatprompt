@@ -9,6 +9,7 @@ import {
   followFloatPrompt,
   identifyFloatPromptElement,
   isFloatPromptState,
+  PENDING_INDICATOR_KEY,
   type FloatPromptIndicator,
   type FloatPromptPage,
 } from "../src/panel/floatprompt.ts"
@@ -145,6 +146,24 @@ describe("FloatPrompt's page client", () => {
     expect(page.__floatpromptIndicator).toBe(own)
     stop()
     expect(page.__floatpromptIndicator).toBe(own)
+  })
+
+  it("replaces a pending boot placeholder so floatprompt.js never flashes its own chip while the panel loads", () => {
+    const page: FloatPromptPage & { chip?: boolean } = {
+      __floatpromptIndicator: { set: () => {}, [PENDING_INDICATOR_KEY]: true },
+    }
+    const client = fakeClient(page, "connected")
+    client.boot()
+    // The client adopted the placeholder, so it never mounted its own chip.
+    expect(page.chip).toBeUndefined()
+    const heard: string[] = []
+    const stop = followFloatPrompt(page, (s) => heard.push(s))
+    expect(heard).toEqual(["connected"])
+    expect(page.__floatpromptIndicator).toBeUndefined()
+    client.say("recording")
+    expect(heard).toEqual(["connected", "recording"])
+    stop()
+    expect(page.chip).toBe(true)
   })
 
   it("does nothing without a page", () => {

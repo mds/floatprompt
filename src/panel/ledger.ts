@@ -3,6 +3,7 @@
 // the page or out of FloatData, Copy, or Set as default.
 
 import { findTargets, isBound, isShorthandPart, knownProperty, OWN, PageWriter, readCode, readsFromPage, TEXT_PROPERTY, type Binding } from "./bind.ts"
+import { radiusOfCorner } from "./css-shorthands.ts"
 import { codeValue } from "./code-values.ts"
 import { declareFrom } from "./declare-from.ts"
 import { identifyFloatPromptElement, SOURCE_LOCATION, type FloatPromptIdentity, type FloatPromptPage } from "./floatprompt.ts"
@@ -162,7 +163,7 @@ export function scopeChangedCount(values: readonly FloatValue[]): number {
   const byId = new Map(values.map((v) => [v.id, v]))
   return values.filter((v) => {
     if (!v.changed) return false
-    const all = byId.get(SIDE.exec(v.id)?.[1] ?? "")
+    const all = byId.get(SIDE.exec(v.id)?.[1] ?? radiusOfCorner(v.id) ?? "")
     return !(all?.changed && sameValue(all.page, v.page))
   }).length
 }
@@ -180,7 +181,7 @@ const serializeDefaultItem = (x: StoredDefaultItem): string =>
   x.scope !== DECLARED_SCOPE ? `${x.scope}${SCOPE_SEP}${x.id}` : x.mode ? `${x.id}@${x.mode}` : x.id
 
 /** The family base of a local id (`padding-top` shares family `padding`), so sides and All disambiguate together. */
-const idFamily = (localId: string): string => SIDE.exec(localId)?.[1] ?? localId
+const idFamily = (localId: string): string => SIDE.exec(localId)?.[1] ?? radiusOfCorner(localId) ?? localId
 
 /**
  * Computes deterministic, collision-free FloatData ids across all scopes included in a record:
@@ -807,6 +808,12 @@ export class FloatLedger {
           if (change.committed) this.setPickedValue(pp.scope, pp.id, change.value, change.setBy)
           else this.previewPickedValue(pp.scope, pp.id, change.value, change.setBy)
           return
+        }
+        // A linked token can change a corner's baseline without a stylesheet reload.
+        // The writer must clear its inline override when the slider returns to that new baseline.
+        if (change.code) {
+          const code = store.get(change.id)?.code
+          if (code !== undefined) this.#writer.setCode(bindingKey(scope, change.id), code)
         }
         this.#writeBinding(scope, change.id, change.value)
       }),

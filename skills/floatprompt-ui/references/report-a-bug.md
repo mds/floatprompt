@@ -30,7 +30,7 @@ Single HTML file or minimal declaration JSON + steps to reproduce on a local dev
 
 ### Expected and actual
 
-Expected: quote the exact rule or behavior from `skills/floatprompt-panel/`.
+Expected: quote the exact rule or behavior from `skills/floatprompt-ui/`.
 Actual: what happens instead, including exact console or `npx floatprompt check` output.
 
 ### Checked

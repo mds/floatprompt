@@ -1,6 +1,7 @@
 // Interactive 2D Slider Pad wiring.
 
 import { bindDrag } from "@ui-sdk/core"
+import { bindCoordinateInput } from "../primitives/index.ts"
 import { nextKeyboardValue } from "../increments.ts"
 import { axisPercent, isPadValue, snapAxis } from "../pad.ts"
 import type { PadValue } from "../types.ts"
@@ -193,66 +194,17 @@ export function bindPad(
 
   const bindAxisInput = (input: HTMLInputElement | null, axis: "x" | "y", min: number, max: number, step: number) => {
     if (!input) return
-    let before: PadValue | undefined
-    const parse = () => parseFloat(input.value.replace(/[^\d.+-]/g, ""))
-    const makeNext = (n: number): PadValue =>
-      axis === "x" ? { x: snapAxis(n, min, max, step), y: current.y } : { x: current.x, y: snapAxis(n, min, max, step) }
-    listen(input, "focus", () => {
-      before = { ...current }
-    })
-    listen(input, "input", () => {
-      const n = parse()
-      if (!Number.isFinite(n)) return
-      const next = makeNext(n)
-      paint(next)
-      opts.preview(next)
-    })
-    listen(input, "keydown", (e) => {
-      const k = e as KeyboardEvent
-      if (k.key === "Escape") {
-        k.preventDefault()
-        k.stopPropagation()
-        if (before) {
-          paint(before)
-          opts.preview(before)
-          before = undefined
-        }
-        input.value = String(axis === "x" ? current.x : current.y)
-        input.blur()
-      } else if (k.key === "ArrowUp" || k.key === "ArrowDown") {
-        k.preventDefault()
-        k.stopPropagation()
-        const base = Number.isFinite(parse()) ? parse() : axis === "x" ? current.x : current.y
-        const stepped = nextKeyboardValue(base, k.key === "ArrowUp" ? 1 : -1, {
-          step,
-          min,
-          max,
-          shift: k.shiftKey,
-          alt: k.altKey,
-        })
-        const next = makeNext(stepped)
-        input.value = String(axis === "x" ? next.x : next.y)
-        paint(next)
-        opts.preview(next)
-      }
-    })
-    listen(input, "blur", () => {
-      const n = parse()
-      const prev = before ?? { ...current }
-      before = undefined
-      if (!Number.isFinite(n)) {
-        input.value = String(axis === "x" ? prev.x : prev.y)
-        paint(prev)
-        opts.preview(prev)
-        return
-      }
-      const next = makeNext(n)
-      input.value = String(axis === "x" ? next.x : next.y)
-      paint(next)
-      if (next.x !== prev.x || next.y !== prev.y) {
-        opts.preview(prev)
-        opts.commit(next)
-      }
+    bindCoordinateInput(input, listen, {
+      min, max, step, onDestroy: opts.onDestroy,
+      read: () => current[axis],
+      preview: (n) => {
+        paint({ ...current, [axis]: n })
+        opts.preview(current)
+      },
+      commit: (n) => {
+        paint({ ...current, [axis]: n })
+        opts.commit(current)
+      },
     })
   }
   bindAxisInput(xInput, "x", xmin, xmax, xstep)

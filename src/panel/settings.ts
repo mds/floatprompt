@@ -58,9 +58,9 @@ export type GridColorMode = "pink" | "blue" | "custom"
 export interface GridGuide {
   /** "x" is a vertical guide line; "y" is horizontal from the visible page's top edge. */
   axis: "x" | "y"
-  /** Position in px: from the visible page edge by default, or from the centered content container when `ref === "content"`. */
+  /** Position in viewport px, or from the centered content container when `ref === "content"`. */
   at: number
-  /** Optional coordinate origin for vertical guides so they track centered content across docking and resize. */
+  /** Older saved vertical guides may be relative to centered content. */
   ref?: "edge" | "content"
 }
 
@@ -177,8 +177,8 @@ export function keptGrid(win: Window | null | undefined): GridSettings {
           })
           .map((g) =>
             g.axis === "x" && g.ref === "content"
-              ? { axis: g.axis, at: Math.round(Number(g.at)), ref: "content" as const }
-              : { axis: g.axis, at: Math.round(Number(g.at)) },
+              ? { axis: g.axis, at: Math.round(Number(g.at) * 2) / 2, ref: "content" as const }
+              : { axis: g.axis, at: Math.round(Number(g.at) * 2) / 2 },
           )
       : []
     return {

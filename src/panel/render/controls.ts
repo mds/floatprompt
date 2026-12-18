@@ -1,5 +1,5 @@
 // Each control's markup: UI SDK's parts, named, with FloatPrompt's own classes and state attributes for the stylesheet.
-// Composable markup helpers live in src/panel/primitives/; behavioral rules live in skills/floatprompt-panel/rules.md.
+// Composable markup helpers live in src/panel/primitives/; behavioral rules live in skills/floatprompt-ui/rules.md.
 //
 // A row carries data-depth (its nesting, for the label column) and data-tone: "closed" for a band that reads closed in
 // the line model (a switch row, a hint, a notice), "open" for rows of controls.
@@ -10,6 +10,7 @@ import type {
   ColorControl,
   Control,
   GroupControl,
+  GroupFields,
   ImageControl,
   NumberControl,
   PadControl,
@@ -21,7 +22,6 @@ import type {
   SpringControl,
   SwitchGroupControl,
   TabsControl,
-  Thumb,
 } from "../types.ts"
 import { optionLabel, optionValue } from "../code-values.ts"
 import { axisPercent, padAxes } from "../pad.ts"
@@ -29,6 +29,9 @@ import { springCodeValue, springGraphMetrics, springMode, springReadout } from "
 import { snapAt } from "../snaps.ts"
 import { COMPACT_CAP, TABS_FULL_MAX_LABEL_CHARS, TABS_MAX_LABEL_CHARS } from "../choose-control.ts"
 import {
+  actionButtonMarkup,
+  coordinatePairMarkup,
+  controlRowMarkup,
   disclosureRowMarkup,
   iconActionMarkup,
   optionListMarkup,
@@ -38,11 +41,12 @@ import {
   sliderMarkup,
   swatchEdge,
   swatchMarkup,
+  thumbnailMarkup,
   tip,
 } from "../primitives/index.ts"
 import { colorPickerMarkup } from "./color-picker.ts"
 import { attr, esc, flag } from "./html.ts"
-import { CLOSE_ICON, EYE_CLOSED, EYE_OPEN, PAUSE, PLAY, PLUS, RADIUS_ICON, SECTION_RESET_ICON, SIDES_ALL, SIDES_AXES, SIDES_EACH, chevron, labelIcon, optionIcon, tabIcon } from "./icons.ts"
+import { CLOSE_ICON, EYE_CLOSED, EYE_OPEN, INDIVIDUAL_CORNERS, PAUSE, PLAY, PLUS, RADIUS_ICON, SECTION_RESET_ICON, SIDES_ALL, SIDES_AXES, SIDES_EACH, chevron, labelIcon, optionIcon, tabIcon } from "./icons.ts"
 import { borderMarkup, gradientMarkup, shadowsMarkup, tokenMarkup } from "./rich-controls.ts"
 import { roomBounds } from "./room.ts"
 
@@ -51,6 +55,7 @@ export { swatchEdge }
 /** What the markup needs to know about where a control sits. */
 export interface Place {
   depth: number
+  sliderIcons?: boolean
   /** Omit section-reset icons inside built-in Settings sections. */
   noReset?: boolean
   /** Reports what couldn't be drawn, in plain words. */
@@ -62,11 +67,7 @@ export interface Place {
   ) => string
 }
 
-// Labels: a label carries its icon for the Icons mode, hidden in every other mode, and its words.
-const labelInner = (label: string): string => {
-  const icon = labelIcon(label)
-  return `${icon ? `<span class="floatprompt-labelicon">${icon}</span>` : ""}<span class="floatprompt-labeltext">${esc(label)}</span>`
-}
+const labelInner = (label: string): string => `<span class="floatprompt-labeltext">${esc(label)}</span>`
 
 /**
  * A row's label. With help, or the reason a row is dimmed, the label's words are a tooltip's trigger,
@@ -130,13 +131,6 @@ const isColorWord = (text: string): boolean => /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[
 
 /** A swatch: 12px, 3px corners, adaptive inner edge when blending into the field. */
 const swatch = (color: string): string => swatchMarkup(color, { shape: "square", mode: "data" })
-
-/** A thumbnail: an image's address, or a color standing in for one. */
-const thumb = (t: Thumb): string => {
-  const color = typeof t === "string" ? undefined : t.color
-  const src = typeof t === "string" ? t : undefined
-  return `<i class="floatprompt-thumb"${color ? attr("data-swatch", color) : ""}${src ? attr("data-thumb", src) : ""} aria-hidden="true"></i>`
-}
 
 /**
  * The token a value is, by name without its dashes, in the field: `space-4`. Decoration: the
@@ -220,18 +214,19 @@ export function slider(c: SliderControl, place: Place, end = ""): string {
   const center = min < 0 && max > 0
   const isCornerRadius = c.property === "border-radius" || c.id === "border-radius"
   const cornerSides = hasCornerSides(c)
+  const icon = isCornerRadius ? RADIUS_ICON : place.sliderIcons ? labelIcon(c.label ?? "") : undefined
   const chipHtml = c.token
     ? tokenChip(c.token)
     : c.snaps?.length
       ? snapChip(c)
-      : isCornerRadius
-        ? `<span class="floatprompt-slider-icon" aria-hidden="true">${RADIUS_ICON}</span>`
+      : icon && !c.startIcon
+        ? `<span class="floatprompt-slider-icon" aria-hidden="true">${icon}</span>`
         : ""
   const cornerToggle =
     !end && cornerSides
       ? iconActionMarkup({
           toggle: true,
-          icon: SIDES_EACH,
+          icon: INDIVIDUAL_CORNERS,
           label: "Individual corners",
           pressed: c.sidesOpen === true,
           boxClass: "floatprompt-sidestoggle-box",
@@ -247,8 +242,11 @@ export function slider(c: SliderControl, place: Place, end = ""): string {
     step: stepHolding(c.step ?? 1, c.value, min),
     disabled: Boolean(c.reason),
     centerZero: center,
+    startIcon: c.startIcon,
+    endIcon: c.endIcon,
+    showValue: c.showValue,
     chipHtml,
-    valueHtml: value,
+    valueHtml: cornerSides ? `${value}<span class="floatprompt-mixed">Mixed</span>` : value,
   })
   const row = `<floatprompt-field class="floatprompt-row"${rowAttrs(c, place, "open", cornerToggle ? attr("data-sides", "") : "")}>${label(c, "field")}${sl}${cornerToggle}</floatprompt-field>`
   if (!c.sides?.length) return row
@@ -294,13 +292,15 @@ function sectionEyeMarkup(name: string | undefined, always = false): string {
   })}</span>`
 }
 
-/** Section-level reset icon button wrapped in a tooltip, hidden until any value inside the section differs from code. */
-function sectionResetMarkup(name: string | undefined, always = false): string {
-  const words = name ? `Reset ${name}` : "Reset section"
-  return `<span class="floatprompt-resetwrap"${flag("hidden", !always)}${flag("data-always-reset", always)}>${iconActionMarkup({
+/** A section reset, or a host action in the same slot for views with their own reset behavior. */
+function sectionResetMarkup(name: string | undefined, reset?: GroupFields["reset"]): string {
+  const custom = typeof reset === "object" ? reset : undefined
+  const words = custom?.label ?? (name ? `Reset ${name}` : "Reset section")
+  return `<span class="floatprompt-resetwrap"${flag("hidden", !reset)}${flag("data-always-reset", reset === true)}${flag("data-reset-action", custom)}>${iconActionMarkup({
     icon: SECTION_RESET_ICON,
     label: words,
     boxClass: "floatprompt-reset",
+    boxAttrs: custom ? attr("data-action", custom.action) : "",
   })}</span>`
 }
 
@@ -378,7 +378,7 @@ function option(o: ChoiceOption, place: Place, owner: string, iconOnly = false):
   // Color-valued options automatically display a leading color swatch even when the declaration omits `swatch`.
   const own = opt.swatch ?? (!opt.icon && !opt.thumb && isColorWord(String(opt.value ?? "")) ? String(opt.value) : undefined)
   if (own) lead = swatch(own) + lead
-  if (opt.thumb) lead = thumb(opt.thumb) + lead
+  if (opt.thumb) lead = thumbnailMarkup(opt.thumb) + lead
   return optionRowMarkup({
     value: opt.value ?? opt.label,
     label: opt.label,
@@ -498,18 +498,10 @@ function pad(c: PadControl, place: Place): string {
   const px = axisPercent(x.value, x.min, x.max, false)
   const py = axisPercent(y.value, y.min, y.max, invertY)
   const name = c.label ?? c.id ?? "Pad"
-  const pill = (axis: "x" | "y", ax: typeof x) => {
-    const unit = displayUnit(ax.unit)
-    const valHtml = `<span class="floatprompt-padval"><floatprompt-input class="floatprompt-padnumbox"><input class="floatprompt-padnum" type="text" inputmode="decimal"${attr("value", ax.value)}${attr("aria-label", `${name}, ${ax.label}`)} /></floatprompt-input>${unit ? `<span class="floatprompt-unit">${esc(unit)}</span>` : ""}</span>`
-    if (c.full) {
-      return `<span class="floatprompt-padpill" data-axis="${axis}"><span class="floatprompt-padaxis">${esc(ax.label)}</span>${valHtml}</span>`
-    }
-    return `<span class="floatprompt-padcell"><span class="floatprompt-padaxis">${esc(ax.label)}</span><span class="floatprompt-padpill" data-axis="${axis}">${valHtml}</span></span>`
-  }
   const padEl =
     `<div class="floatprompt-padbox"${attr("data-id", c.id ?? "")}>` +
     `<div class="floatprompt-pad" tabindex="0"${attr("aria-label", name)}${attr("aria-valuetext", `${x.label} ${x.value}${x.unit}, ${y.label} ${y.value}${y.unit}`)}${attr("data-xmin", x.min)}${attr("data-xmax", x.max)}${attr("data-xstep", x.step)}${attr("data-ymin", y.min)}${attr("data-ymax", y.max)}${attr("data-ystep", y.step)}${attr("data-xunit", x.unit)}${attr("data-yunit", y.unit)}${attr("data-xlabel", x.label)}${attr("data-ylabel", y.label)}${invertY ? attr("data-invert-y", "1") : ""} style="--fp-live-pad-x:${px}%;--fp-live-pad-y:${py}%"><span class="floatprompt-padcross" aria-hidden="true"></span><span class="floatprompt-padguide-x" aria-hidden="true"></span><span class="floatprompt-padguide-y" aria-hidden="true"></span><span class="floatprompt-padthumb" aria-hidden="true"></span></div>` +
-    `<div class="floatprompt-padreadouts">${pill("x", x)}${pill("y", y)}</div>` +
+    coordinatePairMarkup(name, x, y) +
     `</div>`
   return `<div class="floatprompt-row floatprompt-padrow"${rowAttrs(c, place, "open", `${attr("data-align", "top")}${flag("data-full", c.full)}`)}>${c.full ? "" : label(c, "span")}${padEl}</div>`
 }
@@ -533,8 +525,19 @@ function spring(c: SpringControl, place: Place): string {
       className: "floatprompt-springmode",
       attrs: attr("data-mode", m),
     })
-  const coord = (idx: number, lbl: string) =>
-    `<label class="floatprompt-springcoordcell"><span class="floatprompt-springcoordlbl">${lbl}</span><span class="floatprompt-springcoordpill"><floatprompt-input class="floatprompt-springcoordbox"><input class="floatprompt-springcoord" type="text" inputmode="decimal"${attr("value", Number(curve[idx]!.toFixed(2)))}${attr("aria-label", `${name}, ${lbl}`)} /></floatprompt-input></span></label>`
+  const pointRow = (point: 1 | 2) => {
+    const index = (point - 1) * 2
+    return controlRowMarkup({
+      depth: place.depth,
+      labelHtml: `<span class="floatprompt-label" aria-hidden="true"></span>`,
+      controlHtml: coordinatePairMarkup(
+        name,
+        { label: `X${point}`, value: curve[index]! },
+        { label: `Y${point}`, value: curve[index + 1]! },
+        "floatprompt-springpair", "floatprompt-springcoord",
+      ),
+    })
+  }
   const springRowHead = disclosureRowMarkup({
     name,
     open,
@@ -560,7 +563,6 @@ function spring(c: SpringControl, place: Place): string {
     `</div>` +
     `<div class="floatprompt-row floatprompt-springgraphrow"${attr("data-depth", place.depth)} data-tone="open" data-align="top">` +
     `<span class="floatprompt-label" aria-hidden="true"></span>` +
-    `<div class="floatprompt-springstage">` +
     `<div class="floatprompt-springgraph">` +
     `<svg class="floatprompt-springsvg" viewBox="0 0 108 100" aria-label="${esc(name)} curve">` +
     `<g class="floatprompt-springhandles"${isCubic ? "" : ' style="display:none"'}>` +
@@ -573,20 +575,21 @@ function spring(c: SpringControl, place: Place): string {
     `<circle class="floatprompt-springdot" cx="104" cy="${metrics.targetY}" r="2.5" />` +
     `</svg>` +
     `</div>` +
-    `<div class="floatprompt-springcubic"${flag("hidden", !isCubic)}>${coord(0, "X1")}${coord(1, "Y1")}${coord(2, "X2")}${coord(3, "Y2")}</div>` +
     `</div>` +
-    `</div>` +
+    `<div class="floatprompt-springcubic"${flag("hidden", !isCubic)}>${pointRow(1)}${pointRow(2)}</div>` +
     `<div class="floatprompt-springparams"></div>` +
     `</floatprompt-collapsible-panel>`
   return `<floatprompt-collapsible class="floatprompt-springbox"${attr("data-id", c.id ?? "")}${attr("data-depth", place.depth)} data-tone="open"${flag("default-open", open)}>${springRowHead}${body}</floatprompt-collapsible>`
 }
 
+type GroupHeading = Pick<GroupFields, "changed" | "reset" | "open"> & { label?: string }
+
 /** A group's heading: the name, "N changed" while closed, section compare eye, section reset icon, and chevron (or x on a clean promoted element). */
-function heading(g: { label?: string; changed?: number; reset?: boolean; open?: boolean }, noReset = false, promoted = false): string {
+function heading(g: GroupHeading, noReset = false, promoted = false): string {
   const changed = g.changed ? `<span class="floatprompt-changed">${esc(`${g.changed} changed`)}</span>` : ""
   const closeMark = promoted ? `<span class="floatprompt-promoted-close" aria-hidden="true">${CLOSE_ICON}</span>` : ""
-  const eye = noReset || g.reset === false ? "" : sectionEyeMarkup(g.label, g.reset === true)
-  const reset = noReset || g.reset === false ? "" : sectionResetMarkup(g.label, g.reset === true)
+  const eye = noReset || g.reset === false || typeof g.reset === "object" ? "" : sectionEyeMarkup(g.label, g.reset === true)
+  const reset = noReset || g.reset === false ? "" : sectionResetMarkup(g.label, g.reset)
   return disclosureRowMarkup({
     name: g.label ?? "",
     open: g.open !== false,
@@ -601,7 +604,7 @@ function heading(g: { label?: string; changed?: number; reset?: boolean; open?: 
  * panel's own (the picked element's, Appearance, Edit waiting) gives its kind and marks.
  */
 export function groupMarkup(
-  g: { label?: string; changed?: number; reset?: boolean; open?: boolean },
+  g: GroupHeading,
   rows: string,
   nested: boolean,
   place: Place,
@@ -678,7 +681,7 @@ export function control(c: Control, place: Place): string {
       return switchGroup(c, ((c.controls as Control[]) ?? []).map((r) => control(r, inner)).join(""), place)
     }
     case "action":
-      return `<floatprompt-button class="floatprompt-buttonbox"${attr("data-depth", place.depth)} data-tone="open"${attr("data-action", c.id ?? c.label ?? "")}><button type="button" class="floatprompt-button"${flag("data-pending", c.pending)}>${c.pending ? '<span class="floatprompt-spinner" aria-hidden="true"></span>' : ""}${esc(c.label)}</button></floatprompt-button>`
+      return actionButtonMarkup(c, place.depth, c.thumb ? thumbnailMarkup(c.thumb) : "")
     case "readonly":
       return `<div class="floatprompt-row"${rowAttrs(c, place)}>${label(c, "span")}<span class="floatprompt-readonly">${esc(c.value)}</span></div>`
     case "mixed":

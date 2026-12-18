@@ -246,7 +246,7 @@ try {
     }
     run(cwd, process.execPath, [cli, "init", "-y"])
     assert.ok(existsSync(join(cwd, "AGENTS.md")), `${name}: AGENTS.md missing after init`)
-    assert.ok(existsSync(join(cwd, ".agents/skills/floatprompt-panel/SKILL.md")), `${name}: floatprompt-panel skill missing after init`)
+    assert.ok(existsSync(join(cwd, ".agents/skills/floatprompt-ui/SKILL.md")), `${name}: floatprompt-ui skill missing after init`)
     const bin = join(temp, "node_modules", config.bin)
     await smoke(browser, cwd, bin, config.host)
     run(cwd, process.execPath, [bin, "build"])

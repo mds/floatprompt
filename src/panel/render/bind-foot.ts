@@ -1,5 +1,6 @@
 // Foot wiring: Values count, fold persistence, Copy, Reset, Set as default, Undo, and notices.
 
+import { radiusOfCorner } from "../css-shorthands.ts"
 import { makeFloatDefault, type FloatDefault } from "../floatdata.ts"
 import { sameValue, type FloatStore } from "../store.ts"
 import type { Declaration, PlainValue } from "../types.ts"
@@ -58,7 +59,7 @@ export function changedCount(values: Array<{ id: string; page: unknown; changed?
   const byId = new Map(values.map((v) => [v.id, v]))
   return values.filter((v) => {
     if (!v.changed) return false
-    const all = byId.get(SIDE.exec(v.id)?.[1] ?? "")
+    const all = byId.get(SIDE.exec(v.id)?.[1] ?? radiusOfCorner(v.id) ?? "")
     return !(all?.changed && all.page === v.page)
   }).length
 }
@@ -239,7 +240,11 @@ export function bindFoot(opts: BindFootOptions): FootBinding {
   const reset = surface.querySelector("floatprompt-button[data-foot='reset']")
   if (reset) {
     listen(reset, "action", () => {
-      for (const v of store.all()) if (!sameValue(v.page, v.code)) applyValue(v.id, v.code)
+      // An earlier reset can update the baseline for another field, such as a token's corners.
+      for (const { id } of store.all()) {
+        const v = store.get(id)
+        if (v && !sameValue(v.page, v.code)) applyValue(id, v.code)
+      }
       opts.onReset?.()
       syncFootVisibility()
     })

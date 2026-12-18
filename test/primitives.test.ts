@@ -1,6 +1,7 @@
 // Unit tests for FloatPrompt's composable UI primitives (src/panel/primitives/).
 
 import { describe, expect, it } from "vitest"
+import { thumbnailCrop, thumbnailMarkup } from "../src/panel/primitives/thumbnail.ts"
 import {
   controlRowMarkup,
   disclosureRowMarkup,
@@ -16,6 +17,35 @@ import {
   tip,
   tokenPillMarkup,
 } from "../src/panel/primitives/index.ts"
+
+describe("primitives/thumbnail", () => {
+  it("leaves URLs centered unless the caller requests auto crop", () => {
+    expect(thumbnailMarkup("/art.jpg")).not.toContain("data-crop")
+    expect(thumbnailMarkup({ src: '/a"b.jpg', crop: "auto" })).toContain('data-thumb="/a&quot;b.jpg" data-crop="auto"')
+    expect(thumbnailMarkup({ color: "#fb7" })).toContain('data-swatch="#fb7"')
+  })
+
+  it("finds off-center art without enlarging a full bleed or blank image", () => {
+    const width = 60
+    const height = 40
+    const data = new Uint8ClampedArray(width * height * 4)
+    const crop = () => thumbnailCrop({ data, width, height })
+    const center = { zoom: 1, x: 0.5, y: 0.5 }
+    expect(crop()).toEqual(center)
+    for (let i = 0; i < data.length; i += 4) data.set([24, 24, 24, 255], i)
+    expect(crop()).toEqual(center)
+    for (let y = 1; y < 21; y++) {
+      for (let x = 37; x < 57; x++) data.set([150, 210, 255, 255], (y * width + x) * 4)
+    }
+    const result = crop()
+    expect(result.zoom).toBeGreaterThan(1.4)
+    expect(result.zoom).toBeLessThanOrEqual(1.8)
+    expect(result.x).toBeGreaterThan(0.8)
+    expect(result.y).toBeLessThan(0.2)
+    for (let i = 0; i < data.length; i += 4) data.set([150, 210, 255, 255], i)
+    expect(crop()).toEqual(center)
+  })
+})
 
 describe("primitives/tooltip", () => {
   it("wraps trigger HTML in floatprompt-tooltip parts and escapes text", () => {
@@ -112,6 +142,21 @@ describe("primitives/option-list", () => {
 })
 
 describe("primitives/icon-action, control-row, scrub-slider, segmented", () => {
+  it("keeps endpoint icons and the numeric readout independent on one scrub slider", () => {
+    const range = { value: 4, min: 1, max: 7, step: 1 }
+    const size = sliderMarkup({ ...range, startIcon: "size-sm", endIcon: "size-lg", showValue: false })
+    expect(size).toContain("data-hide-value")
+    expect(size.match(/class="floatprompt-slider-icon"/g)).toHaveLength(2)
+    expect(size).toContain("<floatprompt-slider-value>")
+    const one = sliderMarkup({ ...range, endIcon: "sun" })
+    expect(one).not.toContain("data-hide-value")
+    expect(one.match(/class="floatprompt-slider-icon"/g)).toHaveLength(1)
+    expect(sliderMarkup({ ...range, startIcon: "constructor", endIcon: "<img src=x>" })).toBe(sliderMarkup(range))
+    const token = sliderMarkup({ ...range, startIcon: "moon", chipHtml: "<span>sm</span>" })
+    expect(token).toContain("<span>sm</span>")
+    expect(token).not.toContain("floatprompt-slider-icon")
+  })
+
   it("builds icon actions, spine rows, sliders, and segmented controls using floatprompt-* parts", () => {
     const action = iconActionMarkup({ icon: "+", label: "Add", boxClass: "floatprompt-richicon" })
     expect(action).toContain("<floatprompt-tooltip>")

@@ -121,12 +121,7 @@
       const B = box(band)
       if (i === 0) check(`top edge before "${name(first)}"`, box(first).top - S.top, closed(first) ? t.edge : t.lineAbove)
       if (i === bands.length - 1) {
-        const tailEdge = Boolean(last.closest('.floatprompt-stack[data-tail="edge"]'))
-        check(
-          `bottom edge after "${name(last)}"`,
-          S.bottom - box(last).bottom,
-          band.dataset.kind === "foot" || closed(last) ? t.edge : tailEdge ? t.lineAbove + t.gap : t.lineAbove,
-        )
+        check(`bottom edge after "${name(last)}"`, S.bottom - box(last).bottom, t.edge)
       }
       if (i > 0) {
         const prev = leaves(bands[i - 1]).at(-1)
@@ -175,6 +170,7 @@
           const entersStack = Boolean(stackB && !stackB.contains(a))
           const extraGap =
             a.matches(".floatprompt-row[data-stacked]") ||
+            (!entersStack && b.matches(".floatprompt-row[data-stacked]")) ||
             (a.classList.contains("floatprompt-buttonbox") && !b.classList.contains("floatprompt-buttonbox")) ||
             (!a.classList.contains("floatprompt-buttonbox") && b.classList.contains("floatprompt-buttonbox"))
           check(

@@ -564,15 +564,11 @@ export function motionSectionMarkup(hidden = true): string {
   )
 }
 
-/** Hint shown in Settings explaining how to hide and show FloatPrompt design tools. */
-export const SETTINGS_HIDE_HINT = "Hide or show with ?float=hide and ?float."
-
 /** Pinned inline Settings drawer rendered above the footbar with a top-right x close button. */
 export function inlineSettingsShellMarkup(hidden: boolean): string {
   const head = `<div class="floatprompt-settings-head" data-tone="closed"><span class="floatprompt-settings-title">Settings</span><floatprompt-button data-close-settings-box><button type="button" class="floatprompt-mode floatprompt-settings-close" data-close-settings aria-label="Close settings">${CLOSE_ICON}</button></floatprompt-button></div>`
   const body = `<div class="floatprompt-stack floatprompt-settings-body"></div>`
-  const foot = `<div class="floatprompt-settings-foot"><floatprompt-button class="floatprompt-hidebox" data-hide-tools-box><button type="button" class="floatprompt-hidebtn" data-hide-tools aria-label="Hide FloatPrompt">Hide tools</button></floatprompt-button><p class="floatprompt-settings-hint">${SETTINGS_HIDE_HINT}</p></div>`
-  return `<div class="floatprompt-inlinesettings" data-appearance data-settings-inline${flag("hidden", hidden)}>${head}${body}${foot}</div>`
+  return `<div class="floatprompt-inlinesettings" data-appearance data-settings-inline${flag("hidden", hidden)}>${head}${body}</div>`
 }
 
 /** "1 changed", "3 changed", or "Matches code" when every value matches the code. */

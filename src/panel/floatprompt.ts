@@ -23,9 +23,13 @@ export const GET_THE_APP_GRACE_MS = 800
 export const isFloatPromptState = (value: unknown): value is FloatPromptState =>
   typeof value === "string" && (FLOATPROMPT_STATES as readonly string[]).includes(value)
 
+/** Symbol tagging a lightweight boot placeholder so floatprompt.js skips its dark chip while the panel loads. */
+export const PENDING_INDICATOR_KEY = Symbol.for("floatprompt.pendingIndicator")
+
 /** What FloatPrompt hands the page client: the same shape as the client's own indicator. */
 export interface FloatPromptIndicator {
   set: (state: string) => void
+  [PENDING_INDICATOR_KEY]?: boolean
 }
 
 /** Component name and source location returned by FloatPrompt's page client for an element. */
@@ -105,17 +109,18 @@ export function claimPanelCommentToken(page: FloatPromptPage | null | undefined 
 /** Takes the page client's indicator, whichever loaded first, and returns the way to give it back. */
 function take(page: FloatPromptPage, indicator: FloatPromptIndicator): () => void {
   claimPanelCommentToken(page)
+  const left = page.__floatpromptIndicator
   const bridge = bridgeOf(page)
   if (bridge) {
+    if (left?.[PENDING_INDICATOR_KEY]) delete page.__floatpromptIndicator
     try {
       return bridge.attachIndicator!(indicator)
     } catch {
       return () => {}
     }
   }
-  // The client hasn't started. A page that left an indicator of its own keeps it.
-  const left = page.__floatpromptIndicator
-  if (left && left !== indicator) return () => {}
+  // The client hasn't started. A page that left an indicator of its own keeps it; a boot placeholder yields to the panel.
+  if (left && left !== indicator && !left[PENDING_INDICATOR_KEY]) return () => {}
   page.__floatpromptIndicator = indicator
   return () => {
     if (page.__floatpromptIndicator === indicator) delete page.__floatpromptIndicator

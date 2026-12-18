@@ -146,10 +146,7 @@ html:is([data-floatprompt-gripping], [data-floatprompt-guiding]) * { user-select
   --fp-grid-ink: var(--fp-live-grid-color, var(--fp-grip));
   --fp-grid-dash: color-mix(in srgb, var(--fp-grid-ink) var(--fp-grip-outline), transparent);
   position: fixed;
-  top: 0;
-  right: var(--fp-dock-right, 0);
-  bottom: 0;
-  left: var(--fp-dock-left, 0);
+  inset: 0;
   width: auto;
   height: auto;
   z-index: var(--fp-overlay-layer);
@@ -246,8 +243,8 @@ html[data-floatprompt-xray] body [data-floatprompt-xray-media]:not([data-floatpr
 html[data-floatprompt-xray] body :is(img, video)[data-floatprompt-xray-media]:not([data-floatprompt], [data-floatprompt] *, [data-floatprompt-overlay], [data-floatprompt-overlay] *) {
   object-position: 100000px 0 !important;
 }
-/* Viewport rulers and draggable guides (Grid -> Rulers): anchored to the dock-aware grid overlay so floating,
-   docked-left, and docked-right layouts always align 0 to the visible page edge. */
+/* Only the Y ruler and its readout clear the panel.
+   The X ruler and both guides stay anchored to the viewport. */
 [data-floatprompt="grid-overlay"] {
   --fp-ruler-size: var(--fp-play-size);
   --fp-guide-hit: var(--fp-edge-grab);
@@ -264,6 +261,10 @@ html[data-floatprompt-xray] body :is(img, video)[data-floatprompt-xray-media]:no
   top: 0;
   left: 0;
   z-index: 2;
+  display: grid;
+  place-items: center;
+  color: var(--fp-secondary);
+  font: 500 var(--fp-font-size)/1 var(--fp-font-family);
   box-sizing: border-box;
   width: var(--fp-ruler-size);
   height: var(--fp-ruler-size);
@@ -294,6 +295,7 @@ html[data-floatprompt-xray] body :is(img, video)[data-floatprompt-xray-media]:no
   top: var(--fp-ruler-size);
   bottom: 0;
   left: 0;
+  translate: var(--fp-live-ruler-inset, 0) 0;
   width: var(--fp-ruler-size);
   border-right: var(--fp-line-width) solid var(--fp-line);
   cursor: ew-resize;
@@ -366,7 +368,7 @@ html[data-floatprompt-xray] body :is(img, video)[data-floatprompt-xray-media]:no
 }
 [data-floatprompt="grid-overlay"] .floatprompt-guide[data-axis="y"] .floatprompt-guide-tag {
   top: calc(50% + var(--fp-gap));
-  left: calc(var(--fp-ruler-size) + var(--fp-gap));
+  left: calc(var(--fp-live-ruler-inset, 0px) + var(--fp-ruler-size) + var(--fp-gap));
 }
 [data-floatprompt="grid-overlay"] .floatprompt-guide:is(:hover, [data-active]) .floatprompt-guide-tag { display: block; }
 

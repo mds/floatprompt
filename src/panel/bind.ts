@@ -210,7 +210,10 @@ export function readCode(c: Control, el: HTMLElement): { value: PlainValue } | {
   if (!win) return { error: "The page has no window to read from." }
   if (property === TEXT_PROPERTY) return wordsOnly(el) ? { value: wordsOf(el) } : { error: "This element holds more than words, so its text can't be written here." }
   const style = win.getComputedStyle(el)
-  const text = style.getPropertyValue(property).trim()
+  // A mixed shorthand contains several numbers. The Radius slider starts at the first corner,
+  // and the four individual values determine whether it displays Mixed.
+  const readProperty = property === "border-radius" && c.type === "slider" && c.sides?.length ? "border-top-left-radius" : property
+  const text = style.getPropertyValue(readProperty).trim()
   if (property === CORNER_SHAPE_PROPERTY) return { value: cornerShapePercent(text) }
   switch (c.type) {
     case "slider":
@@ -644,7 +647,7 @@ export class PageWriter {
 
   /**
    * Restores only the CSS properties this writer has touched on `el` back to their pre-FloatPrompt inline values,
-   * leaving any unrelated inline styles (such as a docked panel's page push on `<html>`) intact.
+   * leaving any unrelated inline styles intact.
    */
   #resetKeptStyles(el: HTMLElement): void {
     const props = this.#kept.get(el)

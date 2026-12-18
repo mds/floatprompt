@@ -24,7 +24,7 @@ If they say "not sure" or "you pick", choose for them: up to five values on that
 
 1. **Say the outline back** in a few lines, showing only the groups and wells (sorted by [organizing.md](organizing.md)), and build it unless they ask to change it. Don't ask "should I go ahead?"
 2. **Write the declaration** with [references/build-panel.md](references/build-panel.md) and [rules.md](rules.md): every control inside a named collapsible group in `groups: [...]`, every value read from code with its `source` (`file:line`), and nothing they didn't ask for.
-3. **Tell them how to use it** in three lines: open the local dev page (design tools open by default; hide or show anytime with `?float=hide`, `?float`, the Hide button, or `Cmd+Shift+F`), adjust values until it looks right, then click **Copy** and paste the output back to you so you write the changed values directly into source. Never write `?float` into code, links, or tests.
+3. **Tell them how to use it** in three lines: open the local dev page (design tools open by default; hide or show anytime with `?float=hide`, `?float`, or `Cmd+Shift+F`), adjust values until it looks right, then click **Copy** and paste the output back to you so you write the changed values directly into source. Never write `?float` into code, links, or tests.
 
 ## Never
 

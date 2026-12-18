@@ -61,7 +61,7 @@
       }
     },
     "labels": {
-      "description": "How labels longer than the 72px label column show: cut with an ellipsis (the default), wrap onto two lines, fit (the column widens to the longest label), or icons for known properties.",
+      "description": "How labels longer than the 72px label column show: cut with an ellipsis (the default), wrap onto two lines, fit (the column widens to the longest label), or icons (keep text labels and show known property icons inside sliders).",
       "enum": [
         "cut",
         "wrap",
@@ -700,6 +700,19 @@
           "type": "number",
           "exclusiveMinimum": 0
         },
+        "startIcon": {
+          "description": "An icon tab name for the low end, such as size-sm. Token and snap labels take priority here.",
+          "type": "string"
+        },
+        "endIcon": {
+          "description": "An icon tab name for the high end, such as size-lg.",
+          "type": "string"
+        },
+        "showValue": {
+          "description": "Show the number beside the grip. Set false for visual scales. Enter still opens exact entry.",
+          "type": "boolean",
+          "default": true
+        },
         "marks": {
           "description": "Values marked along the range.",
           "type": "array",
@@ -962,8 +975,17 @@
       ]
     },
     "thumb": {
-      "description": "A thumbnail before the option's name, 36 by 24px (21 by 14px in compact rows): an image's address, or a color standing in for one.",
+      "description": "A square preview before a label. A plain URL uses a centered crop. Use an object to frame artwork automatically or supply a color.",
       "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "src": { "type": "string", "minLength": 1 },
+            "crop": { "const": "auto" }
+          },
+          "required": ["src", "crop"],
+          "additionalProperties": false
+        },
         {
           "type": "string",
           "minLength": 1
@@ -1382,8 +1404,19 @@
           "minimum": 0
         },
         "reset": {
-          "description": "Offers Reset in the heading, shown while the heading is hovered.",
-          "type": "boolean"
+          "description": "Show or hide the section reset, or delegate the heading's reset icon to onAction.",
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "properties": {
+                "action": { "type": "string", "minLength": 1 },
+                "label": { "type": "string", "minLength": 1 }
+              },
+              "required": ["action", "label"],
+              "additionalProperties": false
+            }
+          ]
         },
         "versions": {
           "description": "Shows a scoped collapsible Versions section inside this group, tracking only this group's controls.",
@@ -1505,9 +1538,22 @@
       ]
     },
     "action": {
-      "description": "Draws ui-button, 32px tall and full width, that runs a callback. It shows a pending state while its action runs.",
+      "description": "Runs a callback from a full-width button or a navigation row.",
       "type": "object",
+      "dependentRequired": { "thumb": ["layout"], "compact": ["layout"] },
       "properties": {
+        "compact": {
+          "description": "Use a compact navigation row with a 14px square preview.",
+          "type": "boolean"
+        },
+        "layout": {
+          "description": "A destination row with a trailing chevron on hover or keyboard focus.",
+          "const": "navigation"
+        },
+        "thumb": {
+          "description": "Optional square navigation preview with a centered or automatic crop.",
+          "$ref": "#/$defs/thumb"
+        },
         "pending": {
           "description": "The action is running: a small spinner and the words in the secondary gray.",
           "type": "boolean"

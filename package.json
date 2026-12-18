@@ -102,7 +102,8 @@
     "./floatprompt.css": "./dist/floatprompt.css",
     "./declaration.schema.json": "./dist/declaration.schema.json",
     "./floatdata.schema.json": "./dist/floatdata.schema.json",
-    "./skills/floatprompt-panel/SKILL.md": "./skills/floatprompt-panel/SKILL.md",
+    "./skills/floatprompt-ui/SKILL.md": "./skills/floatprompt-ui/SKILL.md",
+    "./skills/floatprompt-panel/SKILL.md": "./skills/floatprompt-ui/SKILL.md",
     "./package.json": "./package.json"
   },
   "dependencies": {

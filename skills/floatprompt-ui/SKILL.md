@@ -1,13 +1,15 @@
 ---
-name: floatprompt-panel
-description: "Use for the floatprompt npm package's design tools on local dev pages (on by default in development; hide and show with ?float=hide and ?float): installing with npx floatprompt init -y, applying text that starts with 'Edited with FloatPrompt' at exact file:line, and adding custom design controls (useFloatPrompt). Not for FloatPrompt Mac app captures (capture.md), app settings, or a page that won't connect to the app: use floatprompt-mac."
+name: floatprompt-ui
+description: "Use for FloatPrompt UI, the floatprompt npm package's design tools on local dev pages (on by default in development; hide and show with ?float=hide and ?float): installing with npx floatprompt init -y, applying text that starts with 'Edited with FloatPrompt' at exact file:line, and adding custom design controls (useFloatPrompt). Not for FloatPrompt Mac app captures (capture.md), app settings, or a page that won't connect to the app: use floatprompt-mac."
 ---
 
-# Build with the FloatPrompt panel
+# Build with FloatPrompt UI
+
+**Mandatory for every FloatPrompt control, including prototypes and demos.** Reuse an existing FloatPrompt UI primitive. Identify the matching [control](rules.md) before coding. Configure its declaration and bind its value. Never redraw a control, restyle its internals, hide its readout with CSS or replace its input behavior. Use the built-in `slider` options `startIcon`, `endIcon` and `showValue` for visual scales. If a capability is missing, describe the gap and propose a shared addition. Verify appearance and interaction against the built-in control.
 
 The FloatPrompt panel gives local dev pages live design tools: click any element to adjust spacing, type, color, layout, and copy live, drop comments and text highlights, check grid, rulers, and X-Ray wireframes, or wire custom sliders and motion controls with `useFloatPrompt`. Adjust until it looks right, then click **Copy** (or record with the FloatPrompt Mac app) so your agent writes the exact changes once at the right `file:line`.
 
-Design tools are **on by default in development** on local addresses (`localhost`, `127.0.0.1`, `*.localhost`). The `production` export condition excludes the editor and bridge. Hide or show any time with **Hide tools** in Settings, `Cmd+Shift+F` (`Ctrl+Shift+F`), `?float=hide`, or `?float`.
+Design tools are **on by default in development** on local addresses (`localhost`, `127.0.0.1`, `*.localhost`). The `production` export condition excludes the editor and bridge. Hide or show any time with `Cmd+Shift+F` (`Ctrl+Shift+F`), `?float=hide`, or `?float`.
 
 > FloatPrompt draws its design tools under `[data-floatprompt]` on local dev pages. They aren't part of the app. For screenshots or DOM checks, open the page with `?float=hide` in your own browser. Never write `?float` into code, links or tests.
 
@@ -37,7 +39,7 @@ Design tools are **on by default in development** on local addresses (`localhost
 
 - **Target**: click any element for live spacing grips, `Edit all instances`, `Layout` (`Sizing`, `Max width`, `Radius` + `Smoothing`), and promoted changed rows.
 - **Comments**: pins, area marquee, text-selection quotes, visibility toggle, and Copy output.
-- **Grid / Rulers / X-Ray**: pixel/column/row/CSS-grid overlays, `100px` magnetic rulers, and `X-Ray` wireframe mode (`Shift+O`).
+- **Grid / Rulers / X-Ray** (`Shift+O`) includes pixel, column, row and CSS grid overlays, `100px` magnetic rulers, and an X-Ray wireframe view. When a page layout is detected, switching on **Page** reveals its grid even if the overlay was hidden. Switch it off to return to your custom grid. Docking overlays the page. Rulers measure from the top-left of the viewport, so a guide at X 300 stays at 300px as the panel moves or changes width.
 - **Motion**: auto-detected scrubber and `Speed` for CSS animations, WAAPI, video, and GSAP.
 - **Versions**: collapsible named snapshots at the panel root (`versions: true` / `presets: { ... }`, or via `Settings -> Header -> Versions`), or scoped inside individual groups (`groups: [{ label: "Paper", versions: true, presets: { ... } }]`) and per-panel when multiple `useFloatPrompt()` calls merge into one floating host.
 - **Settings**: inline drawer with `Appearance`, `Increments`, and `Header` (`Grid`, `Comments`, `Filter` auto-on at 25+ controls, `Versions`).

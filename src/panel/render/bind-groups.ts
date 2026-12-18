@@ -260,28 +260,25 @@ export function bindPlayback(surface: HTMLElement, listen: Listen, cleanup: (fn:
 /** How wide a widened panel's label column grows before its fields do, unless a longer label needs more. */
 export const LABEL_ROOM = 144
 
-/** The label column the panel's longest label needs, at its depth; in Icons mode, a row with an icon needs its icon. */
-export function labelNeed(root: HTMLElement, icons = false): number {
+/** The label column the panel's longest label needs at its depth. */
+export function labelNeed(root: HTMLElement): number {
   let need = 0
   const indent = parseFloat(getComputedStyle(root).getPropertyValue("--fp-indent")) || 0
   for (const row of root.querySelectorAll<HTMLElement>('.floatprompt-row:not([data-row="switch"]):not([data-full])')) {
     const label = row.querySelector<HTMLElement>(".floatprompt-labeltext")
     if (!label) continue
-    const icon = icons ? row.querySelector<HTMLElement>(".floatprompt-labelicon") : null
-    const width = icon ? icon.offsetWidth : label.scrollWidth
-    need = Math.max(need, Math.ceil(width) + Number(row.dataset.depth ?? 0) * indent)
+    need = Math.max(need, Math.ceil(label.scrollWidth) + Number(row.dataset.depth ?? 0) * indent)
   }
   return need
 }
 
-/** Fit widens the label column to the panel's longest label; Icons fits it to what's left. */
+/** Fit widens the label column to the panel's longest label. */
 export function bindLabels(root: HTMLElement, declaration: Declaration, onDestroy?: (fn: () => void) => void): void {
-  const mode = declaration.labels ?? "cut"
-  if (mode !== "fit" && mode !== "icons") return
+  if (declaration.labels !== "fit") return
   let alive = true
   const frame = requestAnimationFrame(() => {
     if (!alive || !root.isConnected) return
-    const need = labelNeed(root, mode === "icons")
+    const need = labelNeed(root)
     if (need) root.style.setProperty("--fp-label-col", `${need}px`)
   })
   onDestroy?.(() => {

@@ -441,14 +441,28 @@ export function declarationFrom(snap: StyleSnapshot, target: string, panel: stri
   const corners = CORNERS.map((c) => s(`border-${c}-radius`))
   const allCornersEqual = corners.every((c) => c === corners[0])
   const baseRadius = corners[0] ?? "0px"
-  const radiusControl = lengthControl("border-radius", "Radius", baseRadius)
+  const radiusControl = lengthControl("border-radius", "Radius", baseRadius, "page", allCornersEqual)
   if (radiusControl && radiusControl.type === "slider") {
     const cornerSides: SliderControl[] = []
     for (let i = 0; i < CORNERS.length; i++) {
       const c = CORNERS[i]!
       const prop = `border-${c}-radius`
       const side = lengthControl(prop, words(c.replace("-", " ")), corners[i] ?? "0px", "page", false)
-      if (side && side.type === "slider") cornerSides.push({ ...side, id: prop })
+      if (side?.type === "slider") {
+        // Keep linked corner values in the same unit as their master, including rem and em tokens.
+        // The page reader converts the computed pixels when the slider binds.
+        if (radiusControl.unit && radiusControl.unit !== side.unit) {
+          side.unit = radiusControl.unit
+          side.max = radiusControl.max
+          if (radiusControl.step !== undefined) side.step = radiusControl.step
+          delete side.snaps
+          delete side.tokens
+        } else if (radiusControl.token && side.snaps) {
+          // The shared token can move. Its original numeric value is no longer a fixed corner snap.
+          side.snaps = side.snaps.filter((snap) => snap.css !== `var(${radiusControl.token})`)
+        }
+        cornerSides.push({ ...side, id: prop })
+      }
     }
     const supportsCornerShape =
       typeof CSS === "undefined" || typeof CSS.supports !== "function" || CSS.supports(CORNER_SHAPE_PROPERTY, "squircle")

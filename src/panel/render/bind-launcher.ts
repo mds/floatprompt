@@ -289,10 +289,10 @@ export function bindLauncher(opts: BindLauncherOptions): LauncherBinding {
       const opening = detailOf(e).value === true
       storeOpen(win, opening)
       if (opening) {
-        launcher.element.removeAttribute("data-chip")
-        // Measure and place before dropping data-collapsed so the ghost's open transition waits for UI SDK's
-        // data-starting-style frame and launches on the exact same frame as the panel's clip-path.
+        // Measure and place while data-chip is still on so the launcher ::before shell never computes styles at
+        // chipY = 0 before opening() commits the real chip origin, and the ghost waits for UI SDK's data-starting-style.
         launcher.opening()
+        launcher.element.removeAttribute("data-chip")
       } else {
         launcher.closing()
       }
@@ -358,7 +358,7 @@ export function bindLauncher(opts: BindLauncherOptions): LauncherBinding {
     let need = 0
     listen(launcher.element, "sizechange", (e) => {
       const size = (e as CustomEvent<MoveSize & { done: boolean }>).detail
-      if (declaration.labels !== "fit" && declaration.labels !== "icons") {
+      if (declaration.labels !== "fit") {
         const own = parseFloat(getComputedStyle(root).getPropertyValue("--fp-width")) || 0
         const base = parseFloat(getComputedStyle(launcher.element).getPropertyValue("--fp-label-col")) || 0
         if (!need || !size.done) need = Math.max(need, labelNeed(root))
@@ -395,14 +395,7 @@ export function bindLauncher(opts: BindLauncherOptions): LauncherBinding {
         ...(keptDock.float ? { lastFloat: keptDock.float } : {}),
       })
     }
-    // Restore docked state in a microtask (right after UI SDK binds the element, before first paint)
-    // so scope redraws (pick/unpick) never jolt the panel or host page.
-    if (keptDock) {
-      queueMicrotask(() => {
-        if (!dead && launcher.element.isConnected) applyDock()
-      })
-    }
-    const frame = (win ?? window).requestAnimationFrame(() => {
+    const placeInitial = () => {
       if (dead || !launcher.element.isConnected) return
       const keptSize = storedSize(win)
       if (keptSize) launcher.setSize(keptSize)
@@ -412,10 +405,22 @@ export function bindLauncher(opts: BindLauncherOptions): LauncherBinding {
       } else if (kept) {
         launcher.setPlace(kept)
       } else if (clientCorner && clientCorner !== "tl") {
-        launcher.setCorner(clientCorner)
+        launcher.setPlace({
+          x: 0,
+          y: 0,
+          pinX: clientCorner.endsWith("r") ? "right" : "left",
+          pinY: clientCorner.startsWith("b") ? "bottom" : "top",
+        })
       } else {
         launcher.setPlace({ x: 0, y: 0 })
       }
+    }
+    // Restore initial size, dock, or corner in a microtask (right after UI SDK binds the element, before first paint)
+    // so reloads and scope redraws never flash the launcher at top-left before moving to its saved spot.
+    queueMicrotask(placeInitial)
+    const frame = (win ?? window).requestAnimationFrame(() => {
+      if (dead || !launcher.element.isConnected) return
+      placeInitial()
     })
     cleanups.push(() => (win ?? window).cancelAnimationFrame(frame))
 

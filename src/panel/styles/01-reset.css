@@ -66,5 +66,5 @@
 
 /* Reduced motion snaps every transition and animation. */
 @media (prefers-reduced-motion: reduce) {
-  [data-floatprompt], [data-floatprompt] *, [data-floatprompt] *::before, [data-floatprompt] *::after { transition: none !important; animation: none !important; }
+  [data-floatprompt], [data-floatprompt]::before, [data-floatprompt]::after, [data-floatprompt] *, [data-floatprompt] *::before, [data-floatprompt] *::after { transition: none !important; animation: none !important; }
 }

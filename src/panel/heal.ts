@@ -65,7 +65,7 @@ const BASE_CONTROL_KEYS = new Set([
 ])
 
 const TYPE_EXTRA_KEYS: Record<string, Set<string>> = {
-  slider: new Set(["value", "min", "max", "step", "marks", "snap", "snaps", "scale", "presets", "typed", "tokens", "sides", "sidesOpen", "sidesMode"]),
+  slider: new Set(["value", "min", "max", "step", "startIcon", "endIcon", "showValue", "marks", "snap", "snaps", "scale", "presets", "typed", "tokens", "sides", "sidesOpen", "sidesMode"]),
   number: new Set(["value", "min", "max", "step", "tokens"]),
   switch: new Set(["value"]),
   tabs: new Set(["value", "options", "icons", "full"]),
@@ -85,7 +85,7 @@ const TYPE_EXTRA_KEYS: Record<string, Set<string>> = {
   token: new Set(["value", "tokens", "open"]),
   group: new Set(["controls", "open", "changed", "reset", "versions", "presets"]),
   switchgroup: new Set(["value", "controls"]),
-  action: new Set(["pending"]),
+  action: new Set(["pending", "layout", "thumb", "compact"]),
   readonly: new Set(["value"]),
   mixed: new Set([]),
   note: new Set(["text"]),

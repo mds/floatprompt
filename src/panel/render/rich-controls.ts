@@ -7,6 +7,8 @@
 import { bindDrag } from "@ui-sdk/core"
 import type { BorderControl, GradientControl, ShadowsControl, TokenControl, TokenOption } from "../types.ts"
 import {
+  bindCoordinateInput,
+  coordinatePairMarkup,
   bindDisclosureChevron,
   bindScrubSlider,
   controlRowMarkup,
@@ -581,6 +583,8 @@ export function bindGradient(
     setValue: (v: string) => {
       state = parseGradient(v)
       paint(false)
+      // Reset and history must restore the exact CSS string the store compares with the source.
+      opts.commit(v)
       return true
     },
   }
@@ -738,8 +742,12 @@ export function bindShadows(
                 segmentedItemMarkup({ value: "inner", contentHtml: "Inner" }),
             }),
           }) +
-          `${inlineSlider("X", "x", l.x, -48, 48, 1, "px", depth + 1)}` +
-          `${inlineSlider("Y", "y", l.y, -48, 48, 1, "px", depth + 1)}` +
+          controlRowMarkup({
+            depth: depth + 1,
+            align: "bottom",
+            labelHtml: `<span class="floatprompt-label" aria-hidden="true">Offset</span>`,
+            controlHtml: coordinatePairMarkup(`${title} offset`, { label: "X", value: l.x }, { label: "Y", value: l.y }),
+          }) +
           `${inlineSlider("Blur", "blur", l.blur, 0, 80, 1, "px", depth + 1)}` +
           `${inlineSlider("Spread", "spread", l.spread, -32, 32, 1, "px", depth + 1)}` +
           `${colorPopoverRow("Color", `${box.dataset.id ?? "sh"}-c-${idx}`, l.color, depth + 1)}` +
@@ -798,7 +806,22 @@ export function bindShadows(
           opts.commit(formatShadows(layers))
         })
       }
-      for (const param of ["x", "y", "blur", "spread"] as const) {
+      for (const axis of ["x", "y"] as const) {
+        const input = card.querySelector<HTMLInputElement>(`[data-axis="${axis}"] .floatprompt-padnum`)!
+        bindCoordinateInput(input, layerListen, {
+          min: -48, max: 48, step: 1, onDestroy: onLayerDestroy,
+          read: () => layers[idx]![axis],
+          preview: (n) => {
+            layers[idx]![axis] = n
+            opts.preview(formatShadows(layers))
+          },
+          commit: (n) => {
+            layers[idx]![axis] = n
+            opts.commit(formatShadows(layers))
+          },
+        })
+      }
+      for (const param of ["blur", "spread"] as const) {
         const sl = card.querySelector<HTMLElement>(`[data-param="${param}"] floatprompt-slider`)
         if (sl) {
           bindScrubSlider(sl, layerListen, onLayerDestroy)

@@ -146,6 +146,14 @@ test("Mac app CLI commands print the Mac binary path and exit non-zero", () => {
   }
 })
 
+test("the 2.0.0 skill export resolves to the single FloatPrompt UI skill", () => {
+  const ui = import.meta.resolve("floatprompt/skills/floatprompt-ui/SKILL.md")
+  assert.equal(import.meta.resolve("floatprompt/skills/floatprompt-panel/SKILL.md"), ui)
+  assert.equal(fileURLToPath(ui), path.join(root, "skills/floatprompt-ui/SKILL.md"))
+  assert.match(fs.readFileSync(new URL(ui), "utf8"), /^name: floatprompt-ui$/m)
+  assert.equal(fs.existsSync(path.join(root, "skills/floatprompt-panel")), false)
+})
+
 test("floatprompt init -y --no-install wires Next.js, Vite, AGENTS.md brief, refreshes skill, and remove undoes it cleanly", () => {
   // Next.js App Router fixture
   const nextDir = fs.mkdtempSync(path.join(os.tmpdir(), "fp-init-next-"))
@@ -153,9 +161,6 @@ test("floatprompt init -y --no-install wires Next.js, Vite, AGENTS.md brief, ref
   fs.mkdirSync(path.join(nextDir, "app"), { recursive: true })
   const origLayout = "export default function RootLayout({ children }) { return <html><body>{children}</body></html> }\n"
   fs.writeFileSync(path.join(nextDir, "app/layout.tsx"), origLayout)
-  // Pre-seed stale skill file to prove init refreshes floatprompt-panel cleanly on upgrade.
-  fs.mkdirSync(path.join(nextDir, ".agents/skills/floatprompt-panel"), { recursive: true })
-  fs.writeFileSync(path.join(nextDir, ".agents/skills/floatprompt-panel/stale.md"), "old version")
   const out = execFileSync("node", [cli, "init", "-y", "--no-install", "--dir", nextDir], { encoding: "utf8" })
   assert.match(out, /FloatPrompt initialized/)
   const layout = fs.readFileSync(path.join(nextDir, "app/layout.tsx"), "utf8")
@@ -165,8 +170,10 @@ test("floatprompt init -y --no-install wires Next.js, Vite, AGENTS.md brief, ref
   assert.match(agents, /floatprompt:begin/)
   assert.match(agents, /\?float=hide/)
   assert.doesNotMatch(agents, /@beta/)
-  assert.ok(fs.existsSync(path.join(nextDir, ".agents/skills/floatprompt-panel/SKILL.md")))
-  assert.equal(fs.existsSync(path.join(nextDir, ".agents/skills/floatprompt-panel/stale.md")), false)
+  assert.ok(fs.existsSync(path.join(nextDir, ".agents/skills/floatprompt-ui/SKILL.md")))
+  assert.match(agents, /\.agents\/skills\/floatprompt-ui\/SKILL\.md/)
+  assert.doesNotMatch(agents, /floatprompt-panel/)
+  assert.equal(fs.existsSync(path.join(nextDir, ".agents/skills/floatprompt-panel")), false)
   // Second run is idempotent
   execFileSync("node", [cli, "init", "-y", "--no-install", "--dir", nextDir], { encoding: "utf8" })
   assert.equal(fs.readFileSync(path.join(nextDir, "app/layout.tsx"), "utf8"), layout)
@@ -176,7 +183,7 @@ test("floatprompt init -y --no-install wires Next.js, Vite, AGENTS.md brief, ref
   assert.match(rmOut, /FloatPrompt removed/)
   assert.equal(fs.readFileSync(path.join(nextDir, "app/layout.tsx"), "utf8"), origLayout)
   assert.equal(fs.existsSync(path.join(nextDir, "AGENTS.md")), false)
-  assert.equal(fs.existsSync(path.join(nextDir, ".agents/skills/floatprompt-panel")), false)
+  assert.equal(fs.existsSync(path.join(nextDir, ".agents/skills/floatprompt-ui")), false)
 
   // Vite fixture
   const viteDir = fs.mkdtempSync(path.join(os.tmpdir(), "fp-init-vite-"))

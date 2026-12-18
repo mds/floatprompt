@@ -12,6 +12,12 @@ export const LONGHANDS: Record<string, string[]> = {
   "border-color": ["border-top-color", "border-right-color", "border-bottom-color", "border-left-color"],
 }
 
+/** The Radius field for an individual corner, retaining any picked-element scope prefix. */
+export function radiusOfCorner(id: string): string | undefined {
+  const corner = /^((?:.*::)?)border-(?:top|bottom)-(?:left|right)-radius$/.exec(id)
+  return corner ? `${corner[1]}border-radius` : undefined
+}
+
 /** The part of a shorthand read for it: a shorthand whose parts differ reads back as several values ("10px 8px"). */
 export const PART: Record<string, string> = { padding: "padding-top", margin: "margin-top", gap: "row-gap", "border-radius": "border-top-left-radius", inset: "top" }
 

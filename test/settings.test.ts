@@ -55,7 +55,7 @@ describe("Settings persistence and grid track parsing", () => {
       rulers: true,
       xray: true,
       guidesHidden: true,
-      guides: [{ axis: "x", at: 120 }, { axis: "x", at: -24, ref: "content" }, { axis: "y", at: 80 }],
+      guides: [{ axis: "x", at: 120.5 }, { axis: "x", at: -24, ref: "content" }, { axis: "y", at: 80.5 }],
     })
     expect(keptGrid(win)).toEqual({
       on: true,
@@ -73,7 +73,7 @@ describe("Settings persistence and grid track parsing", () => {
       rulers: true,
       xray: true,
       guidesHidden: true,
-      guides: [{ axis: "x", at: 120 }, { axis: "x", at: -24, ref: "content" }, { axis: "y", at: 80 }],
+      guides: [{ axis: "x", at: 120.5 }, { axis: "x", at: -24, ref: "content" }, { axis: "y", at: 80.5 }],
     })
     win.localStorage.setItem("floatprompt:grid", JSON.stringify({ on: true, type: "regular", size: 2, count: 0, align: "bad", color: "nope" }))
     expect(keptGrid(win)).toEqual({ ...GRID_DEFAULTS, on: true, type: "grid" })

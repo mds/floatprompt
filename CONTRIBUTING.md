@@ -36,7 +36,7 @@ If your PR adds, removes, or renames files under `src/`, run `npm run docs:map` 
    - Use `--fp-*` design tokens in `src/panel/styles/` (Stylelint enforces this).
    - Compose markup from `src/panel/primitives/` (`scripts/check-markup.mjs` enforces this).
    - Avoid em dashes in UI copy, labels, comments, and docs.
-   - Keep `skills/floatprompt-panel/` in sync when changing public declarations or behaviors (`test/skill-parity.test.ts` enforces this).
+   - Keep `skills/floatprompt-ui/` in sync when changing public declarations or behaviors (`test/skill-parity.test.ts` enforces this).
 
 ## Pull request checklist
 

@@ -80,7 +80,7 @@ function wrapCallbacks(latest: { current: FloatPromptAutoOptions | undefined }):
 
 /**
  * Renders nothing. Starts the silent page client in dev, and opens the live FloatPrompt design tools on local dev
- * pages (hide or show with `?float=hide`, `?float`, the panel's Hide button, or Cmd+Shift+F / Ctrl+Shift+F).
+ * pages (hide or show with `?float=hide`, `?float`, or Cmd+Shift+F / Ctrl+Shift+F).
  */
 export function FloatPrompt({ production = false, name = "page", controls, options, anyHost, always, inFrame }: FloatPromptProps = {}): null {
   const hasControls = controls !== undefined
@@ -102,6 +102,11 @@ export function FloatPrompt({ production = false, name = "page", controls, optio
     if (isProductionEnv() && !production && g.__FLOATPROMPT_PRODUCTION__ !== true) return
     if (effectiveInFrame || effectiveAlways) g.__FLOATPROMPT_ALLOW_IFRAME__ = true
     g.__FLOATPROMPT_PACKAGE__ = true
+    const initPlace = pagePlace(window)
+    // Reserve the indicator slot before loading floatprompt.js when the panel will mount so the Mac bridge's dark chip never flashes.
+    if (initPlace && gateOpen(initPlace, gate) && !g.__floatpromptIndicator) {
+      g.__floatpromptIndicator = { set: () => {}, [Symbol.for("floatprompt.pendingIndicator")]: true }
+    }
     void import("../src/floatprompt.js")
     installVisibilityHotkey(window)
 

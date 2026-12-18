@@ -12,7 +12,7 @@ import { expandShortForms } from "../src/panel/render/model.ts"
 import { checkDeclaration } from "../src/panel/validate.ts"
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url))
-const skillDir = resolve(repoRoot, "skills/floatprompt-panel")
+const skillDir = resolve(repoRoot, "skills/floatprompt-ui")
 
 const CONSUMER_FILES = [
   "SKILL.md",
@@ -44,12 +44,12 @@ function relativeMarkdownLinks(md: string): string[] {
 }
 
 describe("Consumer skill and schema parity", () => {
-  it("skills.sh.json points to a valid floatprompt-panel SKILL.md", () => {
+  it("skills.sh.json points to a valid floatprompt-ui SKILL.md", () => {
     const configPath = resolve(repoRoot, "skills.sh.json")
     expect(existsSync(configPath)).toBe(true)
     const config = JSON.parse(readFileSync(configPath, "utf8")) as { paths?: string[] }
     expect(Array.isArray(config.paths) && config.paths.length > 0).toBe(true)
-    const found = config.paths!.some((p) => existsSync(resolve(repoRoot, p, "floatprompt-panel/SKILL.md")))
+    const found = config.paths!.some((p) => existsSync(resolve(repoRoot, p, "floatprompt-ui/SKILL.md")))
     expect(found).toBe(true)
   })
 
@@ -61,7 +61,7 @@ describe("Consumer skill and schema parity", () => {
     expect(fmMatch, "SKILL.md must start with YAML front matter delimited by ---").not.toBeNull()
     const frontMatter = fmMatch![1]!
     const nameMatch = /^name:\s*(.+)$/m.exec(frontMatter)
-    expect(nameMatch?.[1]?.trim()).toBe("floatprompt-panel")
+    expect(nameMatch?.[1]?.trim()).toBe("floatprompt-ui")
     const descMatch = /^description:\s*(.+)$/m.exec(frontMatter)
     const description = descMatch?.[1]?.trim() ?? ""
     expect(description.length, "SKILL.md description must be non-empty").toBeGreaterThan(0)
@@ -107,14 +107,14 @@ describe("Consumer skill and schema parity", () => {
       const md = readFileSync(file, "utf8")
       for (const href of relativeMarkdownLinks(md)) {
         const target = resolve(dirname(file), href)
-        expect(existsSync(target), `Broken link "${href}" in skills/floatprompt-panel/${rel}`).toBe(true)
+        expect(existsSync(target), `Broken link "${href}" in skills/floatprompt-ui/${rel}`).toBe(true)
       }
     }
   })
 
   it("contains zero deprecated product-naming phrases or em dashes in public docs and skill", () => {
     const publicDocs = [
-      ...CONSUMER_FILES.map((rel) => ({ label: `skills/floatprompt-panel/${rel}`, path: resolve(skillDir, rel) })),
+      ...CONSUMER_FILES.map((rel) => ({ label: `skills/floatprompt-ui/${rel}`, path: resolve(skillDir, rel) })),
       { label: "README.md", path: resolve(repoRoot, "README.md") },
       { label: "floatprompt.md", path: resolve(repoRoot, "floatprompt.md") },
     ]
@@ -131,8 +131,8 @@ describe("Consumer skill and schema parity", () => {
   it("contains zero dead Set as default or Copy prompt workflow instructions in consumer setup and apply docs", () => {
     for (const rel of ["setup.md", "references/apply-values.md"]) {
       const md = readFileSync(resolve(skillDir, rel), "utf8")
-      expect(md, `skills/floatprompt-panel/${rel} should not reference dead Set as default workflow`).not.toMatch(/Set as default/i)
-      expect(md, `skills/floatprompt-panel/${rel} should not reference dead Copy prompt button`).not.toMatch(/Copy prompt/i)
+      expect(md, `skills/floatprompt-ui/${rel} should not reference dead Set as default workflow`).not.toMatch(/Set as default/i)
+      expect(md, `skills/floatprompt-ui/${rel} should not reference dead Copy prompt button`).not.toMatch(/Copy prompt/i)
     }
   })
 
@@ -171,8 +171,10 @@ describe("Consumer skill and schema parity", () => {
           }
         }
       }
-      if (typeof obj.icon === "string" && !obj.icon.trim().startsWith("<svg")) {
-        expect(obj.icon in OPTION_ICONS, `Unknown icon "${obj.icon}" in build-panel.md`).toBe(true)
+      for (const icon of [obj.icon, obj.startIcon, obj.endIcon]) {
+        if (typeof icon === "string" && !icon.trim().startsWith("<svg")) {
+          expect(icon in OPTION_ICONS, `Unknown icon "${icon}" in build-panel.md`).toBe(true)
+        }
       }
       for (const v of Object.values(obj)) walk(v)
     }

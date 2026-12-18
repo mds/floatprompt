@@ -5,6 +5,7 @@
 import { sidesModeOf } from "../declare-from.ts"
 import { copyReview } from "../comment-data.ts"
 import { pageComments, snapshotComments } from "../comments.ts"
+import { bindThumbnail } from "../primitives/index.ts"
 import { bindComments, commentListMarkup } from "./bind-comments.ts"
 import { floatDataRecord, type FloatData, type FloatDefault } from "../floatdata.ts"
 import { detectPageGrid, matchesPageGrid } from "../grid.ts"
@@ -77,6 +78,7 @@ import {
   type ValueControlType,
 } from "./registry.ts"
 import { makeRoom } from "./room.ts"
+import { commitCorners, linkedSideSliders } from "./typing.ts"
 
 export { changedCount, contrastLine, copiedTime, FOOT_FOLDED_KEY, GET_THE_APP_KEY, pullTo, SIDE, THEME_KEY }
 
@@ -157,7 +159,7 @@ export interface PanelView {
   /** The launcher (floatprompt-move), for a panel with a header. */
   launcher?: HTMLElement
   /** Moves a value through its part's own api, as a person would, so the store hears it like any change. */
-  applyValue: (id: string, value: PlainValue) => boolean
+  applyValue: (id: string, value: PlainValue, options?: { linkCorners: boolean }) => boolean
   /** Moves a slider as a step of a drag: the part and the page follow, nothing is committed yet. */
   previewValue: (id: string, value: number) => boolean
   /** The linked value id(s) a side moves with in All or X/Y mode, or undefined in Each side mode. */
@@ -181,7 +183,7 @@ export interface PanelView {
   recount: () => void
   /** Clears footer and section compare-eye toggles without firing compare diffs. */
   clearCompare: () => void
-  destroy: (keepDock?: boolean) => void
+  destroy: (keepMotion?: boolean) => void
 }
 
 /** The headings that pin as the panel scrolls: a top-level group's, and a group's inside it. */
@@ -364,7 +366,7 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
 
   // Live variables: colors, thumbnails and a zero point come from the declaration as custom properties.
   for (const el of surface.querySelectorAll<HTMLElement>("[data-swatch]")) el.style.setProperty("--fp-live-swatch", el.dataset.swatch ?? "")
-  for (const el of surface.querySelectorAll<HTMLElement>("[data-thumb]")) el.style.setProperty("--fp-live-thumb", `url(${JSON.stringify(el.dataset.thumb)})`)
+  for (const el of surface.querySelectorAll<HTMLElement>("[data-thumb]")) bindThumbnail(el)
   for (const el of surface.querySelectorAll<HTMLElement>("[data-floatprompt-zero]")) el.style.setProperty("--fp-live-zero", `${el.dataset.floatpromptZero}%`)
   for (const el of surface.querySelectorAll<HTMLElement>("[data-cap]")) el.style.setProperty("--fp-live-cap", el.dataset.cap ?? "")
   for (const el of surface.querySelectorAll<HTMLElement>("[data-face]")) el.style.fontFamily = el.dataset.face ?? ""
@@ -373,7 +375,20 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
   listen(root, "pointerdown", () => root.setAttribute("data-pointer", ""), true)
   listen(root.ownerDocument, "keydown", () => root.removeAttribute("data-pointer"), true)
 
-  const applyValue = (id: string, value: PlainValue): boolean => applyControlValue(surface, id, value, typeById)
+  const applyValue = (id: string, value: PlainValue, options?: { linkCorners: boolean }): boolean => {
+    const moved = applyControlValue(surface, id, value, typeById)
+    // An explicit controller set unifies corners like typed input. History and reset replay each value separately.
+    const control = controlById.get(id)
+    if (options?.linkCorners && typeof value === "number" && control?.type === "slider" && control.sides) {
+      const slider = surface.querySelector<HTMLElement>(`floatprompt-slider[data-id="${CSS.escape(id)}"]`)
+      const commit = slider && commitCorners.get(slider)
+      if (commit && (moved || slider.hasAttribute("data-mixed"))) {
+        commit(Number(store.get(id)?.page ?? value))
+        return true
+      }
+    }
+    return moved
+  }
   const previewValue = (id: string, value: number): boolean => {
     const el = surface.querySelector<HTMLElement>(`floatprompt-slider[data-id="${CSS.escape(id)}"]`)
     if (el) makeRoom(el, value)
@@ -568,30 +583,82 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
     }
 
     if (all && sides) {
+      const linked = linkedSideSliders(sides)
+      let linking = false
+      const showMixed = (mixed: boolean) => {
+        all.toggleAttribute("data-mixed", mixed)
+        // The SDK installs its range input and formats its value after a slider change.
+        queueMicrotask(() => {
+          const thumb = all.querySelector('[role="slider"]')
+          if (all.hasAttribute("data-mixed")) thumb?.setAttribute("aria-valuetext", "Mixed")
+          else if (thumb?.getAttribute("aria-valuetext") === "Mixed") thumb.removeAttribute("aria-valuetext")
+        })
+      }
+      if (inlineToggle) {
+        const ids = linked.map((side) => side.dataset.id ?? "")
+        const syncRadius = (commit: boolean) => {
+          const values = ids.map((id) => store.get(id)?.page)
+          const first = values[0]
+          const mixed = values.some((value) => value !== first)
+          showMixed(mixed)
+          // Release the shorthand while mixed. Otherwise returning one corner to its authored value
+          // exposes the last all-around override instead of the page's original corner.
+          const radius = mixed ? store.get(base)?.code : first
+          if (!tokenAll && typeof radius === "number") {
+            linking = true
+            try {
+              if (commit) {
+                if (!applyValue(base, radius)) store.set(base, radius)
+              } else previewValue(base, radius)
+            } finally {
+              linking = false
+            }
+          }
+        }
+        syncRadius(false)
+        cleanups.push(store.subscribe(({ id, committed, code, value }) => {
+          if (linking) return
+          if (ids.includes(id)) syncRadius(committed && !code)
+          // Rebase every corner on the shared token. Overrides retain their own values until explicitly cleared.
+          if (tokenAll && id === base && committed && typeof value === "number") {
+            for (const corner of ids) store.recode(corner, value)
+          }
+        }))
+      }
+      const moveSides = (nextVal: number, dragging: boolean) => {
+        linking = true
+        try {
+          for (const side of linked) {
+            const id = side.dataset.id ?? ""
+            // A shared token already drives untouched sides without inline overrides.
+            if (tokenAll) {
+              const sideValue = store.get(id)
+              if (!sideValue) continue
+              if (!sideValue.changed) store.recode(id, nextVal)
+              else if (inlineToggle) {
+                if (dragging) previewValue(id, nextVal)
+                else applyValue(id, nextVal)
+              }
+            } else if (dragging) previewValue(id, nextVal)
+            else if (!applyValue(id, nextVal) && inlineToggle) store.set(id, nextVal)
+          }
+          if (inlineToggle) showMixed(false)
+          syncAxisSliders(set)
+        } finally {
+          linking = false
+        }
+      }
+      if (inlineToggle) {
+        commitCorners.set(all, (value) => moveSides(value, false))
+        cleanups.push(() => commitCorners.delete(all))
+      }
       const follow = (e: Event) => {
+        if (linking) return
         const d = detailOf(e)
         const reason = String(d.reason ?? "")
         const dragging = e.type === "valuechange" && reason === "drag"
         if (e.type === "valuechange" && !dragging && !reason.endsWith("-key")) return
-        const nextVal = Number(d.value)
-        if (tokenAll) {
-          // Token-backed All (--card-pad): keep untouched side sliders visually synced without writing inline overrides.
-          for (const side of sides.querySelectorAll<HTMLElement>("floatprompt-slider[data-id]")) {
-            const sid = side.dataset.id ?? ""
-            if (sid === "corner-shape") continue
-            const sv = store.get(sid)
-            if (sv && !sv.changed) store.recode(sid, nextVal)
-          }
-          syncAxisSliders(set)
-          return
-        }
-        for (const side of sides.querySelectorAll<HTMLElement>("floatprompt-slider[data-id]")) {
-          const id = side.dataset.id ?? ""
-          if (id === "corner-shape") continue
-          if (dragging) previewValue(id, nextVal)
-          else applyValue(id, nextVal)
-        }
-        syncAxisSliders(set)
+        moveSides(Number(d.value), dragging)
       }
       listen(all, "valuecommit", follow)
       listen(all, "valuechange", follow)
@@ -685,7 +752,7 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
   }
 
   let destroying = false
-  let keepingDock = false
+  let keepingMotion = false
   let syncFootGrid: (active: boolean) => void = () => undefined
   let stopPickingMode: (() => void) | undefined
   let onMotionPanelOpen: ((open: boolean) => void) | undefined
@@ -900,7 +967,7 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
   const syncSectionResets = () => {
     let compareMoved = false
     for (const wrap of surface.querySelectorAll<HTMLElement>(".floatprompt-resetwrap")) {
-      if (wrap.hasAttribute("data-grid-guides-reset-wrap") || wrap.hasAttribute("data-comment-clear-wrap")) continue
+      if (wrap.matches("[data-grid-guides-reset-wrap], [data-comment-clear-wrap], [data-reset-action]")) continue
       const section = sectionOf(wrap)
       const eyeWrap = section?.querySelector<HTMLElement>(":scope > .floatprompt-headrow > .floatprompt-eyewrap, :scope > .floatprompt-row .floatprompt-switchend > .floatprompt-eyewrap") ?? null
       if (wrap.hasAttribute("data-always-reset")) {
@@ -971,7 +1038,7 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
     })
   }
 
-  for (const reset of surface.querySelectorAll("floatprompt-button.floatprompt-reset")) {
+  for (const reset of surface.querySelectorAll("floatprompt-button.floatprompt-reset:not([data-action])")) {
     listen(reset, "action", () => {
       const section = sectionOf(reset)
       if (section && offSections.has(section)) {
@@ -1371,8 +1438,8 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
     cleanups.push(() => {
       stopMotionLoop()
       if (host && host.onDetect === revealMotion) host.onDetect = undefined
-      // Keep host MotionController alive across pick/unpick scope redraws (keepDock) so picking never unpauses animations.
-      if (!keepingDock) {
+      // Keep host MotionController alive across pick/unpick scope redraws (keepMotion) so picking never unpauses animations.
+      if (!keepingMotion) {
         motion.destroy()
         if (host && host.controller === motion) host.controller = undefined
       }
@@ -1708,10 +1775,9 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
       syncSectionResets()
     },
     clearCompare,
-    destroy: (keepDock = false) => {
+    destroy: (keepMotion = false) => {
       destroying = true
-      keepingDock = keepDock
-      if (keepDock && launcher) launcher.element.setAttribute("data-dock-keep", "")
+      keepingMotion = keepMotion
       for (const fn of cleanups.splice(0)) fn()
       for (const v of store.all()) if (surface.querySelector(`[data-id="${CSS.escape(v.id)}"]`)) store.remove(v.id)
       root.replaceChildren()
@@ -1851,8 +1917,8 @@ function sectionsMarkup(
     })
     return versionsSectionMarkup(false, true, { nested: true, depth, scope: scopeKey })
   }
-  const place = (depth: number): Place => ({ depth, problem: (m) => problems.push(m), versionsForGroup })
   const { declaration } = model
+  const place = (depth: number): Place => ({ depth, sliderIcons: declaration.labels === "icons", problem: (m) => problems.push(m), versionsForGroup })
   const grips = gripsControl(declaration)
   const needsAutoFilter = filterOn !== undefined && !hasFilterDecl
   const autoFilterMarkup = needsAutoFilter

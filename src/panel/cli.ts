@@ -205,14 +205,14 @@ export function plainProblems(declaration: unknown, problems: readonly string[])
   return out
 }
 
-/** One rule warning on a valid declaration (skills/floatprompt-panel/rules.md). */
+/** One rule warning on a valid declaration (skills/floatprompt-ui/rules.md). */
 export interface RuleWarning {
   path: string
   words: string
 }
 
 /**
- * Checks a schema-valid declaration against FloatPrompt's skill thresholds (skills/floatprompt-panel/rules.md).
+ * Checks a schema-valid declaration against FloatPrompt's skill thresholds (skills/floatprompt-ui/rules.md).
  * Returns plain-English warnings (never blocks drawing, same as missing source lines).
  */
 export function checkRules(declaration: unknown): RuleWarning[] {

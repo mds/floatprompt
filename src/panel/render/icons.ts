@@ -12,6 +12,7 @@ import {
   CaseLower,
   CaseSensitive,
   CaseUpper,
+  ChevronRight,
   ChevronsRightLeft,
   Clock,
   Columns3,
@@ -48,7 +49,6 @@ import {
   Smartphone,
   Spline,
   SquareDashed,
-  SquareRoundCorner,
   SquareSquare,
   Strikethrough,
   Sun,
@@ -179,10 +179,14 @@ export const OPTION_ICONS: Record<string, IconNode> = {
   ],
 }
 
+const RADIUS_NODE: IconNode = [
+  ["path", { d: "M4 10V9a5 5 0 0 1 5-5h1m4 0h1a5 5 0 0 1 5 5v1m0 4v1a5 5 0 0 1-5 5h-1m-4 0H9a5 5 0 0 1-5-5v-1" }],
+]
+
 /** The known properties' icons for the Icons label mode, at 12px with a 2 stroke. */
 export const LABEL_ICONS: Record<string, IconNode> = {
-  radius: SquareRoundCorner,
-  "corner radius": SquareRoundCorner,
+  radius: RADIUS_NODE,
+  "corner radius": RADIUS_NODE,
   padding: SquareSquare,
   gap: SeparatorHorizontal,
   size: ALargeSmall,
@@ -311,7 +315,7 @@ function safeSvgIcon(raw: string, size: number, className = ""): string | undefi
 
 /** An icon tab's drawing: 12px, stroke 2, accepting a built-in name or safe inline `<svg>`. */
 export const tabIcon = (name: string): string | undefined =>
-  OPTION_ICONS[name] ? lucide(OPTION_ICONS[name], 12, 2) : name.trim().startsWith("<svg") ? safeSvgIcon(name, 12) : undefined
+  Array.isArray(OPTION_ICONS[name]) ? lucide(OPTION_ICONS[name], 12, 2) : name.trim().startsWith("<svg") ? safeSvgIcon(name, 12) : undefined
 
 /** A choice option's icon: 14px, stroke 1.75, as header icons draw, accepting a built-in name or safe inline `<svg>`. */
 export const optionIcon = (name: string): string | undefined =>
@@ -343,6 +347,9 @@ export const GRID_ICON = lucide(Grid2x2, 14, 1.75)
 export const RESET_ICON = lucide(Undo2, 14, 1.75)
 /** Comment clear-all trash icon: Lucide trash-2 at 14px, stroke 1.75 matching Reset and Eye. */
 export const TRASH_ICON = lucide(Trash2, 14, 1.75)
+/** Trailing indicator on a navigation action. */
+export const NAVIGATION_CHEVRON = lucide(ChevronRight, 12, 2, "floatprompt-navchev")
+
 /** Section Reset icon beside a group's chevron or switch: Lucide undo-2 at 14px, stroke 1.75. */
 export const SECTION_RESET_ICON = lucide(Undo2, 14, 1.75)
 /**
@@ -381,7 +388,8 @@ export const SIDES_ALL = lucide(SIDES_ALL_NODE, 12, 2)
 export const SIDES_AXES = lucide(SIDES_AXES_NODE, 12, 2)
 export const SIDES_EACH = lucide(PADDING_BARS, 12, 2)
 /** Quiet leading corner-radius icon inside the Radius slider. */
-export const RADIUS_ICON = lucide(SquareRoundCorner, 12, 2)
+export const RADIUS_ICON = lucide(RADIUS_NODE, 12, 2)
+export const INDIVIDUAL_CORNERS = lucide([["path", { d: "M4 9V6a2 2 0 0 1 2-2h3m6 0h3a2 2 0 0 1 2 2v3m0 6v3a2 2 0 0 1-2 2h-3m-6 0H6a2 2 0 0 1-2-2v-3" }]], 12, 2)
 /** Increments lock icons: Lucide lock / lock-open at 12px, stroke 2 so the body matches neighboring small icons. */
 /** Comment mode icon: Lucide message-circle optically inset to match Focus/Grid's 18/24 box and 1.75 stroke. */
 export const COMMENT = lucide(MessageCircle, 14, 1.95, "", 1.5)

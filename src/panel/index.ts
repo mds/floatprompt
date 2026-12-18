@@ -1158,7 +1158,7 @@ function createSinglePanel(
       if (typeof value === "number" && SIDED.has(id) && !store.get(id)?.token) {
         for (const side of ["top", "right", "bottom", "left"]) if (store.has(`${id}-${side}`) && !view?.applyValue(`${id}-${side}`, value)) store.set(`${id}-${side}`, value, "person")
       }
-      if (view?.applyValue(id, value)) return true
+      if (view?.applyValue(id, value, { linkCorners: true })) return true
       return store.set(id, value, "person")
     }
     // While a picked element is open, a declared control can still be updated by id from code.
@@ -1207,7 +1207,11 @@ function createSinglePanel(
       const hadPromoted = Boolean(view?.root.querySelector("[data-promoted]"))
       emitCompareDiffs(ledger.setCompareHidden(new Set(), false))
       view?.clearCompare()
-      for (const v of store.all()) setValue(v.id, v.code)
+      // Resetting a shared token can change the code value of its linked sliders.
+      for (const { id } of store.all()) {
+        const current = store.get(id)
+        if (current) setValue(id, current.code)
+      }
       ledger.resetOtherScopes()
       if (hadPromoted) redrawNow()
       else view?.recount()

@@ -1,7 +1,7 @@
 // On-and-off gating for FloatPrompt design tools (DialKit model):
 // - On by default in development on local addresses (localhost, 0.0.0.0, 127.x.x.x, [::1], *.localhost), top frame only.
 // - Unknown runtime environments fail closed (treated as production).
-// - Hide and show are remembered per site in localStorage via the panel's hide button, Cmd+Shift+F / Ctrl+Shift+F,
+// - Hide and show are remembered per site in localStorage via Cmd+Shift+F / Ctrl+Shift+F
 //   or ?float=hide / ?float read once on load. The address and browser history are never mutated.
 // - ?float=frame stays closed (used inside phone preview iframes).
 
@@ -156,7 +156,7 @@ function writeHidden(win: Window, hidden: boolean): void {
 
 /**
  * Applies `?float=hide` or `?float` once per URL search string without mutating location or history.
- * Later hide/show toggles (button or hotkey) win until the user navigates to a new search string.
+ * Later keyboard toggles win until the user navigates to a new search string.
  */
 function syncUrlVisibility(win: Window): void {
   const href = win.location?.href

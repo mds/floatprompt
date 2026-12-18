@@ -19,17 +19,19 @@ Every rule that decides when a feature shows up, which control wins, and how a p
   - Open only the group(s) the person asked about, capped at **~8 visible rows** on load (typically 1-2 top-level groups open).
   - Start every other group and well collapsed (`open: false`).
 - **Built-in sections and tools (never duplicate):**
-  - **Grid, Rulers & X-Ray**: top-level layout guide section toggled from the header `Grid` icon; includes `Page` CSS grid detection, `Grid` / `Columns` / `Rows`, color picker with custom alpha, visibility eyeball, dock-aware `100px`-tick `Rulers` (on by default with magnetic snapping to edges, baselines, gap midpoints, and centers, plus content-relative vertical guides across docking), and **X-Ray** wireframe mode (`Grid -> X-Ray` or `Shift+O`). Opt out via `grid: false` on the declaration root.
+  - **Grid, Rulers & X-Ray**: top-level layout guide section toggled from the header `Grid` icon; includes `Page` CSS grid detection, `Grid` / `Columns` / `Rows`, color picker with custom alpha, visibility eyeball, `100px`-tick `Rulers` (on by default with magnetic snapping to edges, baselines, gap midpoints, and centers, with guides measured from the top-left of the viewport), and **X-Ray** wireframe mode (`Grid -> X-Ray` or `Shift+O`). Opt out via `grid: false` on the declaration root.
   - **Comments**: toggled from the header `Comment` icon; supports point pins, marquee areas, text-selection quotes, collapsible `Comments` list right under `Filter` / `Grid`, pin visibility eyeball, clear-all, and Copy review output.
   - **Motion**: dynamically appears when CSS `@keyframes`, WAAPI `el.animate()`, playing `<video>`, or GSAP timelines are detected on the page; provides Play/Pause, seek scrubber, time readout, and `Speed` without touching `FloatData`. Skipped if `motion: false` or if the panel declares its own `Motion` group or `playback` control.
   - **Versions**: collapsible `Versions` section with `+` save icon, active row highlight, live switching without remounting, double-click rename, `x` delete on user-saved versions, and per-page `localStorage` persistence. Never invent an ad-hoc `Version` select dropdown or `New version` button.
   - **Per-section Compare eye & Reset**: automatic 14px compare eye and reset icons beside any dirty group or `switchgroup` heading.
   - **Footer**: `Settings` toggle on the left; `Matches code` / `N changed`, compare eye and `Reset` icons when changed, and primary **Copy** on the right.
   - **Settings**: inline bottom drawer above the footbar containing collapsible `Appearance` (`Mode`, `Size`: Small / Medium / Large), `Increments` (`Scope`: Per element / Global, `Step`), and `Header` (`Grid`, `Comments`, `Filter`, `Versions`).
-  - **Native docking**: dragging the header to the left or right viewport edge docks the panel natively and pushes the page content cleanly.
+  - **Native docking**: dragging the header to the left or right viewport edge docks the panel over the page. Page content, the grid and guides stay put when you move or resize the panel.
   - Never declare your own Reset button, Compare toggle, Theme/Size switcher, Grid overlay, Comment tool, Version switcher, or Settings/Appearance group.
 
 ## 2. When to use what
+
+**Reuse the complete primitive.** A custom control means a built-in control bound to a project value. Preserve the rendered parts, styling, accessibility, keyboard handling and exact entry. For seven size levels, declare `{ type: "slider", label: "Thumbnail size", min: 1, max: 7, step: 1, value: 4, startIcon: "size-sm", endIcon: "size-lg", showValue: false }` inside a group. Map the level to layout in the application. Use the slider’s own endpoint icons and readout setting. Never draw a separate track, grip or scale marks.
 
 - **Zero-config design tools + Target vs custom `useFloatPrompt` / `floatPrompt()`:**
   - Start with zero-config (`<FloatPrompt />` or Vite plugin) for ad-hoc visual tweaking of existing DOM styles, spacing, typography, copy, comments, and rulers.
@@ -71,6 +73,7 @@ Run `npx floatprompt choose <value>` first when unsure. Otherwise match the valu
 | Multi-line copy (subhead, paragraph, body) | `textarea` | Renders stacked: label above growing field (up to 5 lines). Set `full: true` only when it sits alone directly under its own heading (for example `Content`). |
 | Image / visual preset list with upload | `image` | Preset swatches plus built-in `+` file picker. |
 | Timeline / animation scrub | `playback` | Play/pause toggle + scrub slider; `subscribe()` fires on every frame while playing. |
+| Open another view | `action` with `layout: "navigation"` | Optional `thumb` shows a square preview. Use `{ src, crop: "auto" }` for artwork surrounded by empty space. Handle navigation in `onAction`. |
 | One-shot dev action (Replay entrance, Seed data) | `action` | Wire `onAction: async (id) => ...`; returning a Promise shows a built-in spinner. |
 | Optional feature that turns off completely | `switchgroup` | Switch in the heading shows/hides child rows and stores a boolean at `values[id]`. Never use purely to collapse rows. |
 | Collapsible section of related rows | `group` | Max depth 2: top-level group -> chevron well -> rows. Never nest a well inside a well. |

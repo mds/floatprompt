@@ -165,11 +165,9 @@ test("gallery-wide primitive contracts hold on every mounted control", async () 
       const panel = tile.locator(panelSel).first()
       const wasVisible = await panel.isVisible()
       await trig.click()
-      await page.waitForTimeout(80)
-      expect(await panel.isVisible(), `${title} toggles panel`).toBe(!wasVisible)
+      await expect(panel, `${title} toggles panel`).toBeVisible({ visible: !wasVisible })
       await trig.click()
-      await page.waitForTimeout(80)
-      expect(await panel.isVisible(), `${title} restores panel`).toBe(wasVisible)
+      await expect(panel, `${title} restores panel`).toBeVisible({ visible: wasVisible })
     }
 
     // 7. Settings groups Grid, Comments, Filter, and Versions inside a collapsible Header sub-section,

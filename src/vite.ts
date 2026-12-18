@@ -1,5 +1,5 @@
 // floatprompt/vite: Vite plugin that injects the silent page client in dev and lazy-loads the live design tools on
-// local dev pages (on by default; hide or show with ?float=hide, ?float, the Hide button, or Cmd+Shift+F / Ctrl+Shift+F).
+// local dev pages (on by default; hide or show with ?float=hide, ?float, or Cmd+Shift+F / Ctrl+Shift+F).
 // Never applied during `vite build`, unless `production: true` is set.
 
 import fs from "node:fs"
@@ -59,10 +59,12 @@ function zeroConfigBoot(panelSrc: string, anyHost = false, clientSrc?: string): 
     ` var HK = Symbol.for("floatprompt.visibilityHotkey");` +
     ` var fp = new URLSearchParams(window.location.search).get("float");` +
     ` if (fp === "frame") return;` +
-    bridge +
     ` var writeHidden = function (v) { window[MEM] = v; try { if (v) localStorage.setItem(KEY, "1"); else localStorage.removeItem(KEY); } catch (e) {} };` +
     ` var syncSearch = function () { var q = window.location.search; var cur = new URLSearchParams(q).get("float"); if (window[SYNC] !== q) { window[SYNC] = q; if (cur === "hide") writeHidden(true); else if (cur !== null && cur !== "frame") writeHidden(false); } return cur; };` +
     ` var isHidden = function () { try { return localStorage.getItem(KEY) === "1"; } catch (e) { return Boolean(window[MEM]); } };` +
+    ` syncSearch();` +
+    ` if (!isHidden() && !window.__floatpromptIndicator) { var p = { set: function () {} }; p[Symbol.for("floatprompt.pendingIndicator")] = true; window.__floatpromptIndicator = p; }` +
+    bridge +
     ` if (!window[HK]) { window[HK] = true; window.addEventListener("keydown", function (k) { if (k.isComposing || k.repeat || k.altKey || !k.shiftKey || k.metaKey === k.ctrlKey || (k.key !== "f" && k.key !== "F")) return; k.preventDefault(); writeHidden(!isHidden()); window.dispatchEvent(new Event("floatprompt:reevaluate")); }, true); }` +
     ` var loading = false;` +
     ` var timer = 0;` +

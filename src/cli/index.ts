@@ -242,7 +242,7 @@ export function runUnifiedCli(
         `  hook:      ${res.wired ?? "manual (add <FloatPrompt /> or import 'floatprompt')"}`,
         `  AGENTS.md: ${res.agentsMd}`,
         ...(res.claudeMd ? [`  CLAUDE.md: ${res.claudeMd}`] : []),
-        `  skill:     ${res.skills.length ? res.skills.join(", ") : "node_modules/floatprompt/skills/floatprompt-panel"}`,
+        `  skill:     ${res.skills.length ? res.skills.join(", ") : "node_modules/floatprompt/skills/floatprompt-ui"}`,
         manual
           ? "  next:      add the hook above. See https://github.com/mds/floatprompt#manual-setup"
           : "  next:      restart your dev server if it was already running, then open your local dev URL (hide or show tools with ?float=hide and ?float).",

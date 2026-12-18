@@ -2,6 +2,7 @@
 // and for each, where it lives and what to change, its token, utility class or rule (split from cli.ts, analyzer
 // round 11).
 
+import { radiusOfCorner } from "./css-shorthands.ts"
 import { FLOATDATA_SCHEMA, type FloatData, type FloatDataValue } from "./floatdata.ts"
 import { isPadValue } from "./pad.ts"
 import { isSpringValue, springToCss } from "./spring.ts"
@@ -127,7 +128,7 @@ export function recordWords(record: FloatData): string[] {
   const folded = (v: FloatDataValue) => {
     // Keep a mode suffix separate (`padding-top@phone` folds into `padding@phone`).
     const [plain, mode] = v.id.split("@")
-    const all = SIDE_ID.exec(plain ?? "")?.[1]
+    const all = SIDE_ID.exec(plain ?? "")?.[1] ?? radiusOfCorner(plain ?? "")
     const lead = all ? byId.get(mode ? `${all}@${mode}` : all) : undefined
     return !!lead && lead.changed && sameValue(lead.page, v.page)
   }

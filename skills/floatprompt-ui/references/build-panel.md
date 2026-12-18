@@ -19,7 +19,7 @@ Run `npx floatprompt choose <value>` whenever you are unsure. Otherwise pick fro
 | 7+ plain text options, or font families | `select` | Native-style dropdown popup; supports option `groups` and `faces`. Never use `select` for icon pickers. |
 | Any color (`#hex`, `#RRGGBBAA`, `rgb`, `hsl`, `oklch`, CSS var) | `color` | Built-in color picker popover (WCAG AA/AAA contrast bar + curve + autocorrect, HSB/Hex/RGB/HSL/CSS inputs, Hue + Opacity sliders, eyedropper). Pass project color variables in `tokens` for swatches. |
 | Linear or radial multi-stop gradient | `gradient` | Linear/Radial selector, flip & 90deg rotate, draggable color stops, per-stop percentage/color list. |
-| Multi-layer CSS `box-shadow` stack | `shadows` | Drop/Inner layers, `+` add, per-layer eye toggle, remove, X/Y/Blur/Spread sliders, and color picker. |
+| Multi-layer CSS `box-shadow` stack | `shadows` | Drop/Inner layers, `+` add, per-layer eye toggle, remove, paired X/Y offset fields, Blur and Spread sliders, and color picker. |
 | Uniform or per-side CSS border / stroke | `border` | Uniform (`mode: "all"`) or per-side Top/Right/Bottom/Left (`mode: "sides"`), Solid/Dashed/Dotted style, color picker. In `sides` mode, writes valid `border-width`, `border-style`, and `border-color` CSS longhands. |
 | Strict pick from named CSS design tokens | `token` | Inline collapsible categorized CSS variable picker with swatches and resolved values; binds as `var(--name)` when wired to `target` + a standard CSS `property`. |
 | Short single-line copy (headline, CTA label, badge text) | `text` | Never use for colors, lengths, numbers, or booleans. |
@@ -58,9 +58,27 @@ Every control accepts: `id` (implicit when using an object map), `label` (plain 
   "source": "src/card.css:8"
 }
 ```
+- For a visual scale, set `startIcon` and `endIcon` using the same icons as tabs. Either icon is optional. A token or snap label occupies the start slot when present. The number stays visible by default. Set `showValue` to `false` to show just the icons and fill. Press Enter on the focused slider or double-click the right icon for exact entry.
+
+```json
+{
+  "type": "slider",
+  "label": "Thumbnail size",
+  "value": 4,
+  "min": 1,
+  "max": 7,
+  "step": 1,
+  "startIcon": "size-sm",
+  "endIcon": "size-lg",
+  "showValue": false
+}
+```
+
+- For pixel spacing driven by `panel.subscribe`, give each slider its CSS `property` (for example `column-gap` or `row-gap`) and `unit: "px"`. The Global Increments setting uses the property to snap drags and arrow keys. Leave `target` out for a callback-only control. Exact entry remains available.
 - Numeric short form allowed inside `groups`: `"radius": [12, 0, 48]` or `[12, 0, 48, 2]` (`[value, min, max, step?]`). Never put a unit string inside the tuple (use a full `slider` object when setting `unit`).
 - **Sided spacing (`padding` / `margin`):** attach `sides` as an array of 2 to 4 side slider objects (`[{ "id": "pad-top", "type": "slider", "label": "Top", ... }, ...]`) to enable All / X-Y / Each side modes.
-- **Corner radius with individual corners + `Smoothing` (`corner-shape`):** attach `sides` with 4 corner sliders (`border-top-left-radius`, `border-top-right-radius`, `border-bottom-right-radius`, `border-bottom-left-radius`) plus an optional 5th `Smoothing` slider (`property: "corner-shape"`, `min: 0`, `max: 100`, `unit: "%"`, mapping `0%` -> `round`, `60%` -> `squircle`, `100%` -> `superellipse(4)`).
+- With `labels: "icons"`, known slider properties keep their text labels. The icon sits inside the field at the leading edge. Tokens and snap names take priority.
+- **Corner radius with individual corners + `Smoothing` (`corner-shape`):** attach `sides` with 4 corner sliders (`border-top-left-radius`, `border-top-right-radius`, `border-bottom-right-radius`, `border-bottom-left-radius`) plus an optional 5th `Smoothing` slider (`property: "corner-shape"`, `min: 0`, `max: 100`, `unit: "%"`, mapping `0%` -> `round`, `60%` -> `squircle`, `100%` -> `superellipse(4)`). The Radius field reads **Mixed** whenever the four corners differ, even with the individual fields closed. Typing or scrubbing Radius sets all four corners and leaves Smoothing alone. The pink toggle shows or hides the individual fields without changing any values.
 - Every child slider in `sides` also exposes its live value as a flat key on `panel.values[sideId]`.
 - Never map a `0` value to an unrelated `:root` zero variable in `tokens`.
 
@@ -168,6 +186,7 @@ Every control accepts: `id` (implicit when using an object map), `label` (plain 
   "source": "src/hero.css:12"
 }
 ```
+- Pads, cubic curves and shadow offsets share two equal-width fields with axis labels above. Click a field to type, drag horizontally to scrub, or use the arrow keys. Escape cancels an edit.
 - Value is always `{ x, y }` (or omit `value` to use each axis's tuple default or midpoint). Running `npx floatprompt choose '{"x":50,"y":50}' --unit "%"` also emits a `pad`.
 - Configure each axis with `{ min, max, step, unit, label }` or a 3- or 4-number DialKit tuple `[value, min, max]` / `[value, min, max, step]` (never `[min, max]`). When bound to `target` + `property`, writes `${x}${unit} ${y}${unit}`.
 
@@ -184,6 +203,7 @@ Every control accepts: `id` (implicit when using an object map), `label` (plain 
 }
 ```
 - Supports Time mode (`visualDuration`, `bounce`), Physics mode (`stiffness`, `damping`, `mass`), and Cubic mode (`mode: "cubic"`, `duration`, `curve: [x1, y1, x2, y2]`; `{ "type": "easing", ... }` also expands to Cubic mode).
+- The Cubic editor groups the coordinates by control point. Each pair uses equal-width fields under the graph, with X1 and Y1 above the first pair and X2 and Y2 above the second.
 - Passes straight to Motion (`transition={values.spring}` or `springToMotion(values.spring)`), and writes CSS `linear(...)` or `cubic-bezier(...)` automatically when bound to `target` + `property` (or via `springToCss(values.spring)`).
 
 ### `gradient`
@@ -210,7 +230,7 @@ Every control accepts: `id` (implicit when using an object map), `label` (plain 
   "source": "src/card.css:8"
 }
 ```
-- Multi-layer Drop/Inner shadow stack with `+` add, per-layer visibility eye toggle, remove, X/Y/Blur/Spread sliders, and color picker.
+- Multi-layer Drop/Inner shadow stack with `+` add, per-layer visibility eye toggle, remove, paired X/Y offset fields, Blur and Spread sliders, and color picker.
 
 ### `border`
 ```json
@@ -250,6 +270,14 @@ Every control accepts: `id` (implicit when using an object map), `label` (plain 
 ```json
 { "type": "action", "label": "Replay entrance", "source": "src/motion.ts:28" }
 ```
+
+Use `layout: "navigation"` for a destination that opens on click or keyboard activation. The optional `thumb` takes an image URL, a color object, or `{ src: "/art/cover.jpg", crop: "auto" }`. A plain URL centers the image. The square is 24 × 24 by default. Set `compact: true` on a navigation action for a 14 × 14 preview. Auto crop frames color and contrast at up to 1.8× zoom. Use this for screenshots with empty margins. External or unreadable images keep the centered crop. The same options work on `choice` thumbnails. A trailing chevron appears on hover, keyboard focus and touch devices. Use `choice` when the user is setting a value.
+
+```json
+{ "type": "action", "layout": "navigation", "label": "Cover art", "thumb": "/art/cover.jpg" }
+```
+
+A group can delegate its heading’s undo button to the same `onAction` handler. For example, `reset: { action: "fitView", label: "Fit view" }` calls `onAction("fitView")` and leaves the group’s fields alone. Omit `reset` for the usual comparison and reset behavior.
 
 ### `group` (chevron well) and `switchgroup` (switch well)
 ```json
@@ -375,7 +403,7 @@ Put `versions: true` or `presets: { ... }` on individual groups when working on 
 
 ## 6. Framework rules
 
-Every integration draws **by default in development** on local addresses (`localhost`, `127.0.0.1`, `*.localhost`, top frame only), hides or shows cleanly via `?float=hide` / `?float` / the Hide button / `Cmd+Shift+F`, and compiles to a zero-DOM no-op in production builds. Never write `?float` into code, links, or tests. No CSS import is needed; FloatPrompt injects its own scoped styles. When multiple components call `floatPrompt` / `useFloatPrompt` / `createFloatPrompt` on the same page without an explicit `root`, they automatically share one floating FloatPrompt (each component keeps its own scoped `values`, `subscribe`, and `onAction`; pass `{ standalone: true }` to opt out).
+Every integration draws **by default in development** on local addresses (`localhost`, `127.0.0.1`, `*.localhost`, top frame only), hides or shows cleanly via `?float=hide` / `?float` / `Cmd+Shift+F`, and compiles to a zero-DOM no-op in production builds. Never write `?float` into code, links, or tests. No CSS import is needed; FloatPrompt injects its own scoped styles. When multiple components call `floatPrompt` / `useFloatPrompt` / `createFloatPrompt` on the same page without an explicit `root`, they automatically share one floating FloatPrompt (each component keeps its own scoped `values`, `subscribe`, and `onAction`; pass `{ standalone: true }` to opt out).
 
 - **Standalone `floatPrompt()` defaults:** Standalone `floatPrompt("name", declaration)` calls (plain HTML or vanilla ESM) must include `header: true`, `pick: true`, and `foot: { count: 0 }` in the declaration to render a full floating panel.
 - **Framework hook defaults:** `useFloatPrompt` (`floatprompt/react`, `floatprompt/next`, `floatprompt/vue`) and `createFloatPrompt` (`floatprompt/svelte`, `floatprompt/solid`) automatically add `header: true`, `pick: true`, and `foot: { count: 0 }` whenever `header` is omitted and no `root` is passed, and cleanly replace any zero-config `<FloatPrompt />` shell on that page.

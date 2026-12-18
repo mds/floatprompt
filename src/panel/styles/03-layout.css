@@ -121,7 +121,7 @@
   top: calc(-1 * var(--fp-line-space) - 2 * var(--fp-line-width));
 }
 [data-floatprompt] .floatprompt-band[data-end="open"] { padding-bottom: var(--fp-line-above); }
-[data-floatprompt] .floatprompt-band[data-last][data-end="closed"] { padding-bottom: var(--fp-edge-y); }
+[data-floatprompt] .floatprompt-band[data-last] { padding-bottom: var(--fp-edge-y); }
 [data-floatprompt] .floatprompt-band[data-first][data-start="closed"] { padding-top: var(--fp-edge-y); }
 [data-floatprompt] .floatprompt-band[data-first][data-start="open"] { padding-top: var(--fp-line-above); }
 /* Filter bar spacing: 4px above (8px total under header) and 8px below. */
@@ -132,7 +132,7 @@
 }
 
 /* A stack that opens: a group's panel and a well's body. The 2px above its first row binds children to their heading,
-   and its tail carries the space above the next line or edge. */
+   and its tail carries the space above the next divider. */
 [data-floatprompt] .floatprompt-stack { display: flex; flex-direction: column; gap: var(--fp-gap); padding-top: var(--fp-stack-top); padding-left: var(--fp-indent); }
 /* 4px left text inset inside the 8px divider lines: H1 headings start at 12px under the ghost's ink, depth 1 at 20px
    (+8px), depth 2 at 28px (+8px), while --fp-live-col subtracts --fp-text-inset so every control stays locked on the
@@ -146,7 +146,6 @@
 [data-floatprompt] .floatprompt-stack[data-tail="line"] { padding-bottom: var(--fp-open-step); }
 [data-floatprompt] .floatprompt-stack[data-tail="closed-line"] { padding-bottom: var(--fp-gap); }
 [data-floatprompt] .floatprompt-stack[data-tail="well-line"] { padding-bottom: var(--fp-open-step-well); }
-[data-floatprompt] .floatprompt-stack[data-tail="edge"] { padding-bottom: var(--fp-open-step-edge); }
 /* Rows never shrink while a group expands or collapses. */
 [data-floatprompt] :is(.floatprompt-stack, .floatprompt-band) > *,
 [data-floatprompt] .floatprompt-buttonbox > * { flex-shrink: 0; }
@@ -261,14 +260,15 @@
 [data-floatprompt] [data-depth="3"] { --fp-row-col: var(--fp-label-col-3); }
 [data-floatprompt] [data-depth="4"] { --fp-row-col: var(--fp-label-col-4); }
 [data-floatprompt] .floatprompt-row[data-full] { grid-template-columns: minmax(0, 1fr); }
-/* Labeled multi-line text stacks its label above a full-width textarea. */
+/* Stacked labels sit one gap from their field and two gaps from adjacent controls. */
 [data-floatprompt] .floatprompt-row[data-stacked] {
   grid-template-columns: minmax(0, 1fr);
   row-gap: var(--fp-gap);
   align-items: start;
 }
-[data-floatprompt] .floatprompt-row[data-stacked] > .floatprompt-label { height: var(--fp-list-heading); }
-[data-floatprompt] .floatprompt-row[data-stacked]:not(:last-child) { margin-bottom: var(--fp-gap); }
+[data-floatprompt] .floatprompt-row[data-stacked] > .floatprompt-label { height: var(--fp-line-height); }
+[data-floatprompt] .floatprompt-row[data-stacked] + *,
+[data-floatprompt] * + .floatprompt-row[data-stacked] { margin-top: var(--fp-gap); }
 /* An all-around value with per-side controls: the toggle sits in a third column on the icon line, and the side rows
    stack below it with the standard 4px row gap. */
 /* The toggle at a row's end sits one row gap (4px) from its field; the label column takes the remainder so the field
@@ -281,6 +281,7 @@
 [data-floatprompt] :is(.floatprompt-sides, .floatprompt-sides-all, .floatprompt-sides-axes)[hidden] { display: none; }
 [data-floatprompt] .floatprompt-row[data-row="switch"] { grid-template-columns: minmax(0, 1fr) auto; }
 [data-floatprompt] .floatprompt-row[data-align="top"] { align-items: start; }
+[data-floatprompt] .floatprompt-row[data-align="bottom"] { align-items: end; }
 [data-floatprompt] .floatprompt-row[data-dimmed] { opacity: var(--fp-dimmed); }
 [data-floatprompt] :is(floatprompt-select, floatprompt-number-input, floatprompt-tooltip) { display: contents; }
 

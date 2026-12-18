@@ -6,14 +6,12 @@
 // - data-start, data-end: "open" when the band starts or ends with rows of controls, "closed" for a closed band
 //   (a heading, a switch row, a hint, a notice, the header). A group band is always closed at its own edges; the
 //   space its open rows need lives inside its collapsible panel.
-// - data-first, data-last: next to the panel's edge, which works like a line.
+// - data-first, data-last: next to the panel edge, where only the band supplies padding.
 // On each stack that opens (a group's panel, a well's body): data-tail, the space it adds after its last open row:
-// "line" (to a line), "edge" (to the panel's edge) or "none" (it ends closed, in a well that carries its own, or it is
-// a well's body with more of its stack below). Wells have no lines: a well sits in its stack like a row, and only the
-// last well's body carries the space its stack ends with so it folds away with the well.
+// Only internal dividers need extra space. The last well carries its own share so it folds away with the well.
 
 type Tone = "open" | "closed"
-type Tail = "line" | "edge" | "closed-line" | "well-line" | "none"
+type Tail = "line" | "closed-line" | "well-line" | "none"
 
 const isWell = (el: Element): boolean => el.classList.contains("floatprompt-well")
 const visible = (el: Element): boolean => !(el as HTMLElement).hidden
@@ -28,8 +26,8 @@ function items(stack: Element): Element[] {
 const wellBody = (well: Element): HTMLElement | null =>
   well.querySelector(":scope > floatprompt-collapsible-panel, :scope > .floatprompt-wellbody") as HTMLElement | null
 
-/** Stamps a stack's wells and its tail. `outer` is where the stack's end meets: a line, the panel's edge, or more of
- * an outer stack ("none"). An open section above a solid line adds 4px ("closed-line", 8px total) even when it ends in
+/** Stamps a stack's wells and its tail. `outer` is where the stack's end meets: a divider or a uniform outer inset.
+ * An open section above a solid line adds 4px ("closed-line", 8px total) even when it ends in
  * a closed sub-group or switch row, and an open last well adds the remaining 4px ("well-line", 12px total). */
 function stampStack(stack: HTMLElement, outer: Tail, opens: boolean): void {
   const list = items(stack)
@@ -65,7 +63,7 @@ export function stampBands(surface: HTMLElement): void {
     band.toggleAttribute("data-last", !next)
     // No line between the header (or a filter band under it) and the band below; a line between every other two.
     band.dataset.line = !prev ? "none" : header || prev.dataset.kind === "header" || prev.hasAttribute("data-filter-band") ? "hidden" : "solid"
-    const outer: Tail = next ? "line" : "edge"
+    const outer: Tail = next ? "line" : "none"
     // A group, Settings flyout band, and any folding band are closed at their own edges.
     if (band.dataset.kind === "group" || band.dataset.kind === "settings" || band.hasAttribute("data-fold")) {
       band.dataset.start = "closed"

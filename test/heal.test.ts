@@ -4,6 +4,30 @@ import { describe, expect, it } from "vitest"
 import { checkDeclaration, healDeclaration } from "../src/panel/index.ts"
 
 describe("runtime declaration auto-healing", () => {
+  it("accepts navigation previews and custom section resets, including after repairs", () => {
+    const reset = { action: "fit", label: "Fit view" }
+    const open = { type: "action", layout: "navigation", compact: true, label: "Open art", thumb: "/cover.png" }
+    const groups = [{ label: "Art", reset, controls: { open } }]
+    expect(checkDeclaration({ groups })).toEqual([])
+    const preview = (crop: string) => ({ controls: { open: { ...open, thumb: { src: "/cover.png", crop } } } })
+    expect(checkDeclaration(preview("auto"))).toEqual([])
+    expect(checkDeclaration(preview("unknown")).length).toBeGreaterThan(0)
+    expect(healDeclaration({ groups: [{ ...groups[0], controls: { open: { ...open, extra: true } } }] }).declaration.groups).toEqual(groups)
+    expect(checkDeclaration({ groups: [{ ...groups[0], reset: { action: "fit" } }] }).length).toBeGreaterThan(0)
+    expect(checkDeclaration({ controls: { open: { type: "action", thumb: "/cover.png" } } }).length).toBeGreaterThan(0)
+  })
+
+  it("preserves slider endpoints and the readout preference when repairing other keys", () => {
+    const size = { type: "slider", value: 4, min: 1, max: 7, step: 1, startIcon: "size-sm", endIcon: "size-lg", showValue: false }
+    expect(checkDeclaration({ controls: { size } })).toEqual([])
+    const result = healDeclaration({ controls: { size: { ...size, extra: true } } })
+    expect(result.problems).toEqual([])
+    expect(result.declaration.controls).toEqual({ size })
+    for (const bad of [{ startIcon: 1 }, { endIcon: true }, { showValue: "false" }]) {
+      expect(checkDeclaration({ controls: { size: { ...size, ...bad } } }).length).toBeGreaterThan(0)
+    }
+  })
+
   it("heals 3+ text tabs to choice and 7+ text tabs to select", () => {
     const three = healDeclaration({
       groups: [

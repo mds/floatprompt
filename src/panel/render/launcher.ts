@@ -207,7 +207,7 @@ export function createLauncher(target: HTMLElement, theme: string, startOpen = t
   defineMove()
   const closedAttrs = startOpen ? "" : " data-collapsed data-chip"
   const popoverAttrs = startOpen ? " default-open" : ""
-  const contentAttrs = startOpen ? "" : " data-collapsed"
+  const contentAttrs = startOpen ? "" : " data-collapsed hidden"
   const markup =
     `<${MOVE_TAG} class="${PANEL_UI_CLASS}" data-floatprompt="launcher"${attr("data-theme", theme === "light" ? "light" : "dark")} label="FloatPrompt" data-instant${closedAttrs}>` +
     `<floatprompt-popover modal="false" dismissible="false"${popoverAttrs}>${chipMarkup()}` +

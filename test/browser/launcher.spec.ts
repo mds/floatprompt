@@ -534,31 +534,40 @@ test("loaded twice, it still draws one ghost per spot, registers each part once,
         const step = (k: number) => (k ? requestAnimationFrame(() => step(k - 1)) : r())
         step(n)
       })
-      // The ghost holds still while FloatPrompt only answers, moves every frame while it records (ghost.ts), and stops
-      // once the panel is destroyed.
+      // The ghost holds still while FloatPrompt only answers, moves every frame while it records (ghost.ts),
+      // eases gently back to rest without replacing its SVG when recording ends, and stops immediately on destroy.
       const still0 = w.panel.launcher.querySelector(".ghost-live path.gb")?.getAttribute("d")
       await frames(3)
       const still = w.panel.launcher.querySelector(".ghost-live path.gb")?.getAttribute("d") === still0
-      ;(w.panel as unknown as { setStatus: (s: string) => void }).setStatus("recording")
+      const setStatus = (s: string) => (w.panel as unknown as { setStatus: (s: string) => void }).setStatus(s)
+      setStatus("recording")
       const body = w.panel.launcher.querySelector(".ghost-live path.gb")
       const d0 = body?.getAttribute("d")
-      await frames(3)
+      await frames(10)
       const moving = still && body?.getAttribute("d") !== d0
+      setStatus("connected")
+      const sameNode = w.panel.launcher.querySelector(".ghost-live path.gb") === body
+      const dStop0 = body?.getAttribute("d")
+      await frames(4)
+      const easingOut = sameNode && body?.getAttribute("d") !== dStop0 && body?.getAttribute("d") !== still0
+      setStatus("recording")
+      await frames(3)
       second.destroy()
       w.panel.destroy()
-      // A frame already asked for still draws once; none after it.
+      // Destroy cancels rAF immediately; nothing draws after it.
       await frames(2)
       const d1 = body?.getAttribute("d")
       await frames(5)
       const stopped = body?.getAttribute("d") === d1
       const gone = document.querySelectorAll("floatprompt-move").length
-      return { ids, counts, gone, unique: new Set(ids).size === ids.length, moving, stopped, defined: Boolean(customElements.get("floatprompt-move")) }
+      return { ids, counts, gone, unique: new Set(ids).size === ids.length, moving, easingOut, stopped, defined: Boolean(customElements.get("floatprompt-move")) }
     })
     console.log(`twice: ${JSON.stringify(result)}`)
     expect(result.counts).toEqual([1, 1])
     expect(result.unique).toBe(true)
     expect(result.gone).toBe(0)
     expect(result.moving, "the ghost moves").toBe(true)
+    expect(result.easingOut, "stopping recording eases the ghost gently down instead of snapping").toBe(true)
     expect(result.stopped, "and stops when its panel goes").toBe(true)
     expect(result.defined).toBe(true)
     expect(errors, "no part registered twice").toEqual([])
@@ -1561,4 +1570,135 @@ test("undocking an auto-sized panel shrinks smoothly with zero height bounce or 
     }
     expect(errors).toEqual([])
   })
+})
+
+test("open and close keep the header locked behind the ghost, keep stroke and shadow continuous, and never pulse after a displaced close", async () => {
+  await withPage(
+    async (page, errors) => {
+      const STUDIO = {
+        panel: "Studio",
+        header: true,
+        status: "connected",
+        groups: [
+          { label: "Hero", open: false, controls: { title: { type: "slider", label: "Size", value: 48, min: 24, max: 72, unit: "px" } } },
+          { label: "Cards", open: false, controls: { gap: { type: "slider", label: "Gap", value: 20, min: 0, max: 48, unit: "px" } } },
+          {
+            label: "Page",
+            open: true,
+            controls: {
+              maxW: { type: "slider", label: "Max width", value: 1040, min: 640, max: 1440 },
+              bg: { type: "color", label: "Background", value: "#FFFFFF" },
+              text: { type: "color", label: "Text", value: "#1A1A1A" },
+              cta: { type: "switch", label: "Nav CTA", value: true },
+            },
+          },
+        ],
+        foot: { count: 0 },
+      }
+
+      const sampleFrames = async (action: () => Promise<void>) => {
+        await page.evaluate(() => {
+          const L = (window as unknown as { panel: { launcher: HTMLElement } }).panel.launcher
+          const C = L.querySelector<HTMLElement>("[data-floatprompt][data-header]")!
+          const chip = L.querySelector<HTMLElement>(".floatprompt-chip")!
+          const G = L.querySelector<HTMLElement>(".floatprompt-ghost")!
+          const H = L.querySelector<HTMLElement>('.floatprompt-band[data-kind="header"]')!
+          const frames: Array<{
+            chip: boolean
+            hidden: boolean
+            starting: boolean
+            lbDisp: string
+            lbTop: number
+            lbShadow: string
+            cbShadow: string
+            cbWidth: number
+            ghostInHeader: boolean
+            gy: number
+          }> = []
+          ;(window as unknown as { __chrome: typeof frames }).__chrome = frames
+          const t0 = performance.now()
+          const snap = () => {
+            const lb = getComputedStyle(L, "::before")
+            const cb = getComputedStyle(chip, "::before")
+            const gr = G.getBoundingClientRect()
+            const hr = H.getBoundingClientRect()
+            const gx = gr.x + gr.width / 2
+            const gy = gr.y + gr.height / 2
+            const isHidden = Boolean(C.hidden)
+            const ghostInHeader = isHidden || (gx >= hr.left - 1 && gx <= hr.right + 1 && gy >= hr.top - 1 && gy <= hr.bottom + 1)
+            frames.push({
+              chip: L.hasAttribute("data-chip"),
+              hidden: isHidden,
+              starting: C.hasAttribute("data-starting-style"),
+              lbDisp: lb.display,
+              lbTop: parseFloat(lb.top) || 0,
+              lbShadow: lb.boxShadow,
+              cbShadow: cb.boxShadow,
+              cbWidth: parseFloat(cb.width) || 0,
+              ghostInHeader,
+              gy,
+            })
+          }
+          snap()
+          const tick = () => {
+            snap()
+            if (performance.now() - t0 < 300) requestAnimationFrame(tick)
+          }
+          requestAnimationFrame(tick)
+        })
+        await action()
+        await page.waitForTimeout(350)
+        return page.evaluate(
+          () =>
+            (window as unknown as {
+              __chrome: Array<{
+                chip: boolean
+                hidden: boolean
+                starting: boolean
+                lbDisp: string
+                lbTop: number
+                lbShadow: string
+                cbShadow: string
+                cbWidth: number
+                ghostInHeader: boolean
+                gy: number
+              }>
+            }).__chrome,
+        )
+      }
+
+      for (const corner of ["bottom-left", "top-left", "bottom-right"] as const) {
+        await draw(page, STUDIO, corner, "light", FREE)
+        await still(page)
+
+        const closeFrames = await sampleFrames(() => page.locator(".floatprompt-ghost").click())
+        // Every frame must draw a 1px stroke + shadow (either via launcher::before while shown or chip::before once closed),
+        // and the ghost must stay inside the solid header band on every visible frame.
+        expect(
+          closeFrames.every((f) => (f.chip ? f.cbShadow.includes("0px 0px 0px 1px") : f.lbDisp !== "none" && f.lbShadow.includes("0px 0px 0px 1px"))),
+          `${corner} close: continuous 1px stroke and shadow`,
+        ).toBe(true)
+        expect(closeFrames.every((f) => f.ghostInHeader), `${corner} close: ghost stays inside solid header band`).toBe(true)
+        if (corner === "bottom-left" || corner === "bottom-right") {
+          const closedWidths = closeFrames.filter((f) => f.chip).map((f) => f.cbWidth)
+          expect(closedWidths.length).toBeGreaterThan(0)
+          expect(Math.max(...closedWidths), `${corner} close: no post-close hover pulse`).toBeCloseTo(GROUND, 0)
+        }
+
+        const openFrames = await sampleFrames(() => page.locator(".floatprompt-ghost").click())
+        expect(
+          openFrames.every((f) => (f.chip ? f.cbShadow.includes("0px 0px 0px 1px") : f.lbDisp !== "none" && f.lbShadow.includes("0px 0px 0px 1px"))),
+          `${corner} open: continuous 1px stroke and shadow`,
+        ).toBe(true)
+        expect(openFrames.every((f) => f.ghostInHeader), `${corner} open: ghost stays inside solid header band`).toBe(true)
+        // Starting frame of a bottom open must launch launcher::before from the bottom chip (top > 100px), not top: 0.
+        if (corner === "bottom-left" || corner === "bottom-right") {
+          const startFrame = openFrames.find((f) => f.starting)
+          if (startFrame) expect(startFrame.lbTop, `${corner} open: shell starts at bottom chip`).toBeGreaterThan(100)
+        }
+      }
+      expect(errors).toEqual([])
+    },
+    { theme: "light" },
+  )
 })

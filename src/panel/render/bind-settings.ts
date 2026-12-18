@@ -2,7 +2,6 @@
 // and page Grid overlay (regular px grid or live CSS display:grid tracks).
 
 import { detectPageGrid, matchesPageGrid, startGrid } from "../grid.ts"
-import { setToolsHidden } from "../gate.ts"
 import { keepIncrements, nearestStop, nextStop, stepOf, type IncrementSettings } from "../increments.ts"
 import { applyOverlayTargeting, PICK_OUTLINE, PICK_SELECTION } from "../pick.ts"
 import { GRIPS_OUTLINE } from "../grips.ts"
@@ -164,13 +163,6 @@ export function bindSettings(opts: BindSettingsOptions): SettingsBinding {
       settingsToggle?.querySelector<HTMLElement>("button")?.focus()
     })
   }
-  const hideToolsBtn = inlineDrawer?.querySelector<HTMLElement>("[data-hide-tools-box]") ?? inlineDrawer?.querySelector<HTMLElement>("[data-hide-tools]") ?? null
-  if (hideToolsBtn) {
-    listen(hideToolsBtn, hideToolsBtn.localName === "floatprompt-button" ? "action" : "click", () => {
-      setToolsHidden(win, true)
-    })
-  }
-
   if (inlineDrawer) {
     listen(
       win ?? doc,
@@ -326,6 +318,7 @@ export function bindSettings(opts: BindSettingsOptions): SettingsBinding {
     surface.querySelector<T>(`[data-id="${id}"]`) ?? scope.querySelector<T>(`[data-id="${id}"]`)
 
   const gridPageSwitch = findGridEl<SwitchEl>(SETTINGS_IDS.gridPage)
+  const gridEye = findGridEl<HTMLElementTagNameMap["floatprompt-toggle"]>(SETTINGS_IDS.gridEye)
   const gridType = findGridEl<HTMLElement>(SETTINGS_IDS.gridType)
   const gridColor = findGridEl<HTMLElement>(SETTINGS_IDS.gridColor)
   const gridCustomColor = findGridEl<HTMLElement>(SETTINGS_IDS.gridCustomColor)
@@ -640,10 +633,17 @@ export function bindSettings(opts: BindSettingsOptions): SettingsBinding {
       const on = detailOf(e).value === true
       if (on) {
         const detected = detectPageGrid(doc)
-        if (!detected) return
+        // A breakpoint may have removed the layout since this row was drawn.
+        if (!detected) {
+          // Let the switch finish committing the click before resetting its checked state.
+          queueMicrotask(syncPageGrid)
+          return
+        }
         if (!matchesPageGrid(grid, detected)) customGrid = gridLayoutOf(grid)
         pageMode = true
         applyGridLayout(detected, true)
+        // An explicit request to see the page grid also reveals a hidden overlay.
+        if (grid.gridHidden) gridEye?.api?.setPressed?.(false)
       } else {
         pageMode = false
         applyGridLayout(customGrid, false)
@@ -651,7 +651,6 @@ export function bindSettings(opts: BindSettingsOptions): SettingsBinding {
     })
   }
 
-  const gridEye = findGridEl<HTMLElement>(SETTINGS_IDS.gridEye)
   if (gridEye) {
     const eyeBtn = gridEye.querySelector<HTMLButtonElement>("button")
     const eyeTip = gridEye.closest("floatprompt-tooltip")?.querySelector<HTMLElement>(".floatprompt-tip")

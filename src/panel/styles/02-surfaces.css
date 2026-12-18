@@ -18,17 +18,20 @@
 [data-floatprompt="launcher"][data-dock] .floatprompt-surface {
   max-width: calc(100vw / var(--fp-scale, 1));
 }
-/* A panel with a header is the launcher's content, and clips for its chip, which would cut a box shadow, so its shadow
-   is a drop shadow on the launcher that follows the clip, the chip's too. The clip is the content's own
-   transition, so UI SDK keeps it shown until the close ends. */
+/* A panel with a header is the launcher's content and clips down to its chip. Its floating shadow and light-mode outer
+   ring live on the launcher's ::before shell (outside the clip) and morph in lockstep with the clip so stroke and
+   shadow never disappear or jump on open and close. The clip is the content's own transition, so UI SDK keeps it shown
+   until the close ends. */
 [data-floatprompt][data-header] {
   position: relative;
+  background: var(--fp-surface);
   clip-path: inset(0 round var(--fp-radius));
   transition: clip-path var(--fp-t) var(--fp-ease);
 }
 [data-floatprompt][data-header] .floatprompt-surface { box-shadow: none; }
 /* Subtle 1px white 5% inset rim all around the dark panel: painted on an overlay above
-   sticky header/foot bands so scrolling or pinned backdrops never cover the top or bottom edge. */
+   sticky header/foot bands so scrolling or pinned backdrops never cover the top or bottom edge.
+   On the launcher, its inset and radius follow the clip so all four sides stay crisp while morphing. */
 [data-floatprompt][data-header]::after,
 [data-floatprompt]:not([data-header]) > .floatprompt-surface::after {
   position: absolute;
@@ -38,6 +41,18 @@
   box-shadow: var(--fp-surface-edge);
   pointer-events: none;
   content: "";
+}
+[data-floatprompt][data-header]::after {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  transition:
+    top var(--fp-t) var(--fp-ease),
+    right var(--fp-t) var(--fp-ease),
+    bottom var(--fp-t) var(--fp-ease),
+    left var(--fp-t) var(--fp-ease),
+    border-radius var(--fp-t) var(--fp-ease);
 }
 /* The indicator alone: the header in a compact card sized to its content. */
 [data-floatprompt][data-alone] .floatprompt-surface { width: max-content; }
@@ -83,6 +98,7 @@
   width: var(--fp-tab-icon-size);
   height: var(--fp-tab-icon-size);
 }
+[data-floatprompt] .floatprompt-slider-icon > svg,
 [data-floatprompt] [data-slot="segmented-control-item"] > svg {
   width: var(--fp-tab-icon-size);
   height: var(--fp-tab-icon-size);
@@ -176,24 +192,69 @@
 /* The launcher: fixed in a corner of the viewport, 16px in, matching the page client's ghost inset. A drag carries it
    by --fp-live-move-x and -y (floatprompt-move); on release it settles into its corner on the panel's curve. */
 [data-floatprompt="launcher"] {
+  --fp-shell-radius: calc(var(--fp-radius) * var(--fp-scale, 1));
+  --fp-shell-chip-radius: calc(var(--fp-live-chip-corner, var(--fp-chip-corner)) * var(--fp-scale, 1));
   position: fixed;
+  top: var(--fp-launcher-inset);
+  left: var(--fp-launcher-inset);
   margin: 0;
   z-index: var(--fp-launcher-layer);
   pointer-events: auto !important;
   translate: var(--fp-live-move-x, 0) var(--fp-live-move-y, 0);
-  filter: var(--fp-drop-shadow);
 }
-[data-floatprompt="launcher"]:not([data-collapsed], [data-dock]) {
-  border-radius: var(--fp-radius);
-  box-shadow: var(--fp-launcher-edge);
+/* Unified floating chrome shell behind the clipped panel: carries the panel's surface fill, elevation shadow, and
+   light-mode 1px outer ring, morphing smoothly between the full panel and the exact closed chip circle on every frame
+   so stroke and shadow never vanish, pop, or double up at handoff. */
+[data-floatprompt="launcher"]::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: -1;
+  border-radius: var(--fp-shell-radius);
+  background: var(--fp-surface);
+  box-shadow: var(--fp-launcher-shadow);
+  pointer-events: none;
+  transition:
+    top var(--fp-t) var(--fp-ease),
+    right var(--fp-t) var(--fp-ease),
+    bottom var(--fp-t) var(--fp-ease),
+    left var(--fp-t) var(--fp-ease),
+    border-radius var(--fp-t) var(--fp-ease),
+    box-shadow var(--fp-t) var(--fp-ease);
+  content: "";
 }
-[data-floatprompt="launcher"] { top: var(--fp-launcher-inset); left: var(--fp-launcher-inset); }
+[data-floatprompt="launcher"]:is([data-chip], [data-dock])::before { display: none; }
+[data-floatprompt="launcher"]:is(:not([data-instant]):has(> floatprompt-popover > [data-starting-style]), :has(> floatprompt-popover > [data-closed]))::before {
+  top: calc(var(--fp-live-chip-y, 0px) + var(--fp-live-chip-top, 2px) * var(--fp-scale, 1));
+  right: calc(100% - var(--fp-live-chip-x, 0px) - (var(--fp-live-chip-left, 2px) + var(--fp-live-chip-size, 28px)) * var(--fp-scale, 1));
+  bottom: calc(100% - var(--fp-live-chip-y, 0px) - (var(--fp-live-chip-top, 2px) + var(--fp-live-chip-size, 28px)) * var(--fp-scale, 1));
+  left: calc(var(--fp-live-chip-x, 0px) + var(--fp-live-chip-left, 2px) * var(--fp-scale, 1));
+  border-radius: var(--fp-shell-chip-radius);
+  box-shadow: var(--fp-chip-shadow);
+}
+/* Nothing should ever transition into the starting-style frame; transitions begin once data-starting-style comes off. */
+[data-floatprompt="launcher"]:not([data-instant]):has(> floatprompt-popover > [data-starting-style])::before,
+[data-floatprompt="launcher"]:not([data-instant]) > floatprompt-popover > [data-floatprompt][data-header][data-starting-style],
+[data-floatprompt="launcher"]:not([data-instant]) > floatprompt-popover > [data-floatprompt][data-header][data-starting-style]::after,
+[data-floatprompt="launcher"]:not([data-instant]) > floatprompt-popover > [data-floatprompt][data-header][data-starting-style] > .floatprompt-scroller {
+  transition: none;
+}
 [data-floatprompt="launcher"][data-settling] { transition: translate var(--fp-t) var(--fp-ease); }
 /* Its first show is at once, as the page client's (launcher.ts): no motion until its first frames are drawn. */
-[data-floatprompt="launcher"][data-instant], [data-floatprompt="launcher"][data-instant] * { transition: none !important; }
+[data-floatprompt="launcher"][data-instant],
+[data-floatprompt="launcher"][data-instant]::before,
+[data-floatprompt="launcher"][data-instant] *,
+[data-floatprompt="launcher"][data-instant] *::before,
+[data-floatprompt="launcher"][data-instant] *::after { transition: none !important; }
 /* While dragging, the panel turns to face its new corner at once as the handle crosses the middle (floatprompt-move):
    nothing in it slides, so the ghost stays under the pointer. */
-[data-floatprompt="launcher"][data-dragging], [data-floatprompt="launcher"][data-dragging] * { transition: none !important; }
+[data-floatprompt="launcher"][data-dragging],
+[data-floatprompt="launcher"][data-dragging]::before,
+[data-floatprompt="launcher"][data-dragging] *,
+[data-floatprompt="launcher"][data-dragging] *::before,
+[data-floatprompt="launcher"][data-dragging] *::after { transition: none !important; }
 
 /* The open panel's edges and corners, for sizing it (move.ts): an invisible 8px strip along each side (4px outside,
    4px inside) and a 12px square at each corner, cursor-only with no visible grip pill. */
@@ -314,10 +375,10 @@ html[data-floatprompt-dock-resize], html[data-floatprompt-dock-resize] * { user-
   --fp-live-chip-top: calc(var(--fp-chip-box) / 2 + var(--fp-live-ghost-y) - var(--fp-live-chip-size) / 2);
   --fp-live-chip-corner: calc(var(--fp-live-chip-size) / 2);
 }
-[data-floatprompt="launcher"]:not([data-dragging], [data-settling]):is(:not([data-displaced]), :not([data-instant]):has(> floatprompt-popover > [data-starting-style])):has(.floatprompt-chip:hover) {
+[data-floatprompt="launcher"]:not([data-dragging], [data-settling], [data-just-closed]):is(:not([data-displaced]), :not([data-instant]):has(> floatprompt-popover > [data-starting-style])):has(.floatprompt-chip:hover) {
   --fp-live-chip-size: var(--fp-chip-hover);
 }
-[data-floatprompt="launcher"][data-in-place]:not([data-dragging], [data-settling], [data-displaced]):has(.floatprompt-chip:hover) {
+[data-floatprompt="launcher"][data-in-place]:not([data-dragging], [data-settling], [data-displaced], [data-just-closed]):has(.floatprompt-chip:hover) {
   --fp-live-ghost-x: var(--fp-ghost-left);
   --fp-live-ghost-y: var(--fp-ghost-top);
 }
@@ -383,7 +444,9 @@ html[data-floatprompt-dock-resize], html[data-floatprompt-dock-resize] * { user-
 
 /* Closing, the panel clips down to the chip in its corner; opening grows back from it. UI SDK marks the first frame of
    an open and the whole close (data-starting-style, data-closed), and waits for this clip before hiding the panel. The
-   launcher's first show (data-instant) starts open, with no first frame at the chip. */
+   launcher's first show (data-instant) starts open, with no first frame at the chip.
+   The scroll area translates with the chip origin so the solid sticky header always travels locked behind the ghost
+   and panel content never passes underneath or above the ghost during open or close. */
 [data-floatprompt][data-header]:is([data-floatprompt="launcher"]:not([data-instant]) [data-starting-style], [data-closed]) {
   clip-path: inset(
     max(0px, calc(var(--fp-live-chip-y, 0px) / var(--fp-scale, 1) + var(--fp-live-chip-top, 2px)))
@@ -393,5 +456,27 @@ html[data-floatprompt-dock-resize], html[data-floatprompt-dock-resize] * { user-
     round var(--fp-live-chip-corner, var(--fp-chip-corner))
   );
 }
-[data-floatprompt][data-collapsed] :is(.floatprompt-status, .floatprompt-modes) { opacity: 0; }
+[data-floatprompt][data-header]:is([data-floatprompt="launcher"]:not([data-instant]) [data-starting-style], [data-closed])::after {
+  top: max(0px, calc(var(--fp-live-chip-y, 0px) / var(--fp-scale, 1) + var(--fp-live-chip-top, 2px)));
+  right: max(0px, calc(100% - var(--fp-live-chip-x, 0px) / var(--fp-scale, 1) - var(--fp-live-chip-left, 2px) - var(--fp-live-chip-size, 28px)));
+  bottom: max(0px, calc(100% - var(--fp-live-chip-y, 0px) / var(--fp-scale, 1) - var(--fp-live-chip-top, 2px) - var(--fp-live-chip-size, 28px)));
+  left: max(0px, calc(var(--fp-live-chip-x, 0px) / var(--fp-scale, 1) + var(--fp-live-chip-left, 2px)));
+  border-radius: var(--fp-live-chip-corner);
+}
+[data-floatprompt="launcher"] > floatprompt-popover > [data-floatprompt][data-header] > .floatprompt-scroller {
+  transition: transform var(--fp-t) var(--fp-ease);
+}
+[data-floatprompt="launcher"]:not([data-instant]) > floatprompt-popover > [data-floatprompt][data-header][data-starting-style] > .floatprompt-scroller,
+[data-floatprompt="launcher"] > floatprompt-popover > [data-floatprompt][data-header][data-closed] > .floatprompt-scroller {
+  transform: translate(
+    calc(var(--fp-live-chip-x, 0px) / var(--fp-scale, 1)),
+    calc(var(--fp-live-chip-y, 0px) / var(--fp-scale, 1))
+  );
+}
+[data-floatprompt][data-header] :is(.floatprompt-status, .floatprompt-modes) {
+  transition: opacity var(--fp-t) var(--fp-ease);
+}
+[data-floatprompt][data-header]:is([data-collapsed], [data-floatprompt="launcher"]:not([data-instant]) [data-starting-style]) :is(.floatprompt-status, .floatprompt-modes) {
+  opacity: 0;
+}
 

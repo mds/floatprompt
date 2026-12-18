@@ -101,7 +101,7 @@ describe("on and off (DialKit model)", () => {
     expect(store.get(HIDDEN_KEY)).toBe("1")
     expect(pagePlace(w1)?.hidden).toBe(true)
 
-    // Toggling via hotkey or button works on the same ?float=hide URL without mutating location.
+    // Toggling via hotkey works on the same ?float=hide URL without mutating location.
     expect(toggleToolsHidden(w1)).toBe(false)
     expect(store.get(HIDDEN_KEY)).toBeUndefined()
     expect(isToolsHidden(w1)).toBe(false)
