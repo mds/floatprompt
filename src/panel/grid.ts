@@ -4,6 +4,7 @@
 // data-floatprompt-overlay so captures ignore it.
 
 import { bindDrag } from "@ui-sdk/core"
+import { OWN, PICKABLE } from "./bind.ts"
 import { isOwn } from "./pick.ts"
 import { PANEL_UI_CLASS } from "./gate.ts"
 import type { GridAlign, GridGuide, GridSettings } from "./settings.ts"
@@ -44,6 +45,21 @@ export function snapGuidePosition(
 }
 
 /**
+ * The page's own elements in document order: the same set as filtering every element with isOwn. Passes over a whole
+ * panel at its root instead of climbing from each of its parts, which adds up on a page that holds many panels.
+ */
+function* pageElements(parent: Element, own = parent.closest(OWN) !== null, sample = parent.closest(PICKABLE) !== null): Generator<Element> {
+  for (let el = parent.firstElementChild; el; el = el.nextElementSibling) {
+    const inSample = sample || el.matches(PICKABLE)
+    const inOwn = own || el.matches(OWN)
+    if (inSample || !inOwn) yield el
+    // Only a pickable sample inside a panel counts as page content.
+    else if (!own && !el.querySelector(PICKABLE)) continue
+    if (el.firstElementChild) yield* pageElements(el, inOwn, inSample)
+  }
+}
+
+/**
  * Horizontal origin (px from `pageAreaOf(doc).left`) of the page's primary centered content container,
  * or `null` when no centered container is detected (guides stay anchored to the visible page edge).
  */
@@ -56,12 +72,12 @@ export function contentOriginX(doc: Document): number | null {
   if (vw < 100) return null
   const minWidth = Math.min(320, vw * 0.4)
   let best: { left: number; width: number; area: number } | undefined
-  for (const el of doc.body.querySelectorAll("*")) {
-    if (isOwn(el)) continue
-    const cs = win.getComputedStyle(el)
-    if (cs.display === "none" || cs.visibility === "hidden") continue
+  for (const el of pageElements(doc.body)) {
+    // Size rules out most elements, so read it before the costlier styles.
     const r = el.getBoundingClientRect()
     if (r.width < minWidth || r.height < 40) continue
+    const cs = win.getComputedStyle(el)
+    if (cs.display === "none" || cs.visibility === "hidden") continue
     const padL = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0)
     const padR = (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderRightWidth) || 0)
     const contentL = r.left + padL
@@ -141,8 +157,7 @@ function collectGuideSnapTargets(doc: Document, host: HTMLElement, axis: "x" | "
   }
   const range = axis === "y" ? doc.createRange() : undefined
 
-  for (const el of doc.body.querySelectorAll("*")) {
-    if (isOwn(el)) continue
+  for (const el of pageElements(doc.body)) {
     const tag = el.tagName.toLowerCase()
     if (tag === "script" || tag === "style" || tag === "noscript" || tag === "link" || tag === "meta") continue
     if (tag !== "svg" && el.closest("svg")) continue
@@ -379,12 +394,12 @@ export function detectPageGrid(doc: Document): Partial<GridSettings> | undefined
   let bestContainer: { contentW: number } | undefined
 
   const minWidth = Math.min(320, vw * 0.4)
-  for (const el of doc.body.querySelectorAll("*")) {
-    if (isOwn(el)) continue
-    const cs = win.getComputedStyle(el)
-    if (cs.display === "none" || cs.visibility === "hidden") continue
+  for (const el of pageElements(doc.body)) {
+    // Size rules out most elements, so read it before the costlier styles.
     const r = el.getBoundingClientRect()
     if (r.width < minWidth || r.height < 40) continue
+    const cs = win.getComputedStyle(el)
+    if (cs.display === "none" || cs.visibility === "hidden") continue
     const padL = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0)
     const padR = (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderRightWidth) || 0)
     const contentL = r.left + padL
@@ -506,11 +521,9 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
     if (!win) return
     const vw = win.innerWidth
     const vh = win.innerHeight
-    const nodes = doc.body.querySelectorAll("*")
     // Phase 1: batch all style and layout reads before mutating the DOM.
     const cells: Array<{ x: number; y: number; w: number; h: number }> = []
-    for (const el of nodes) {
-      if (isOwn(el)) continue
+    for (const el of pageElements(doc.body)) {
       const cs = win.getComputedStyle(el)
       if (cs.display !== "grid" && cs.display !== "inline-grid") continue
       const r = el.getBoundingClientRect()

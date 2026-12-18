@@ -82,7 +82,7 @@ Total indexed source files: **100**
 | `src/panel/comment-anchors.ts` | 202 | Anchoring, persistence, and DOM re-attachment for page comments (selectors, text quotes, and area boxes). |
 | `src/panel/comment-data.ts` | 86 | Schema types, validation, and copy formatting for page review comments (floatprompt-review/1). |
 | `src/panel/comments.ts` | 1205 | Interactive Comment mode overlay: pin placement, text/area dragging, popovers, and SPA route sync. |
-| `src/panel/grid.ts` | 975 | Page layout guide overlay (top-level Grid section): draws a uniform viewport pixel grid ("grid"), Figma-style vertical column bands ("columns"),... |
+| `src/panel/grid.ts` | 988 | Page layout guide overlay (top-level Grid section): draws a uniform viewport pixel grid ("grid"), Figma-style vertical column bands ("columns"),... |
 | `src/panel/grips.ts` | 607 | On-page spacing grips for padding, margin, and flex/grid gaps. With Target on, hovering an element shows its padding and margin as interactive... |
 | `src/panel/motion.ts` | 452 | Non-invasive page motion detection and playback control. Watches CSS @keyframes animations, WAAPI el.animate(), playing <video> elements, and... |
 | `src/panel/pick.ts` | 584 | Element picking overlay on the page: while picking, the element under the pointer gets an aria-hidden overlay box marked data-floatprompt-overlay... |
