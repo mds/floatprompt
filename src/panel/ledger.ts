@@ -284,7 +284,18 @@ export class FloatLedger {
       if (scope !== DECLARED_SCOPE) this.#dropPickedScope(scope)
     }
     const declared = this.#scopes.get(DECLARED_SCOPE)
-    if (declared) declared.storageKey = this.#scopeKey(DECLARED_SCOPE)
+    if (declared) {
+      for (const id of declared.bound.keys()) {
+        this.#unbindKey(bindingKey(DECLARED_SCOPE, id))
+      }
+      declared.bound.clear()
+      declared.store = new FloatStore()
+      declared.stored = emptyStored()
+      declared.initialized = false
+      declared.storageKey = this.#scopeKey(DECLARED_SCOPE)
+    }
+    this.#defaults = []
+    this.#defaultsLoaded = false
     this.#active = DECLARED_SCOPE
     if (pickEnabled) this.restorePicked()
     this.#revision++
@@ -425,6 +436,11 @@ export class FloatLedger {
       for (const v of entry.store.all()) if (v.changed && !isProxyId(v.id)) out.push(v)
     }
     return out
+  }
+
+  /** Declared scope records only, excluding proxy rows and picked-element scopes. */
+  declaredRecords(): FloatValue[] {
+    return this.declaredStore.all().filter((v) => !isProxyId(v.id))
   }
 
   /**
@@ -701,58 +717,78 @@ export class FloatLedger {
       return undefined
     }
 
-    for (const c of controls) {
-      if (!c.id) continue
-      const proxied = declaredIdOf(c.id)
-      if (proxied && scope !== DECLARED_SCOPE) {
-        const dv = this.declaredStore.get(proxied)
-        if (dv) {
-          ;(c as { value?: PlainValue }).value = dv.page
-          if (dv.error && !c.reason) c.reason = dv.error
-          known.set(c.id, { code: dv.code, ...(dv.setBy ? { setBy: dv.setBy } : {}), ...(dv.error ? { error: dv.error } : {}) })
+    const targetCache = new Map<string, ReturnType<typeof findTargets>>()
+    const resolveTargets = (selector: string) => {
+      let found = targetCache.get(selector)
+      if (!found) {
+        found = findTargets(this.#doc, selector)
+        targetCache.set(selector, found)
+      }
+      return found
+    }
+    const pendingBinds: Array<{ id: string; control: Control; code: PlainValue; binding: Binding }> = []
+    const processControls = () => {
+      for (const c of controls) {
+        if (!c.id) continue
+        const proxied = declaredIdOf(c.id)
+        if (proxied && scope !== DECLARED_SCOPE) {
+          const dv = this.declaredStore.get(proxied)
+          if (dv) {
+            ;(c as { value?: PlainValue }).value = dv.page
+            if (dv.error && !c.reason) c.reason = dv.error
+            known.set(c.id, { code: dv.code, ...(dv.setBy ? { setBy: dv.setBy } : {}), ...(dv.error ? { error: dv.error } : {}) })
+          }
+          continue
         }
-        continue
-      }
-      const pp = pickedProxyOf(c.id)
-      if (pp) {
-        const pv = this.#scopes.get(pp.scope)?.store.get(pp.id)
-        if (pv) {
-          ;(c as { value?: PlainValue }).value = pv.page
-          if (pv.error && !c.reason) c.reason = pv.error
-          known.set(c.id, { code: pv.code, ...(pv.setBy ? { setBy: pv.setBy } : {}), ...(pv.error ? { error: pv.error } : {}) })
+        const pp = pickedProxyOf(c.id)
+        if (pp) {
+          const pv = this.#scopes.get(pp.scope)?.store.get(pp.id)
+          if (pv) {
+            ;(c as { value?: PlainValue }).value = pv.page
+            if (pv.error && !c.reason) c.reason = pv.error
+            known.set(c.id, { code: pv.code, ...(pv.setBy ? { setBy: pv.setBy } : {}), ...(pv.error ? { error: pv.error } : {}) })
+          }
+          continue
         }
-        continue
-      }
-      if (scope !== DECLARED_SCOPE) entry.controls.set(c.id, { ...c })
-      if (c.type === "color" && (c.follows || c.expr)) {
-        entry.omitted++
-        continue
-      }
-      const reads = readsFromPage(c)
-      const binding = isBound(c) ? this.#bindControl(c) : undefined
-      const error = binding && "error" in binding ? binding.error : undefined
-      if (binding) entry.bound.set(c.id, { control: c, reads, waiting: "error" in binding && binding.waiting === true })
-      const code = codeValue(c)
-      if (code === undefined) {
-        entry.omitted++
-        continue
-      }
-      if (binding && "binding" in binding) {
-        binding.binding.code = code
-        const key = bindingKey(scope, c.id)
-        if (isBorderComposite(c)) {
-          const lh = borderLonghands(String(code))
-          const [bwKey, bsKey, bcKey] = borderLonghandKeys(key)
-          this.#writer.bind(bwKey, { elements: binding.binding.elements, property: "border-width", code: lh.width })
-          this.#writer.bind(bsKey, { elements: binding.binding.elements, property: "border-style", code: lh.style })
-          this.#writer.bind(bcKey, { elements: binding.binding.elements, property: "border-color", code: lh.color })
-        } else {
-          this.#writer.bind(key, binding.binding)
+        if (scope !== DECLARED_SCOPE) entry.controls.set(c.id, { ...c })
+        if (c.type === "color" && (c.follows || c.expr)) {
+          entry.omitted++
+          continue
         }
-        nextBoundIds.add(c.id)
+        const reads = readsFromPage(c)
+        const binding = isBound(c) ? this.#bindControl(c, resolveTargets) : undefined
+        const error = binding && "error" in binding ? binding.error : undefined
+        if (binding) entry.bound.set(c.id, { control: c, reads, waiting: "error" in binding && binding.waiting === true })
+        const code = codeValue(c)
+        if (code === undefined) {
+          entry.omitted++
+          continue
+        }
+        if (binding && "binding" in binding) {
+          pendingBinds.push({ id: c.id, control: c, code, binding: binding.binding })
+        }
+        const setBy = restore(c.id, code, c, (v) => ((c as { value?: PlainValue }).value = v))
+        known.set(c.id, { code, ...(setBy ? { setBy } : {}), ...(error ? { error } : {}) })
       }
-      const setBy = restore(c.id, code, c, (v) => ((c as { value?: PlainValue }).value = v))
-      known.set(c.id, { code, ...(setBy ? { setBy } : {}), ...(error ? { error } : {}) })
+    }
+    if (controls.some((c) => c.id && !isProxyId(c.id) && isBound(c) && readsFromPage(c))) {
+      this.#writer.withoutAll(processControls)
+    } else {
+      processControls()
+    }
+    for (const item of pendingBinds) {
+      item.binding.code = item.code
+      const key = bindingKey(scope, item.id)
+      if (isBorderComposite(item.control)) {
+        const lh = borderLonghands(String(item.code))
+        const [bwKey, bsKey, bcKey] = borderLonghandKeys(key)
+        this.#writer.bind(bwKey, { elements: item.binding.elements, property: "border-width", code: lh.width })
+        this.#writer.bind(bsKey, { elements: item.binding.elements, property: "border-style", code: lh.style })
+        this.#writer.bind(bcKey, { elements: item.binding.elements, property: "border-color", code: lh.color })
+      } else {
+        this.#writer.bind(key, item.binding)
+      }
+      nextBoundIds.add(item.id)
     }
 
     // Only unbind keys that are no longer present in this scope, keeping active bindings' write order intact.
@@ -776,6 +812,57 @@ export class FloatLedger {
     entry.stored = { v: 1, values: keep.values, setAsDefault: scope === DECLARED_SCOPE ? this.#serializeDefaults() : [] }
     writeStored(this.#storage, entry.storageKey, entry.stored)
     return known
+  }
+
+  /**
+   * Registers a dynamically added runtime control in the declared scope: binds it to the DOM if `target` + `property`
+   * are present, seeds its initial code/page value in `declaredStore`, and updates the FloatData script node.
+   */
+  addDeclaredControl(c: Control, groupPath: string[] = []): { ok: boolean; code?: PlainValue; error?: string } {
+    const entry = this.#scopes.get(DECLARED_SCOPE)
+    if (!entry || !c.id) return { ok: false, error: "Panel ledger is unavailable." }
+    const existing = entry.store.get(c.id)
+    if (existing) return { ok: true, code: existing.code }
+    if (c.type === "color" && (c.follows || c.expr)) {
+      return { ok: false, error: "Derived color controls cannot be added at runtime." }
+    }
+    const reads = readsFromPage(c)
+    const binding = isBound(c) ? this.#bindControl(c) : undefined
+    const error = binding && "error" in binding ? binding.error : undefined
+    if (binding && "error" in binding && !binding.waiting) {
+      return { ok: false, error: binding.error }
+    }
+    const code = codeValue(c)
+    if (code === undefined) {
+      return { ok: false, error: error ?? "Control has no initial value." }
+    }
+    if (binding) entry.bound.set(c.id, { control: c, reads, waiting: "error" in binding && binding.waiting === true })
+    if (binding && "binding" in binding) {
+      binding.binding.code = code
+      const key = bindingKey(DECLARED_SCOPE, c.id)
+      if (isBorderComposite(c)) {
+        const lh = borderLonghands(String(code))
+        const [bwKey, bsKey, bcKey] = borderLonghandKeys(key)
+        this.#writer.bind(bwKey, { elements: binding.binding.elements, property: "border-width", code: lh.width })
+        this.#writer.bind(bsKey, { elements: binding.binding.elements, property: "border-style", code: lh.style })
+        this.#writer.bind(bcKey, { elements: binding.binding.elements, property: "border-color", code: lh.color })
+      } else {
+        this.#writer.bind(key, binding.binding)
+      }
+    }
+    entry.store.add({
+      id: c.id,
+      label: c.label ?? c.id,
+      type: valueType(c),
+      code,
+      page: code,
+      ...(error ? { error } : {}),
+      ...controlMeta(c, groupPath),
+    })
+    this.#revision++
+    this.#writeNode()
+    this.#ensureWatcher()
+    return { ok: true, code }
   }
 
   /**
@@ -812,8 +899,12 @@ export class FloatLedger {
         // A linked token can change a corner's baseline without a stylesheet reload.
         // The writer must clear its inline override when the slider returns to that new baseline.
         if (change.code) {
-          const code = store.get(change.id)?.code
-          if (code !== undefined) this.#writer.setCode(bindingKey(scope, change.id), code)
+          const cur = store.get(change.id)
+          if (cur) this.#writer.setCode(bindingKey(scope, change.id), cur.code)
+          if (cur && !cur.changed) {
+            this.#writeBinding(scope, change.id, cur.code)
+            return
+          }
         }
         this.#writeBinding(scope, change.id, change.value)
       }),
@@ -854,7 +945,7 @@ export class FloatLedger {
       const current = this.#scopes.get(prev)
       if (current) {
         const kept = new FloatStore()
-        for (const v of current.store.all()) if (!isProxyId(v.id)) kept.add(v)
+        for (const v of current.store.all()) if (!isProxyId(v.id)) kept.add(v.changed ? v : { ...v, page: v.code })
         current.store = kept
         // Drop unchanged picked scopes so the ledger holds only active or modified scopes.
         if (current.scope !== DECLARED_SCOPE && !kept.changedCount()) this.#dropPickedScope(current.scope)
@@ -1143,12 +1234,17 @@ export class FloatLedger {
   floatData(options: { atStart?: Record<string, PlainValue> } = {}): FloatData {
     const viewport = this.#win ? `${this.#win.innerWidth}×${this.#win.innerHeight}` : ""
     const rootFontSize = (typeof this.#win?.getComputedStyle === "function" && parseFloat(this.#win.getComputedStyle(this.#doc.documentElement).fontSize)) || 16
+    const elementCounts = new Map<string, number | undefined>()
     const elements = (target: string) => {
+      if (elementCounts.has(target)) return elementCounts.get(target)
+      let count: number | undefined
       try {
-        return typeof this.#doc?.querySelectorAll === "function" ? this.#doc.querySelectorAll(target).length : undefined
+        count = typeof this.#doc?.querySelectorAll === "function" ? this.#doc.querySelectorAll(target).length : undefined
       } catch {
-        return undefined
+        count = undefined
       }
+      elementCounts.set(target, count)
+      return count
     }
 
     const active = this.#scopes.get(this.#active)
@@ -1226,8 +1322,9 @@ export class FloatLedger {
     this.#defaults.push({ time: localTime(at), scope: scopeLabel, values: entries, setBy: "person" })
     this.#revision++
     if (declared) this.#saveScope(declared)
-    this.#writeNode()
-    const exported = this.floatData().setAsDefault.at(-1)!
+    const record = this.floatData()
+    this.#writeNode(record)
+    const exported = record.setAsDefault.at(-1)!
     this.#root?.dispatchEvent(new CustomEvent("floatdefault", { detail: structuredClone(exported), bubbles: true }))
     this.#options.onSetAsDefault?.(structuredClone(exported))
     return exported
@@ -1235,6 +1332,7 @@ export class FloatLedger {
 
   /** Takes back the last Set as default from FloatData and storage. */
   undoDefault(): FloatDefault | undefined {
+    if (!this.#defaults.length) return undefined
     const exported = this.floatData().setAsDefault.at(-1)
     const popped = this.#defaults.pop()
     if (!popped || !exported) return undefined
@@ -1323,11 +1421,14 @@ export class FloatLedger {
     this.#scopes.delete(scope)
   }
 
-  #bindControl(c: Control): { binding: Binding } | { error: string; waiting?: boolean } | undefined {
+  #bindControl(
+    c: Control,
+    resolveTargets: (selector: string) => ReturnType<typeof findTargets> = (selector) => findTargets(this.#doc, selector),
+  ): { binding: Binding } | { error: string; waiting?: boolean } | undefined {
     const property = (c.property ?? "").trim()
     const reads = readsFromPage(c)
     let result: { binding: Binding } | { error: string; waiting?: boolean } | undefined
-    const found = findTargets(this.#doc, c.target ?? "")
+    const found = resolveTargets(c.target ?? "")
     if ("error" in found) result = { error: found.error, ...(found.missing ? { waiting: true } : {}) }
     else if (isShorthandPart(property)) {
       result = reads ? { error: `FloatPrompt can't read one part of ${property.split(/[\s(]/)[0]} from the page. Give its value in the declaration.` } : undefined
@@ -1341,7 +1442,7 @@ export class FloatLedger {
         else (c as { value?: PlainValue }).value = read.value
       }
       const snaps = c.type === "slider" || c.type === "color" ? c.snaps : undefined
-      if (!result) result = { binding: { elements: found.elements, property, ...(c.unit ? { unit: c.unit } : {}), ...(snaps?.length ? { snaps } : {}), ...(c.via ? { via: c.via } : {}), code: "" } }
+      if (!result) result = { binding: { elements: [...found.elements], property, ...(c.unit ? { unit: c.unit } : {}), ...(snaps?.length ? { snaps } : {}), ...(c.via ? { via: c.via } : {}), code: "" } }
     }
     if (result && "error" in result) {
       if (reads) (c as { value?: PlainValue }).value = fallback(c)
@@ -1403,9 +1504,11 @@ export class FloatLedger {
     writeStored(this.#storage, entry.storageKey, entry.stored)
   }
 
-  #hasExportableData(record: FloatData): boolean {
-    if (record.values.some((v) => v.changed)) return true
-    if (record.setAsDefault.length > 0) return true
+  #hasExportableData(): boolean {
+    if (this.#defaults.length > 0) return true
+    for (const entry of this.#scopes.values()) {
+      if (entry.store.changedCount() > 0) return true
+    }
     if (this.#options.hasComments?.()) return true
     try {
       if (typeof this.#doc.querySelector === "function" && this.#doc.querySelector('[data-floatprompt="comments"] .floatprompt-comment-pin')) {
@@ -1417,15 +1520,15 @@ export class FloatLedger {
     return false
   }
 
-  #writeNode(): void {
-    const record = this.floatData()
-    if (!this.#hasExportableData(record)) {
+  #writeNode(precomputed?: FloatData): void {
+    if (!this.#hasExportableData()) {
       if (this.#node) {
         this.#node.remove()
         this.#node = undefined
       }
       return
     }
+    const record = precomputed ?? this.floatData()
     if (!this.#node && this.#root) {
       const node = this.#doc.createElement("script")
       node.type = "application/json"
@@ -1538,20 +1641,32 @@ export class FloatLedger {
     return true
   }
 
-  /** Re-reads untouched bound controls in `scope` from the live DOM after a declared CSS variable changes. */
-  refreshScope(scope: string): void {
+  /** Re-reads untouched bound controls in `scope` from the live DOM after a bound declared CSS/token control changes. */
+  refreshScope(scope: string, declaredId?: string): void {
+    if (declaredId !== undefined) {
+      const declaredBound = this.#scopes.get(DECLARED_SCOPE)?.bound.get(declaredId)
+      const prop = declaredBound?.control.property
+      if (!prop || prop === TEXT_PROPERTY) return
+    }
     const entry = this.#scopes.get(scope)
     if (!entry) return
+    const targetCache = new Map<string, HTMLElement | undefined>()
     for (const [id, b] of entry.bound) {
       const v = entry.store.get(id)
       if (!v || v.changed || isProxyId(id)) continue
-      const found = findTargets(this.#doc, b.control.target ?? "")
-      const first = "elements" in found ? found.elements[0] : undefined
+      const target = b.control.target ?? ""
+      let first: HTMLElement | undefined
+      if (targetCache.has(target)) {
+        first = targetCache.get(target)
+      } else {
+        const found = findTargets(this.#doc, target)
+        first = "elements" in found ? found.elements[0] : undefined
+        targetCache.set(target, first)
+      }
       if (!first) continue
       const read = readCode(b.control, first)
-      if ("error" in read || sameValue(read.value, v.code) || typeof read.value !== typeof v.code) continue
-      this.#writer.setCode(bindingKey(entry.scope, id), read.value)
-      entry.store.recode(id, read.value)
+      if ("error" in read || sameValue(read.value, v.page) || typeof read.value !== typeof v.code) continue
+      entry.store.syncDisplay(id, read.value)
     }
   }
 

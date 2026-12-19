@@ -7,13 +7,20 @@ import { type FloatValue, type StoreChange, type StoreListener } from "./store.t
 import type { Control, ControlSet, Declaration, PlainValue, TopGroup } from "./types.ts"
 import type { FloatPromptController, FloatPromptOptions } from "./index.ts"
 
+export interface SharedBackingController extends FloatPromptController {
+  /** Declared scope records only, preventing picked-element IDs from colliding with declared entries. */
+  readonly declaredRecords: FloatValue[]
+  /** Updates a declared control directly by host id even when a picked element shares the same id. */
+  setDeclaredValue: (id: string, value: PlainValue) => boolean
+}
+
 export type SinglePanelFactory = (
   name: string,
   expanded: Declaration,
   problems: string[],
   options: FloatPromptOptions,
   seedValues?: Record<string, PlainValue>,
-) => FloatPromptController
+) => SharedBackingController
 
 interface HostEntry {
   key: string
@@ -213,7 +220,7 @@ function entryToGroups(entry: HostEntry): TopGroup[] {
 
 class SharedHost {
   entries: HostEntry[] = []
-  backing: FloatPromptController | undefined
+  backing: SharedBackingController | undefined
   unsub: (() => void) | undefined
   seq = 0
 
@@ -267,10 +274,10 @@ class SharedHost {
 
   private snapshotLive(): void {
     if (!this.backing) return
-    // Read real stored page values from `records` rather than `values` so temporary Compare-eye code masking
-    // never overwrites user edits during a sibling mount/unmount rebuild.
+    // Read declared-only stored page values rather than `records` or `values` so active picked elements with colliding
+    // ids (padding, color, opacity, etc.) and temporary Compare-eye masking never corrupt declared entries on rebuild.
     const byId = new Map<string, PlainValue>()
-    for (const r of this.backing.records) {
+    for (const r of this.backing.declaredRecords) {
       if (!byId.has(r.id)) byId.set(r.id, r.page)
     }
     for (const entry of this.entries) {
@@ -430,15 +437,17 @@ class SharedHost {
   private attachSubscriber(): void {
     if (!this.backing) return
     this.unsub = this.backing.subscribe((change) => {
-      for (const entry of this.entries) {
-        if (entry.destroyed) continue
-        const localId = entry.hostToLocal.get(change.id)
-        if (localId !== undefined) {
-          // Only committed changes update liveValues; Compare-eye diffs and drag previews emit committed: false.
-          if (change.committed) entry.liveValues.set(localId, change.value)
-          const mapped: StoreChange = localId === change.id ? change : { ...change, id: localId }
-          for (const listener of entry.listeners) listener(mapped)
-          return
+      if (!change.scope) {
+        for (const entry of this.entries) {
+          if (entry.destroyed) continue
+          const localId = entry.hostToLocal.get(change.id)
+          if (localId !== undefined) {
+            // Only committed changes update liveValues; Compare-eye diffs and drag previews emit committed: false.
+            if (change.committed) entry.liveValues.set(localId, change.value)
+            const mapped: StoreChange = localId === change.id ? change : { ...change, id: localId }
+            for (const listener of entry.listeners) listener(mapped)
+            return
+          }
         }
       }
       // Picked-element changes have no entry mapping: forward to entries that opted into pick mode (or the sole entry).
@@ -469,7 +478,7 @@ class SharedHost {
       if (entry.destroyed || !host.backing) return []
       if (host.entries.length === 1) return host.backing.records
       const out: FloatValue[] = []
-      for (const r of host.backing.records) {
+      for (const r of host.backing.declaredRecords) {
         const localId = entry.hostToLocal.get(r.id)
         if (localId !== undefined) out.push(localId === r.id ? r : { ...r, id: localId })
       }
@@ -477,10 +486,11 @@ class SharedHost {
     }
     const setValue = (localId: string, value: PlainValue): boolean => {
       if (entry.destroyed || !host.backing) return false
-      const hostId = entry.localToHost.get(localId) ?? (host.entries.length === 1 ? localId : undefined)
+      if (host.entries.length === 1) return host.backing.setValue(localId, value)
+      const hostId = entry.localToHost.get(localId)
       if (!hostId) return false
       entry.liveValues.set(localId, value)
-      return host.backing.setValue(hostId, value)
+      return host.backing.setDeclaredValue(hostId, value)
     }
     const resetValues = () => {
       if (entry.destroyed || !host.backing) return
@@ -489,11 +499,11 @@ class SharedHost {
         host.backing.resetValues()
         return
       }
-      for (const r of host.backing.records) {
+      for (const r of host.backing.declaredRecords) {
         const localId = entry.hostToLocal.get(r.id)
         if (localId !== undefined) {
           entry.liveValues.delete(localId)
-          host.backing.setValue(r.id, r.code)
+          host.backing.setDeclaredValue(r.id, r.code)
         }
       }
     }

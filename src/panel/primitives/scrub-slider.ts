@@ -77,45 +77,97 @@ export function inlineSliderRowMarkup(opts: InlineSliderRowOptions): string {
   })
 }
 
-/** Dim the grip over either endpoint, including icon-only scales. */
-export function syncSliderThumbUnder(slider: HTMLElement, thumb: HTMLElement, value: HTMLElement): void {
-  const grip = thumb.getBoundingClientRect()
-  if (!grip.width) return
-  const start = slider.querySelector(":scope > .floatprompt-slider-icon")?.getBoundingClientRect()
-  const overStart = start && grip.right + 2 > start.left && grip.left - 2 < start.right
-  slider.toggleAttribute("data-floatprompt-under", overStart || grip.right + 2 > value.getBoundingClientRect().left)
+export interface ThumbUnderEntry {
+  slider: HTMLElement
+  thumb: HTMLElement
+  value: HTMLElement
 }
 
-/** Tracks the grip while the slider moves. */
+interface ThumbUnderQueue {
+  entries: Set<ThumbUnderEntry>
+  raf: number
+}
+
+const thumbUnderQueues = new WeakMap<Window, ThumbUnderQueue>()
+const boundThumbUnder = new WeakSet<HTMLElement>()
+
+/** Batches slider thumb-over-digits reads before writing data-floatprompt-under to avoid layout thrashing. */
+export function flushSliderThumbUnder(entries: Iterable<ThumbUnderEntry>): void {
+  const writes: Array<{ slider: HTMLElement; under: boolean }> = []
+  for (const { slider, thumb, value } of entries) {
+    if (!slider.isConnected) continue
+    const grip = thumb.getBoundingClientRect()
+    if (!grip.width) continue
+    const start = slider.querySelector(":scope > .floatprompt-slider-icon")?.getBoundingClientRect()
+    const overStart = Boolean(start && grip.right + 2 > start.left && grip.left - 2 < start.right)
+    writes.push({ slider, under: overStart || grip.right + 2 > value.getBoundingClientRect().left })
+  }
+  for (const { slider, under } of writes) {
+    slider.toggleAttribute("data-floatprompt-under", under)
+  }
+}
+
+/** Schedules a batched thumb-under check in the shared per-window animation frame queue. */
+export function scheduleSliderThumbUnder(win: Window | null, entry: ThumbUnderEntry): void {
+  if (!win) {
+    flushSliderThumbUnder([entry])
+    return
+  }
+  let q = thumbUnderQueues.get(win)
+  if (!q) {
+    q = { entries: new Set(), raf: 0 }
+    thumbUnderQueues.set(win, q)
+  }
+  q.entries.add(entry)
+  if (q.raf) return
+  q.raf = win.requestAnimationFrame(() => {
+    q!.raf = 0
+    const batch = [...q!.entries]
+    q!.entries.clear()
+    flushSliderThumbUnder(batch)
+  })
+}
+
+/** Cancels a pending thumb-under check on disconnect and cancels the frame if the queue becomes empty. */
+export function cancelSliderThumbUnder(win: Window | null, entry: ThumbUnderEntry): void {
+  if (!win) return
+  const q = thumbUnderQueues.get(win)
+  if (!q) return
+  q.entries.delete(entry)
+  if (q.entries.size === 0 && q.raf) {
+    win.cancelAnimationFrame(q.raf)
+    q.raf = 0
+  }
+}
+
+/** Dim the grip over either endpoint, including icon-only scales. */
+export function syncSliderThumbUnder(slider: HTMLElement, thumb: HTMLElement, value: HTMLElement): void {
+  flushSliderThumbUnder([{ slider, thumb, value }])
+}
+
+/** Tracks the grip while a standalone slider moves (built-in <floatprompt-slider> wires this in parts/ui.ts). */
 export function bindSliderThumbUnder(slider: HTMLElement, listen: Listen, onDestroy?: (fn: () => void) => void): void {
+  if (boundThumbUnder.has(slider)) return
   const thumb = slider.querySelector<HTMLElement>("floatprompt-slider-thumb")
   const number = slider.querySelector<HTMLElement>(".floatprompt-value")
   if (!thumb || !number) return
+  boundThumbUnder.add(slider)
   const win = slider.ownerDocument.defaultView
-  let frame = 0
+  const entry: ThumbUnderEntry = { slider, thumb, value: number }
   let dead = false
   const syncUnder = () => {
-    if (dead || frame) return
-    const run = () => {
-      frame = 0
-      if (dead || !slider.isConnected) return
-      syncSliderThumbUnder(slider, thumb, number)
-    }
-    frame = win ? win.requestAnimationFrame(run) : requestAnimationFrame(run)
+    if (!dead) scheduleSliderThumbUnder(win, entry)
   }
   onDestroy?.(() => {
     dead = true
-    if (frame) {
-      ;(win?.cancelAnimationFrame ?? cancelAnimationFrame)(frame)
-      frame = 0
-    }
+    boundThumbUnder.delete(slider)
+    cancelSliderThumbUnder(win, entry)
   })
   syncUnder()
   for (const type of ["valuechange", "pointerenter", "focusin"]) listen(slider, type, syncUnder)
 }
 
-/** Wires double-click type-in, number-drag, and thumb-over-digits dimming on any <floatprompt-slider>. */
+/** Wires double-click type-in and number-drag on any <floatprompt-slider> (thumb-under dimming is owned by parts/ui.ts). */
 export function bindScrubSlider(slider: HTMLElement, listen: Listen, onDestroy: (fn: () => void) => void): void {
-  bindSliderThumbUnder(slider, listen, onDestroy)
   bindTyping(slider, listen, onDestroy)
 }

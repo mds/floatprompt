@@ -16,10 +16,10 @@ export interface PadApi {
 type PadBoxEl = HTMLElement & { __fpPadApi?: PadApi }
 
 /** Applies a `{ x, y }` value to a rendered pad box element, updating DOM state and committing if mounted. */
-export function applyPadValue(el: HTMLElement, value: PadValue): boolean {
+export function applyPadValue(el: HTMLElement, value: PadValue, emit = true): boolean {
   const api = (el as PadBoxEl).__fpPadApi
   if (!api) return false
-  return api.setValue(value, true)
+  return api.setValue(value, emit)
 }
 
 /** Wires pointer drag, Shift axis-lock, double-click reset, arrow keys, and X/Y numeric inputs on a pad control. */

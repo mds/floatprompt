@@ -14,14 +14,26 @@ import type { Status } from "./render/header.ts"
 import {
   FLOATPROMPT_APP_SEEN_KEY,
   GET_THE_APP_GRACE_MS,
+  SOURCE_LOCATION,
   claimPanelCommentToken,
   followFloatPrompt,
   type FloatPromptPage,
+  type FloatPromptPanelAddControlSpec,
+  type FloatPromptPanelBridge,
+  type FloatPromptPanelCommentSnapshot,
+  type FloatPromptPanelControlSnapshot,
+  type FloatPromptPanelDiffChange,
+  type FloatPromptPanelEditedSnapshot,
+  type FloatPromptPanelNudgeResult,
+  type FloatPromptPanelSnapshot,
+  type FloatPromptPanelToolsSnapshot,
 } from "./floatprompt.ts"
+import { snapshotComments } from "./comments.ts"
 import { PANEL_UI_CLASS } from "./gate.ts"
 import { pageStorage } from "./persist.ts"
 import { likeSelector, pickedName, showSelection } from "./pick.ts"
-import { findTargets, TEXT_PROPERTY } from "./bind.ts"
+import { findTargets, knownProperty, readCode, TEXT_PROPERTY } from "./bind.ts"
+import { roomBounds } from "./render/room.ts"
 import type { Corner } from "./parts/move.ts"
 import { notice } from "./render/controls.ts"
 import { fragment } from "./render/html.ts"
@@ -29,9 +41,10 @@ import { adoptStyles } from "./styles/adopt.ts"
 import { healDeclaration } from "./heal.ts"
 import { checkDeclaration } from "./validate.ts"
 import { declareFrom, selectorFor } from "./declare-from.ts"
-import { mountSharedPanel } from "./host.ts"
+import { mountSharedPanel, type SharedBackingController } from "./host.ts"
 import { inertPanel } from "./inert.ts"
-import type { Control, Declaration, PlainValue } from "./types.ts"
+import { watchRouteChanges } from "./watch.ts"
+import type { Control, Declaration, PlainValue, TopGroup } from "./types.ts"
 
 export * from "./choose-control.ts"
 export type * from "./types.ts"
@@ -275,100 +288,13 @@ export function floatPrompt(name: string, declaration: Declaration | Record<stri
 const isStylableElement = (el: unknown): el is HTMLElement =>
   Boolean(el && typeof el === "object" && (el as Node).nodeType === 1 && "style" in el)
 
-interface HistoryHook {
-  listeners: Set<() => void>
-  origPush: History["pushState"]
-  origReplace: History["replaceState"]
-  wrappedPush: History["pushState"]
-  wrappedReplace: History["replaceState"]
-}
-
-// Shared on globalThis so multiple panel instances share a single ref-counted History patch per window.
-const HISTORY_HOOKS_KEY = "__floatpromptHistoryHooks__"
-const historyHooks: WeakMap<Window, HistoryHook> =
-  ((globalThis as Record<string, unknown>)[HISTORY_HOOKS_KEY] as WeakMap<Window, HistoryHook> | undefined) ??
-  (((globalThis as Record<string, unknown>)[HISTORY_HOOKS_KEY] = new WeakMap<Window, HistoryHook>()) as WeakMap<Window, HistoryHook>)
-
-/** Watches SPA route changes via popstate + Navigation API (or ref-counted history.pushState/replaceState fallback). */
-function watchRouteChanges(win: Window | null | undefined, onRoute: () => void): () => void {
-  if (!win) return () => {}
-  const cleanups: Array<() => void> = []
-  win.addEventListener("popstate", onRoute)
-  cleanups.push(() => win.removeEventListener("popstate", onRoute))
-
-  const nav = (win as Window & { navigation?: EventTarget }).navigation
-  if (nav && typeof nav.addEventListener === "function") {
-    nav.addEventListener("navigatesuccess", onRoute)
-    nav.addEventListener("currententrychange", onRoute)
-    cleanups.push(() => {
-      nav.removeEventListener("navigatesuccess", onRoute)
-      nav.removeEventListener("currententrychange", onRoute)
-    })
-  } else if (win.history && typeof win.history.pushState === "function" && typeof win.history.replaceState === "function") {
-    let hook = historyHooks.get(win)
-    if (!hook) {
-      const origPush = win.history.pushState
-      const origReplace = win.history.replaceState
-      const listeners = new Set<() => void>()
-      const notify = () => {
-        for (const fn of [...listeners]) {
-          try {
-            fn()
-          } catch {
-            // One panel's route handler never blocks navigation or sibling panels.
-          }
-        }
-      }
-      const wrappedPush: History["pushState"] = function (this: History, ...args) {
-        const res = origPush.apply(this, args)
-        notify()
-        return res
-      }
-      const wrappedReplace: History["replaceState"] = function (this: History, ...args) {
-        const res = origReplace.apply(this, args)
-        notify()
-        return res
-      }
-      try {
-        // Fallback when Navigation API is unavailable: wrap pushState/replaceState once per window.
-        win.history.pushState = wrappedPush
-        win.history.replaceState = wrappedReplace
-        hook = { listeners, origPush, origReplace, wrappedPush, wrappedReplace }
-        historyHooks.set(win, hook)
-      } catch {
-        hook = undefined
-      }
-    }
-    if (hook) {
-      const activeHook = hook
-      activeHook.listeners.add(onRoute)
-      cleanups.push(() => {
-        activeHook.listeners.delete(onRoute)
-        if (activeHook.listeners.size === 0 && historyHooks.get(win) === activeHook) {
-          historyHooks.delete(win)
-          try {
-            // Only unhook if still at the top of the chain so downstream SPA routers are preserved.
-            if (win.history.pushState === activeHook.wrappedPush) win.history.pushState = activeHook.origPush
-            if (win.history.replaceState === activeHook.wrappedReplace) win.history.replaceState = activeHook.origReplace
-          } catch {
-            // History may be read-only or detached.
-          }
-        }
-      })
-    }
-  }
-  return () => {
-    for (const stop of cleanups.splice(0)) stop()
-  }
-}
-
 function createSinglePanel(
   name: string,
   expanded: Declaration,
   problems: string[],
   options: FloatPromptOptions,
   seedValues?: Record<string, PlainValue>,
-): FloatPromptController {
+): SharedBackingController {
   const doc = options.root?.ownerDocument ?? document
   claimPanelCommentToken(doc.defaultView as (Window & FloatPromptPage) | null)
   // Floating launchers mount directly on document.documentElement to escape body pointer-events/inert/transform/zoom;
@@ -389,7 +315,7 @@ function createSinglePanel(
     identify: (el) => identifyElement(doc.defaultView as (Window & FloatPromptPage) | null, el, options.floatprompt !== false),
     onDeclaredChange: (change) => {
       for (const listener of listeners.keys()) listener(change)
-      if (scopeNow) ledger.refreshScope(scopeNow)
+      if (scopeNow) ledger.refreshScope(scopeNow, change.id)
       if (change.committed) {
         ;(view?.root ?? root).dispatchEvent(new CustomEvent<FloatChangeEventDetail>("floatchange", { detail: { id: change.id, value: change.value, setBy: change.setBy }, bubbles: true }))
       }
@@ -410,11 +336,18 @@ function createSinglePanel(
   let unhoverPromoted = () => {}
   let spacingPreview: { update: (el: Element, ids: string[]) => void; stop: () => void } | undefined
   let spacingPreviewOutline = () => {}
+  let spacingOutlineScope: string | undefined
+  let spacingOutlinePrimary: Element | undefined
+  const clearSpacingPreviewOutline = () => {
+    spacingPreviewOutline()
+    spacingPreviewOutline = () => {}
+    spacingOutlineScope = undefined
+    spacingOutlinePrimary = undefined
+  }
   const clearSpacingPreview = () => {
     spacingPreview?.stop()
     spacingPreview = undefined
-    spacingPreviewOutline()
-    spacingPreviewOutline = () => {}
+    clearSpacingPreviewOutline()
   }
   /** The element picked now, which picking's outline leaves to its selection. */
   let chosen: Element | undefined
@@ -540,9 +473,11 @@ function createSinglePanel(
       spacingPreview = showSpacingPreview(doc, primary, ids, { before: view?.launcher ?? view?.root, theme: lookNow() })
     }
     // For declared bound spacing controls (outside promoted sections), also show the element outline while adjusting.
-    spacingPreviewOutline()
-    spacingPreviewOutline = () => {}
-    if (targetScope && !view?.root.querySelector(`[data-promoted="${CSS.escape(targetScope)}"]`)) {
+    const wantsOutline = Boolean(targetScope && !view?.root.querySelector(`[data-promoted="${CSS.escape(targetScope)}"]`))
+    if (!wantsOutline) {
+      clearSpacingPreviewOutline()
+    } else if (spacingOutlineScope !== targetScope || spacingOutlinePrimary !== primary) {
+      clearSpacingPreviewOutline()
       const t = view?.targeting()
       const shared = { before: view?.launcher ?? view?.root, theme: lookNow(), outline: t?.outline !== false }
       const stops = [
@@ -550,6 +485,8 @@ function createSinglePanel(
         ...els.slice(1).map((el) => showSelection(el, { ...shared, tag: false, sibling: true })),
       ]
       spacingPreviewOutline = () => stops.forEach((stop) => stop())
+      spacingOutlineScope = targetScope
+      spacingOutlinePrimary = primary
     }
   }
   const redrawNow = () => {
@@ -566,6 +503,25 @@ function createSinglePanel(
       keepPicking = false
     }
     view?.recount()
+  }
+
+  // Live panel state snapshot subscribers (debounced 50 ms so Agent Mode's context compiler always has real live FloatData).
+  const panelStateListeners = new Set<(snap: FloatPromptPanelSnapshot) => void>()
+  let panelStateTimer: ReturnType<typeof setTimeout> | undefined
+  let emitPanelStateNow: (() => void) | undefined
+  const clearPanelStateTimer = () => {
+    if (panelStateTimer !== undefined) {
+      ;(doc.defaultView?.clearTimeout ?? clearTimeout)(panelStateTimer)
+      panelStateTimer = undefined
+    }
+  }
+  const schedulePanelStatePush = () => {
+    if (destroyed || panelStateListeners.size === 0) return
+    clearPanelStateTimer()
+    panelStateTimer = (doc.defaultView?.setTimeout ?? setTimeout)(() => {
+      panelStateTimer = undefined
+      if (!destroyed) emitPanelStateNow?.()
+    }, 50)
   }
 
   /** Draws a declaration for `scope` with a fresh view store backed by the unified ledger. */
@@ -625,7 +581,7 @@ function createSinglePanel(
         const win = doc.defaultView
         const again = () => {
           sameFrame = 0
-          if (!destroyed && chosen?.isConnected && current) pick(current, chosen, Boolean(stopGripsActive()))
+          if (!destroyed && chosen?.isConnected && current) pick(current, chosen, current.pick === true && Boolean(stopGripsActive()))
         }
         if (win) sameFrame = win.requestAnimationFrame(again)
         else again()
@@ -638,6 +594,11 @@ function createSinglePanel(
       onGrips: (on) => {
         grips(on)
         options.onGrips?.(on)
+        schedulePanelStatePush()
+      },
+      onOpenChange: (open) => {
+        options.onOpenChange?.(open)
+        schedulePanelStatePush()
       },
     })
     current = decl
@@ -660,6 +621,7 @@ function createSinglePanel(
     remember(store)
     // With its kept changes on, its sides show as they are: one value closed, different ones open.
     view.settleSides()
+    schedulePanelStatePush()
     return view
   }
 
@@ -712,6 +674,7 @@ function createSinglePanel(
       batch.step.changes.push({ id: change.id, before: was, after: change.value })
       now = { step: batch.step }
       history.record(now, { group: batch.group })
+      schedulePanelStatePush()
     })
   }
   /** Puts a step's changes on the panel: its befores taken back last to first, or its afters again first to last. */
@@ -766,7 +729,10 @@ function createSinglePanel(
       if (!next) return false
       now = next
       const step = forwardDir ? next.step : leaving.step
-      if (step && apply(step, !forwardDir)) return true
+      if (step && apply(step, !forwardDir)) {
+        schedulePanelStatePush()
+        return true
+      }
     }
   }
   const deepActiveElement = (): Element | null => {
@@ -974,6 +940,8 @@ function createSinglePanel(
    * declared controls keep their changes live on the page and in the ledger.
    */
   const pick = (base: Declaration, element: Element, picking = true) => {
+    cancelUnpickFrame()
+    cancelSameFrame()
     const like = likeSelector(element)
     const count = elementsOf(like).length
     const all = sameOn && count > 1
@@ -990,6 +958,7 @@ function createSinglePanel(
       console.warn(`FloatPrompt couldn't build a panel for that element: ${error instanceof Error ? error.message : String(error)}`)
       unselect()
       unselect = () => {}
+      selectionShown = false
       chosen = undefined
       scopeNow = undefined
       draw(withPromoted(expanded), DECLARED_SCOPE)
@@ -1030,7 +999,7 @@ function createSinglePanel(
       ...(related.length ? { groups: [...related, ...(picked.groups ?? [])] } : {}),
       ...(promoted.length ? { promoted } : {}),
       ...(below ? { below } : {}),
-      pick: true,
+      ...(base.pick !== undefined ? { pick: base.pick } : {}),
       ...(base.header !== undefined ? { header: base.header } : {}),
       ...(base.status !== undefined ? { status: base.status } : {}),
       ...(base.labels !== undefined ? { labels: base.labels } : {}),
@@ -1043,14 +1012,15 @@ function createSinglePanel(
     chosen = element
     scopeNow = target
     elementCompareHidden = ledger.compareHiddenAll
-    keepPicking = picking
+    const targetPicking = picking && base.pick === true
+    keepPicking = targetPicking
     try {
       draw(next, target)
     } finally {
       keepPicking = false
     }
-    selectionShown = picking
-    if (picking) {
+    selectionShown = targetPicking
+    if (targetPicking) {
       showPicked()
     } else {
       unselect()
@@ -1171,6 +1141,943 @@ function createSinglePanel(
     }
     return false
   }
+  const setDeclaredValue = (id: string, value: PlainValue): boolean => {
+    if (ledger.activeScope === DECLARED_SCOPE) return setValue(id, value)
+    if (!ledger.declaredStore.has(id)) return false
+    const pid = proxyId(id)
+    if (store.has(pid) && view?.applyValue(pid, value)) return true
+    const moved = ledger.setDeclaredValue(id, value)
+    view?.recount()
+    return moved
+  }
+
+  // Live Voice Dial panel bridge: when the Mac app's voice dial runs on a page with FloatPrompt UI mounted,
+  // voice picks activate the element inside this panel and drive its real sliders, spacing bands, undo stack, and Copy ledger.
+  let voiceSpacingTimer: ReturnType<typeof setTimeout> | undefined
+  const clearVoiceSpacingTimer = () => {
+    if (voiceSpacingTimer !== undefined) {
+      ;(doc.defaultView?.clearTimeout ?? clearTimeout)(voiceSpacingTimer)
+      voiceSpacingTimer = undefined
+    }
+  }
+  const formatPanelValue = (val: PlainValue, unit?: string): string => {
+    if (typeof val === "number") {
+      const rounded = Number.isInteger(val) ? String(val) : String(Math.round(val * 100) / 100)
+      return unit ? `${rounded}${unit}` : rounded
+    }
+    return String(val ?? "")
+  }
+  const rootFontPx = (): number => {
+    const raw = doc.defaultView?.getComputedStyle?.(doc.documentElement)?.fontSize
+    const n = raw ? Number.parseFloat(raw) : 16
+    return Number.isFinite(n) && n > 0 ? n : 16
+  }
+  const parseSourceLoc = (raw: string | undefined): { file?: string; line?: number } => {
+    if (!raw) return {}
+    const m = SOURCE_LOCATION.exec(raw)
+    if (!m) return {}
+    const line = Number.parseInt(m[2] ?? "", 10)
+    return { file: m[1], ...(Number.isFinite(line) && line > 0 ? { line } : {}) }
+  }
+  const DIAL_TO_PANEL_BOUNDS: Record<string, { min: number; max: number; decimals: number; unitless?: boolean }> = {
+    padding: { min: 0, max: 240, decimals: 0 },
+    paddingX: { min: 0, max: 240, decimals: 0 },
+    paddingY: { min: 0, max: 240, decimals: 0 },
+    margin: { min: -240, max: 240, decimals: 0 },
+    marginTop: { min: -240, max: 240, decimals: 0 },
+    marginBottom: { min: -240, max: 240, decimals: 0 },
+    marginLeft: { min: -240, max: 240, decimals: 0 },
+    marginRight: { min: -240, max: 240, decimals: 0 },
+    gap: { min: 0, max: 160, decimals: 0 },
+    fontSize: { min: 6, max: 200, decimals: 0 },
+    fontWeight: { min: 100, max: 900, decimals: 0, unitless: true },
+    letterSpacing: { min: -10, max: 40, decimals: 2 },
+    lineHeight: { min: 0.8, max: 3, decimals: 2, unitless: true },
+    borderRadius: { min: 0, max: 999, decimals: 0 },
+    opacity: { min: 0, max: 1, decimals: 2, unitless: true },
+  }
+  const resolveDialControlIds = (prop: string): { ids: string[]; uniform: boolean; spacing: boolean } => {
+    switch (prop) {
+      case "padding": return { ids: ["padding"], uniform: true, spacing: true }
+      case "paddingX": return { ids: ["padding-left", "padding-right"], uniform: false, spacing: true }
+      case "paddingY": return { ids: ["padding-top", "padding-bottom"], uniform: false, spacing: true }
+      case "margin": return { ids: ["margin"], uniform: true, spacing: true }
+      case "marginTop": return { ids: ["margin-top"], uniform: false, spacing: true }
+      case "marginBottom": return { ids: ["margin-bottom"], uniform: false, spacing: true }
+      case "marginLeft": return { ids: ["margin-left"], uniform: false, spacing: true }
+      case "marginRight": return { ids: ["margin-right"], uniform: false, spacing: true }
+      case "gap":
+        if (store.has("gap")) return { ids: ["gap"], uniform: false, spacing: true }
+        if (store.has("row-gap") || store.has("column-gap")) {
+          return { ids: ["row-gap", "column-gap"].filter((id) => store.has(id)), uniform: false, spacing: true }
+        }
+        return { ids: ["gap"], uniform: false, spacing: true }
+      case "fontSize": return { ids: ["font-size"], uniform: false, spacing: false }
+      case "fontWeight": return { ids: ["font-weight"], uniform: false, spacing: false }
+      case "letterSpacing": return { ids: ["letter-spacing"], uniform: false, spacing: false }
+      case "lineHeight": return { ids: ["line-height"], uniform: false, spacing: false }
+      case "borderRadius": return { ids: ["border-radius"], uniform: true, spacing: false }
+      case "opacity": return { ids: ["opacity"], uniform: false, spacing: false }
+      case "textAlign": return { ids: ["text-align"], uniform: false, spacing: false }
+      case "justifyContent": return { ids: ["justify-content"], uniform: false, spacing: false }
+      case "alignItems": return { ids: ["align-items"], uniform: false, spacing: false }
+      default: return { ids: [], uniform: false, spacing: false }
+    }
+  }
+  const activePanelChangesCount = (): number => store.all().filter((v) => v.changed && !isProxyId(v.id)).length
+  const exportPanelDiffChanges = (): FloatPromptPanelDiffChange[] => {
+    const byId = new Map(store.all().filter((v) => !isProxyId(v.id)).map((v) => [v.id, v]))
+    const out: FloatPromptPanelDiffChange[] = []
+    const consumed = new Set<string>()
+    const emitSided = (base: "padding" | "margin") => {
+      const top = byId.get(`${base}-top`), right = byId.get(`${base}-right`), bottom = byId.get(`${base}-bottom`), left = byId.get(`${base}-left`)
+      const all = byId.get(base)
+      const sides = [top, right, bottom, left].filter((s): s is NonNullable<typeof s> => Boolean(s))
+      const anySideChanged = sides.some((s) => s.changed)
+      if (!all?.changed && !anySideChanged) return
+      const allUniform =
+        all?.changed &&
+        (!sides.length || sides.every((s) => sameValue(s.page, all.page)))
+      if (allUniform && all) {
+        out.push({ prop: base, cssProp: base, before: formatPanelValue(all.code, all.unit), after: formatPanelValue(all.page, all.unit) })
+        consumed.add(base)
+        for (const s of sides) consumed.add(s.id)
+        return
+      }
+      if (base === "padding") {
+        if (left?.changed && right?.changed && sameValue(left.page, right.page)) {
+          out.push({ prop: "paddingX", cssProp: "padding-inline", before: formatPanelValue(left.code, left.unit), after: formatPanelValue(left.page, left.unit) })
+          consumed.add("padding-left"); consumed.add("padding-right")
+        }
+        if (top?.changed && bottom?.changed && sameValue(top.page, bottom.page)) {
+          out.push({ prop: "paddingY", cssProp: "padding-block", before: formatPanelValue(top.code, top.unit), after: formatPanelValue(top.page, top.unit) })
+          consumed.add("padding-top"); consumed.add("padding-bottom")
+        }
+        consumed.add("padding")
+      } else {
+        const sideMap: Array<[string, string]> = [
+          ["margin-top", "marginTop"],
+          ["margin-bottom", "marginBottom"],
+          ["margin-left", "marginLeft"],
+          ["margin-right", "marginRight"],
+        ]
+        for (const [id, prop] of sideMap) {
+          const item = byId.get(id)
+          if (item?.changed) {
+            out.push({ prop, cssProp: id, before: formatPanelValue(item.code, item.unit), after: formatPanelValue(item.page, item.unit) })
+            consumed.add(id)
+          }
+        }
+        consumed.add("margin")
+      }
+    }
+    emitSided("padding")
+    emitSided("margin")
+    const directMap: Record<string, { prop: string; cssProp: string }> = {
+      gap: { prop: "gap", cssProp: "gap" },
+      "row-gap": { prop: "gap", cssProp: "gap" },
+      "font-size": { prop: "fontSize", cssProp: "font-size" },
+      "font-weight": { prop: "fontWeight", cssProp: "font-weight" },
+      "letter-spacing": { prop: "letterSpacing", cssProp: "letter-spacing" },
+      "line-height": { prop: "lineHeight", cssProp: "line-height" },
+      "border-radius": { prop: "borderRadius", cssProp: "border-radius" },
+      opacity: { prop: "opacity", cssProp: "opacity" },
+      "text-align": { prop: "textAlign", cssProp: "text-align" },
+      "justify-content": { prop: "justifyContent", cssProp: "justify-content" },
+      "align-items": { prop: "alignItems", cssProp: "align-items" },
+    }
+    for (const [id, rec] of byId) {
+      if (!rec.changed || consumed.has(id)) continue
+      const mapped = directMap[id]
+      if (!mapped) continue
+      out.push({ prop: mapped.prop, cssProp: mapped.cssProp, before: formatPanelValue(rec.code, rec.unit), after: formatPanelValue(rec.page, rec.unit) })
+    }
+    return out
+  }
+  const isTargetModeActive = (): boolean => {
+    if (!view) return false
+    const toggle = view.root.querySelector<HTMLElement>('floatprompt-toggle.floatprompt-modebox[data-mode="target"]') as
+      | (HTMLElement & { api?: { getPressed?: () => boolean } })
+      | null
+    if (toggle?.api?.getPressed) return Boolean(toggle.api.getPressed())
+    return Boolean(view.root.querySelector('floatprompt-toggle[data-mode="target"] button[aria-pressed="true"]'))
+  }
+  const indexControlSpecs = (decl: Declaration | undefined, out: Map<string, Control>) => {
+    if (!decl) return
+    const walkSet = (set: unknown) => {
+      if (!set) return
+      const entries: Array<[string | undefined, Control]> = Array.isArray(set)
+        ? set.map((c) => [undefined, c as Control])
+        : typeof set === "object"
+          ? Object.entries(set as Record<string, Control>)
+          : []
+      for (const [key, c] of entries) {
+        if (!c || typeof c !== "object") continue
+        const id = c.id ?? key
+        if (id && !out.has(id)) out.set(id, c)
+        if (c.type === "group" || c.type === "switchgroup") {
+          walkSet((c as { controls?: unknown }).controls)
+        }
+        if (c.type === "slider" && Array.isArray(c.sides)) {
+          for (const side of c.sides) if (side.id && !out.has(side.id)) out.set(side.id, side)
+        }
+      }
+    }
+    walkSet(decl.top)
+    walkSet(decl.controls)
+    walkSet(decl.rows)
+    for (const g of decl.groups ?? []) walkSet(g.controls)
+    if (decl.below) {
+      walkSet(decl.below.top)
+      walkSet(decl.below.controls)
+      walkSet(decl.below.rows)
+      for (const g of decl.below.groups ?? []) walkSet(g.controls)
+    }
+  }
+  const extractOptions = (c: Control | undefined): string[] | undefined => {
+    if (!c || (c.type !== "tabs" && c.type !== "choice" && c.type !== "select")) return undefined
+    const raw = (c as { options?: Array<string | { label?: string; value?: string }> }).options
+    if (!Array.isArray(raw) || !raw.length) return undefined
+    const vals = raw
+      .map((o) => (typeof o === "string" ? o : (o.value ?? o.label ?? "")))
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 12)
+    return vals.length ? vals : undefined
+  }
+  const buildPanelSnapshot = (): FloatPromptPanelSnapshot => {
+    const specById = new Map<string, Control>()
+    indexControlSpecs(current, specById)
+    indexControlSpecs(expanded, specById)
+
+    const controls: FloatPromptPanelControlSnapshot[] = []
+    const seenIds = new Set<string>()
+    const pushControl = (v: FloatValue, declared: boolean) => {
+      if (isProxyId(v.id) || seenIds.has(v.id) || controls.length >= 36) return
+      seenIds.add(v.id)
+      const spec = specById.get(v.id)
+      const opts = extractOptions(spec)
+      const min = spec && (spec.type === "slider" || spec.type === "number") && typeof spec.min === "number" ? spec.min : undefined
+      const max = spec && (spec.type === "slider" || spec.type === "number") && typeof spec.max === "number" ? spec.max : undefined
+      const step = spec && (spec.type === "slider" || spec.type === "number") && typeof spec.step === "number" ? spec.step : undefined
+      controls.push({
+        id: v.id,
+        label: v.label,
+        ...(v.property ? { prop: v.property } : {}),
+        type: spec?.type ?? v.type,
+        page: formatPanelValue(v.page, v.unit),
+        code: formatPanelValue(v.code, v.unit),
+        ...(v.unit ? { unit: v.unit } : {}),
+        changed: v.changed,
+        ...(v.token ? { token: v.token } : {}),
+        ...(opts ? { options: opts } : {}),
+        ...(min !== undefined ? { min } : {}),
+        ...(max !== undefined ? { max } : {}),
+        ...(step !== undefined ? { step } : {}),
+        ...(declared ? { declared: true } : {}),
+      })
+    }
+    for (const v of store.all()) pushControl(v, ledger.activeScope === DECLARED_SCOPE)
+    if (ledger.activeScope !== DECLARED_SCOPE) {
+      for (const v of ledger.declaredStore.all()) pushControl(v, true)
+    }
+
+    const edited: FloatPromptPanelEditedSnapshot[] = []
+    const fd = ledger.floatData()
+    const defaultIds = new Set<string>()
+    for (const d of fd.setAsDefault ?? []) {
+      for (const item of d.values ?? []) defaultIds.add(item.id)
+    }
+    for (const v of fd.values) {
+      if (!v.changed) continue
+      if (edited.length >= 32) break
+      const rawUnit = typeof v.unit === "string" ? v.unit : undefined
+      const utilityClass = v.utility ? `${v.utility.from}->${v.utility.to}` : v.rule?.utilityClass
+      edited.push({
+        scope: v.target ?? v.group ?? "page",
+        id: v.id,
+        ...(v.property ? { prop: v.property } : {}),
+        page: formatPanelValue(v.page as PlainValue, rawUnit),
+        code: formatPanelValue(v.code as PlainValue, rawUnit),
+        ...(rawUnit ? { unit: rawUnit } : {}),
+        ...(v.source ? { source: v.source } : {}),
+        ...(v.token ? { token: v.token } : {}),
+        ...(utilityClass ? { utilityClass } : {}),
+        ...(defaultIds.has(v.id) ? { isDefault: true } : {}),
+      })
+    }
+
+    const groups = (expanded.groups ?? []).map((g) => g.label).filter(Boolean).slice(0, 16)
+    const rawComments = snapshotComments(doc)
+    const comments: FloatPromptPanelCommentSnapshot[] = rawComments.slice(0, 12).map((c) => ({
+      target: c.target.component ? `${c.target.component} (${c.target.selector})` : c.target.selector,
+      text: c.text.slice(0, 200),
+      ...(c.selectedText ? { selectedText: c.selectedText.slice(0, 120) } : {}),
+      ...(c.target.source ? { source: c.target.source } : {}),
+    }))
+
+    const gridOn = Boolean(doc.querySelector('[data-floatprompt="grid-overlay"]'))
+    const xrayOn = Boolean(doc.documentElement?.hasAttribute("data-floatprompt-xray") || doc.body?.hasAttribute("data-floatprompt-xray"))
+    const presetNames = expanded.presets && typeof expanded.presets === "object" ? Object.keys(expanded.presets).slice(0, 12) : []
+    const tools: FloatPromptPanelToolsSnapshot = {
+      ...(sameOn ? { editAll: true } : {}),
+      ...(gridOn ? { grid: true } : {}),
+      ...(xrayOn ? { xray: true } : {}),
+      ...(ledger.compareHiddenAll ? { compareHidden: true } : {}),
+      ...(presetNames.length ? { versions: presetNames } : {}),
+    }
+
+    return {
+      url: doc.defaultView?.location?.href ?? "",
+      open: view?.isOpen() ?? true,
+      picking: isTargetModeActive(),
+      ...(scopeNow ? { pickedSelector: scopeNow } : {}),
+      ...(current?.picked ? { pickedTitle: current.picked } : {}),
+      changesCount: edited.length,
+      ...(groups.length ? { groups } : {}),
+      ...(Object.keys(tools).length ? { tools } : {}),
+      controls,
+      edited,
+      ...(comments.length ? { comments } : {}),
+    }
+  }
+  emitPanelStateNow = () => {
+    if (destroyed || panelStateListeners.size === 0) return
+    const snap = buildPanelSnapshot()
+    for (const fn of [...panelStateListeners]) {
+      try { fn(snap) } catch { /* ignore subscriber errors */ }
+    }
+  }
+  const panelBridge: FloatPromptPanelBridge = {
+    pick: (element, pickOptions) => {
+      if (destroyed || !element || element.nodeType !== 1 || !element.isConnected) {
+        return { ok: false, error: "Element unavailable." }
+      }
+      if (insidePanel(element) || element === doc.documentElement || element === doc.body) {
+        return { ok: false, error: "Cannot pick FloatPrompt UI or root element." }
+      }
+      if (expanded.pick !== true) {
+        return { ok: false, error: "Panel does not support element picking." }
+      }
+      const wasOpen = view ? view.isOpen() : true
+      cancelUnpickFrame()
+      cancelSameFrame()
+      if (chosen !== element) {
+        pick(expanded, element, false)
+      }
+      if (!chosen || chosen !== element) {
+        return { ok: false, error: "Could not activate element in FloatPrompt panel." }
+      }
+      // Respect user-collapsed state during implicit nudges (`openPanel: false`); explicit picks open the panel.
+      if (view) {
+        if (pickOptions?.openPanel === false) {
+          if (!wasOpen && view.isOpen()) view.setOpen(false)
+        } else if (!view.isOpen()) {
+          view.setOpen(true)
+        }
+      }
+      select(true)
+      const identity = identifyElement(doc.defaultView as (Window & FloatPromptPage) | null, element, options.floatprompt !== false)
+      const loc = parseSourceLoc(identity?.source)
+      schedulePanelStatePush()
+      return {
+        ok: true,
+        selector: scopeNow,
+        title: current?.picked,
+        ...loc,
+      }
+    },
+    nudge: (spec): FloatPromptPanelNudgeResult => {
+      if (destroyed || !chosen || !chosen.isConnected || !view) {
+        return { handled: false, ok: false, error: "No element is picked in the panel." }
+      }
+      const { ids, uniform, spacing } = resolveDialControlIds(spec.property)
+      if (!ids.length || !ids.every((id) => store.has(id))) {
+        return { handled: false, ok: false }
+      }
+      const firstRec = store.get(ids[0]!)
+      if (!firstRec) return { handled: false, ok: false }
+      if (firstRec.type === "choice") {
+        if (spec.value === undefined) return { handled: true, ok: false, error: "Choice requires an explicit value." }
+        const strVal = String(spec.value)
+        const moved = setValue(ids[0]!, strVal)
+        return { handled: true, ok: moved, value: strVal, changesCount: activePanelChangesCount() }
+      }
+      if (typeof firstRec.page !== "number") {
+        return { handled: false, ok: false }
+      }
+      const bounds = DIAL_TO_PANEL_BOUNDS[spec.property]
+      const rPx = rootFontPx()
+      const convert = (amount: number, fromUnit: string | undefined, toUnit: string | undefined): number => {
+        if (!fromUnit || !toUnit || fromUnit === toUnit) return amount
+        if (fromUnit === "px" && (toUnit === "rem" || toUnit === "em")) return amount / rPx
+        if ((fromUnit === "rem" || fromUnit === "em") && toUnit === "px") return amount * rPx
+        return amount
+      }
+      let lastFormatted = ""
+      let anyMoved = false
+      for (const id of ids) {
+        const rec = store.get(id)
+        if (!rec || typeof rec.page !== "number") continue
+        const targetUnit = rec.unit || ""
+        let nextVal: number
+        if (typeof spec.value === "number" && Number.isFinite(spec.value)) {
+          nextVal = convert(spec.value, spec.unit, targetUnit)
+        } else if (typeof spec.delta === "number" && Number.isFinite(spec.delta)) {
+          nextVal = rec.page + convert(spec.delta, spec.unit, targetUnit)
+        } else {
+          return { handled: true, ok: false, error: "Missing delta or value." }
+        }
+        if (bounds) {
+          const minBound = bounds.unitless ? bounds.min : convert(bounds.min, "px", targetUnit)
+          const maxBound = bounds.unitless ? bounds.max : convert(bounds.max, "px", targetUnit)
+          nextVal = Math.min(maxBound, Math.max(minBound, nextVal))
+          const factor = targetUnit === "rem" || targetUnit === "em" ? 100 : Math.pow(10, bounds.decimals)
+          nextVal = Math.round(nextVal * factor) / factor
+        }
+        if (uniform && SIDED.has(id) && !rec.token) {
+          for (const side of ["top", "right", "bottom", "left"]) {
+            if (store.has(`${id}-${side}`)) {
+              if (!view.applyValue(`${id}-${side}`, nextVal)) store.set(`${id}-${side}`, nextVal, "person")
+            }
+          }
+        }
+        const moved = view.applyValue(id, nextVal, { linkCorners: uniform }) || store.set(id, nextVal, "person")
+        anyMoved = anyMoved || moved
+        const updated = store.get(id)
+        lastFormatted = formatPanelValue(updated?.page ?? nextVal, updated?.unit ?? targetUnit)
+      }
+      if (anyMoved) {
+        view.recount()
+        try {
+          const row = view.root.querySelector<HTMLElement>(`[data-id="${CSS.escape(ids[0]!)}"]`)
+          row?.scrollIntoView?.({ block: "nearest", behavior: "smooth" })
+        } catch {
+          // Scroll unsupported in headless/JSDOM.
+        }
+        if (spacing && scopeNow) {
+          lightSpacing(ids, scopeNow)
+          clearVoiceSpacingTimer()
+          voiceSpacingTimer = (doc.defaultView?.setTimeout ?? setTimeout)(() => {
+            voiceSpacingTimer = undefined
+            if (!destroyed) clearSpacingPreview()
+          }, 800)
+        }
+      }
+      return {
+        handled: true,
+        ok: anyMoved,
+        value: lastFormatted,
+        changesCount: activePanelChangesCount(),
+      }
+    },
+    setControl: (rawId, rawValue): FloatPromptPanelNudgeResult => {
+      if (destroyed || !view) {
+        return { handled: false, ok: false, error: "FloatPrompt panel is unavailable." }
+      }
+      const id = String(rawId || "").trim()
+      if (!id || id.length > 64) {
+        return { handled: false, ok: false, error: "Invalid control id." }
+      }
+      const rec = store.get(id) ?? (ledger.activeScope !== DECLARED_SCOPE ? ledger.declaredStore.get(id) : undefined)
+      if (!rec) {
+        return { handled: false, ok: false, error: `Control "${id}" is not present in the active panel.` }
+      }
+      let coerced: PlainValue
+      switch (rec.type) {
+        case "slider":
+        case "number": {
+          const targetUnit = rec.unit || ""
+          const rPx = rootFontPx()
+          let num: number
+          let fromUnit = ""
+          if (typeof rawValue === "number") {
+            num = rawValue
+          } else {
+            const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(px|rem|em|%)?\s*$/i.exec(String(rawValue ?? ""))
+            if (!m) return { handled: true, ok: false, error: `Expected a numeric value for "${id}".` }
+            num = Number.parseFloat(m[1]!)
+            fromUnit = (m[2] ?? "").toLowerCase()
+          }
+          if (!Number.isFinite(num)) return { handled: true, ok: false, error: `Invalid number for "${id}".` }
+          if (fromUnit && targetUnit && fromUnit !== targetUnit) {
+            if (fromUnit === "px" && (targetUnit === "rem" || targetUnit === "em")) num = num / rPx
+            else if ((fromUnit === "rem" || fromUnit === "em") && targetUnit === "px") num = num * rPx
+          }
+          coerced = Math.round(num * 100) / 100
+          break
+        }
+        case "switch": {
+          if (typeof rawValue === "boolean") {
+            coerced = rawValue
+          } else {
+            const lower = String(rawValue ?? "").trim().toLowerCase()
+            if (["true", "on", "yes", "1", "enabled"].includes(lower)) coerced = true
+            else if (["false", "off", "no", "0", "disabled"].includes(lower)) coerced = false
+            else return { handled: true, ok: false, error: `Expected true/false for switch "${id}".` }
+          }
+          break
+        }
+        case "color": {
+          const str = String(rawValue ?? "").trim()
+          if (
+            !str ||
+            str.length > 80 ||
+            /[;{}\r\n]|url\s*\(|expression\s*\(/i.test(str)
+          ) {
+            return { handled: true, ok: false, error: `Unsafe color value for "${id}".` }
+          }
+          coerced = str
+          break
+        }
+        case "choice": {
+          const str = String(rawValue ?? "").trim()
+          if (!str || str.length > 120) return { handled: true, ok: false, error: `Invalid option for "${id}".` }
+          coerced = str
+          break
+        }
+        case "text": {
+          const str = String(rawValue ?? "")
+          if (str.length > 400) return { handled: true, ok: false, error: `Text value for "${id}" is too long.` }
+          coerced = str
+          break
+        }
+        default:
+          return { handled: false, ok: false, error: `Control type "${rec.type}" is not supported via setControl.` }
+      }
+      const moved = setValue(id, coerced)
+      if (moved) {
+        view.recount()
+        try {
+          const row = view.root.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
+          row?.scrollIntoView?.({ block: "nearest", behavior: "smooth" })
+        } catch { /* ignore */ }
+        schedulePanelStatePush()
+      }
+      const updated = store.get(id) ?? ledger.declaredStore.get(id) ?? rec
+      return {
+        handled: true,
+        ok: moved,
+        id,
+        value: formatPanelValue(updated.page, updated.unit),
+        changesCount: activePanelChangesCount(),
+      }
+    },
+    addControl: (spec: FloatPromptPanelAddControlSpec): FloatPromptPanelNudgeResult => {
+      if (destroyed || !view) {
+        return { handled: false, ok: false, error: "FloatPrompt panel is unavailable." }
+      }
+      const allowedTypes = new Set(["slider", "number", "color", "switch", "tabs", "choice", "select", "text"])
+      const type = spec?.type
+      if (!allowedTypes.has(type)) {
+        return { handled: false, ok: false, error: `Unsupported control type "${String(type)}".` }
+      }
+      const slugify = (raw: string): string =>
+        raw
+          .trim()
+          .toLowerCase()
+          .replace(/^--/, "")
+          .replace(/[^a-z0-9_-]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 64)
+      const rawId = typeof spec.id === "string" && spec.id.trim() ? spec.id.trim() : ""
+      const id = rawId
+        ? (/^[A-Za-z0-9_-]{1,64}$/.test(rawId) ? rawId : slugify(rawId))
+        : slugify(spec.label || spec.property || type)
+      if (!id) {
+        return { handled: false, ok: false, error: "Control needs a valid id, label, or property." }
+      }
+      const plainLabel = (raw: string): string =>
+        raw
+          .replace(/[\u2014\u2013]+/g, "-")
+          .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+          .replace(/[-_]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .replace(/\b\w/g, (ch) => ch.toUpperCase())
+          .slice(0, 64)
+      const label =
+        (typeof spec.label === "string" && spec.label.trim()
+          ? spec.label.replace(/[\u2014\u2013]+/g, "-").trim().slice(0, 64)
+          : "") || plainLabel(id)
+      const property = typeof spec.property === "string" && spec.property.trim() ? spec.property.trim() : undefined
+      // Reject ad-hoc duplicates of FloatPrompt's built-in chrome (rules.md §1) when unbound to a CSS property.
+      const BUILTIN_CHROME = new Set(["reset", "compare", "grid", "rulers", "xray", "x-ray", "comments", "versions", "filter", "settings", "appearance"])
+      if (!property && (BUILTIN_CHROME.has(id.toLowerCase()) || BUILTIN_CHROME.has(slugify(label)))) {
+        return { handled: true, ok: false, error: `"${label}" is already a built-in FloatPrompt tool.` }
+      }
+      if (property !== undefined) {
+        if (!/^[a-zA-Z-][a-zA-Z0-9-]{0,63}$/.test(property) || !knownProperty(doc.defaultView, property)) {
+          return { handled: true, ok: false, error: `CSS property "${property}" is not supported.` }
+        }
+      }
+      const explicitSelector = typeof spec.selector === "string" && spec.selector.trim() ? spec.selector.trim() : undefined
+      const target = explicitSelector ?? (property ? (property.startsWith("--") ? ":root" : scopeNow) : undefined)
+      if (target) {
+        const found = findTargets(doc, target)
+        if ("error" in found && !found.missing) {
+          return { handled: true, ok: false, error: found.error }
+        }
+      }
+
+      // Idempotent path: if this control already exists in the declared store (or active store when no target differs),
+      // optionally update its value instead of adding a duplicate row.
+      if (ledger.declaredStore.has(id) || (!explicitSelector && store.has(id))) {
+        if (spec.openPanel !== false) view.setOpen(true)
+        if (spec.value !== undefined) {
+          return panelBridge.setControl(id, spec.value)
+        }
+        const existing = store.get(id) ?? ledger.declaredStore.get(id)!
+        return {
+          handled: true,
+          ok: true,
+          id,
+          value: formatPanelValue(existing.page, existing.unit),
+          changesCount: activePanelChangesCount(),
+        }
+      }
+
+      // Parse optional desired initial value so bounds can accommodate it and setControl can apply it after mount.
+      const parseNumInput = (raw: string | number | boolean | undefined, targetUnit: string): number | undefined => {
+        if (raw === undefined || typeof raw === "boolean") return undefined
+        if (typeof raw === "number") return Number.isFinite(raw) ? raw : undefined
+        const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(px|rem|em|%|deg|ms|s)?\s*$/i.exec(String(raw))
+        if (!m?.[1]) return undefined
+        let num = Number.parseFloat(m[1])
+        const fromUnit = (m[2] ?? "").toLowerCase()
+        const rPx = rootFontPx()
+        if (fromUnit && targetUnit && fromUnit !== targetUnit) {
+          if (fromUnit === "px" && (targetUnit === "rem" || targetUnit === "em")) num = num / rPx
+          else if ((fromUnit === "rem" || fromUnit === "em") && targetUnit === "px") num = num * rPx
+        }
+        return Number.isFinite(num) ? Math.round(num * 100) / 100 : undefined
+      }
+
+      const defaultUnitForProp = (prop: string | undefined): string => {
+        if (!prop) return "px"
+        const lower = prop.toLowerCase()
+        if (["opacity", "line-height", "font-weight", "z-index", "flex-grow", "flex-shrink", "scale"].includes(lower)) return ""
+        if (lower.includes("rotate")) return "deg"
+        if (lower.includes("duration") || lower.includes("delay")) return "ms"
+        return "px"
+      }
+      const defaultBoundsForProp = (prop: string | undefined): { min: number; max: number; step: number } => {
+        const lower = (prop ?? "").toLowerCase()
+        if (lower === "opacity") return { min: 0, max: 1, step: 0.05 }
+        if (lower === "line-height") return { min: 0.8, max: 3, step: 0.05 }
+        if (lower === "font-weight") return { min: 100, max: 900, step: 100 }
+        if (lower === "border-width" || lower.endsWith("-width") && lower.startsWith("border-")) return { min: 0, max: 16, step: 1 }
+        if (lower === "letter-spacing") return { min: -4, max: 20, step: 0.5 }
+        if (lower === "border-radius") return { min: 0, max: 64, step: 1 }
+        return { min: 0, max: 100, step: 1 }
+      }
+
+      let control: Control
+      let applyDesiredAfterMount = false
+
+      switch (type) {
+        case "slider":
+        case "number": {
+          const unit = spec.unit !== undefined ? String(spec.unit).trim().slice(0, 12) : defaultUnitForProp(property)
+          const defaults = defaultBoundsForProp(property)
+          let min = typeof spec.min === "number" && Number.isFinite(spec.min) ? spec.min : defaults.min
+          let max = typeof spec.max === "number" && Number.isFinite(spec.max) ? spec.max : defaults.max
+          if (max <= min) max = min + 100
+          const step = typeof spec.step === "number" && Number.isFinite(spec.step) && spec.step > 0 ? spec.step : defaults.step
+          const desired = parseNumInput(spec.value, unit)
+          if (spec.value !== undefined && desired === undefined) {
+            return { handled: true, ok: false, error: `Expected a numeric value for "${id}".` }
+          }
+          if (desired !== undefined && type === "slider") {
+            const expandedBounds = roomBounds(min, max, desired)
+            min = expandedBounds.min
+            max = expandedBounds.max
+          }
+          const probeControl: Control = {
+            id,
+            label,
+            type,
+            min,
+            max,
+            step,
+            ...(unit ? { unit } : {}),
+            ...(target ? { target } : {}),
+            ...(property ? { property } : {}),
+            value: desired ?? min,
+          }
+          let pageVal: number | undefined
+          if (target && property) {
+            const found = findTargets(doc, target)
+            if ("elements" in found && found.elements[0]) {
+              const read = ledger.withoutAll(() => readCode(probeControl, found.elements[0]!))
+              if ("value" in read && typeof read.value === "number" && Number.isFinite(read.value)) {
+                pageVal = read.value
+              }
+            }
+          }
+          if (pageVal !== undefined && type === "slider") {
+            const expandedBounds = roomBounds(min, max, pageVal)
+            min = expandedBounds.min
+            max = expandedBounds.max
+          }
+          control = {
+            id,
+            label,
+            type,
+            min,
+            max,
+            step,
+            ...(unit ? { unit } : {}),
+            ...(target ? { target } : {}),
+            ...(property ? { property } : {}),
+            value: pageVal ?? desired ?? min,
+          }
+          if (pageVal !== undefined && desired !== undefined && !sameValue(pageVal, desired)) {
+            applyDesiredAfterMount = true
+          }
+          break
+        }
+        case "color": {
+          const strVal = spec.value !== undefined ? String(spec.value).trim() : undefined
+          if (strVal !== undefined && (!strVal || strVal.length > 80 || /[;{}\r\n]|url\s*\(|expression\s*\(/i.test(strVal))) {
+            return { handled: true, ok: false, error: `Unsafe color value for "${id}".` }
+          }
+          const probeControl: Control = {
+            id,
+            label,
+            type: "color",
+            ...(target ? { target } : {}),
+            ...(property ? { property } : {}),
+            value: strVal ?? "#3B82F6",
+          }
+          let pageColor: string | undefined
+          if (target && property) {
+            const found = findTargets(doc, target)
+            if ("elements" in found && found.elements[0]) {
+              const read = ledger.withoutAll(() => readCode(probeControl, found.elements[0]!))
+              if ("value" in read && typeof read.value === "string" && read.value) {
+                pageColor = read.value
+              }
+            }
+          }
+          control = {
+            id,
+            label,
+            type: "color",
+            ...(target ? { target } : {}),
+            ...(property ? { property } : {}),
+            value: pageColor ?? strVal ?? "#3B82F6",
+          }
+          if (pageColor !== undefined && strVal !== undefined && pageColor.toLowerCase() !== strVal.toLowerCase()) {
+            applyDesiredAfterMount = true
+          }
+          break
+        }
+        case "switch": {
+          let boolVal = false
+          if (typeof spec.value === "boolean") boolVal = spec.value
+          else if (spec.value !== undefined) {
+            const lower = String(spec.value).trim().toLowerCase()
+            if (["true", "on", "yes", "1", "enabled"].includes(lower)) boolVal = true
+            else if (["false", "off", "no", "0", "disabled"].includes(lower)) boolVal = false
+            else return { handled: true, ok: false, error: `Expected true/false for switch "${id}".` }
+          }
+          control = { id, label, type: "switch", value: boolVal }
+          break
+        }
+        case "tabs":
+        case "choice":
+        case "select": {
+          const opts = Array.isArray(spec.options)
+            ? spec.options.map((o) => String(o ?? "").replace(/[\u2014\u2013]+/g, "-").trim()).filter((o) => o.length > 0 && o.length <= 48).slice(0, 12)
+            : []
+          if (opts.length < 2) {
+            return { handled: true, ok: false, error: `Option control "${id}" requires at least 2 options.` }
+          }
+          const initial = spec.value !== undefined && opts.includes(String(spec.value).trim()) ? String(spec.value).trim() : opts[0]!
+          // Enforce rules.md §3 canonical thresholds automatically: 2 short (<=9) -> tabs, 7+ -> select, else choice.
+          const resolvedType: "tabs" | "choice" | "select" =
+            opts.length >= 7 ? "select" : opts.length === 2 && opts.every((o) => o.length <= 9) ? "tabs" : "choice"
+          control = {
+            id,
+            label,
+            type: resolvedType,
+            options: opts,
+            ...(target ? { target } : {}),
+            ...(property ? { property } : {}),
+            value: initial,
+          }
+          break
+        }
+        case "text": {
+          const strVal = spec.value !== undefined ? String(spec.value) : undefined
+          if (strVal !== undefined && strVal.length > 400) {
+            return { handled: true, ok: false, error: `Text value for "${id}" is too long.` }
+          }
+          let pageText: string | undefined
+          if (target && property === TEXT_PROPERTY) {
+            const found = findTargets(doc, target)
+            if ("elements" in found && found.elements[0]) {
+              const read = ledger.withoutAll(() => readCode({ id, label, type: "text", target, property, value: "" }, found.elements[0]!))
+              if ("value" in read && typeof read.value === "string") pageText = read.value
+            }
+          }
+          control = {
+            id,
+            label,
+            type: "text",
+            ...(target ? { target } : {}),
+            ...(property ? { property } : {}),
+            value: pageText ?? strVal ?? "",
+          }
+          if (pageText !== undefined && strVal !== undefined && pageText !== strVal) {
+            applyDesiredAfterMount = true
+          }
+          break
+        }
+      }
+
+      const inferCanonicalGroup = (prop: string | undefined): string => {
+        const lower = (prop ?? "").toLowerCase()
+        if (!lower) return "Controls"
+        if (lower === TEXT_PROPERTY) return "Content"
+        if (lower.startsWith("border-radius") || lower === "corner-shape" || lower === "width" || lower === "height" || lower.startsWith("max-") || lower.startsWith("min-")) return "Layout"
+        if (lower.startsWith("padding") || lower.startsWith("margin") || lower === "gap" || lower.endsWith("-gap")) return "Spacing"
+        if (lower.startsWith("font") || lower === "letter-spacing" || lower === "line-height" || lower === "text-align") return "Typography"
+        if (lower.startsWith("background") || lower === "color" || lower === "fill") return "Fill"
+        if (lower.startsWith("border") || lower.startsWith("outline") || lower === "stroke") return "Stroke"
+        if (lower.includes("shadow") || lower.includes("filter") || lower === "opacity") return "Effects"
+        return "Controls"
+      }
+      const explicitGroup = typeof spec.group === "string" && spec.group.trim() ? spec.group.replace(/[\u2014\u2013]+/g, "-").trim().slice(0, 48) : undefined
+      const groupLabel = explicitGroup ?? inferCanonicalGroup(property)
+      const registered = ledger.addDeclaredControl(control, [groupLabel])
+      if (!registered.ok) {
+        return { handled: true, ok: false, error: registered.error ?? `Could not register control "${id}".` }
+      }
+
+      // Always place added controls inside a named collapsible group in `expanded.groups` (rules.md §4: never bare at root).
+      const groups: TopGroup[] = Array.isArray(expanded.groups) ? expanded.groups : (expanded.groups = [])
+      let group = groups.find((g) => g.label.toLowerCase() === groupLabel.toLowerCase())
+      if (!group) {
+        group = { label: groupLabel, open: true, controls: [] }
+        groups.push(group)
+      }
+      if (Array.isArray(group.controls)) {
+        group.controls.push(control)
+      } else if (group.controls && typeof group.controls === "object") {
+        group.controls[id] = control
+      } else {
+        group.controls = [control]
+      }
+
+      redrawNow()
+      if (spec.openPanel !== false) view?.setOpen(true)
+
+      if (applyDesiredAfterMount && spec.value !== undefined) {
+        const applied = panelBridge.setControl(id, spec.value)
+        return { ...applied, id }
+      }
+
+      schedulePanelStatePush()
+      const mounted = store.get(id) ?? ledger.declaredStore.get(id)
+      try {
+        const row = view?.root.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
+        row?.scrollIntoView?.({ block: "nearest", behavior: "smooth" })
+      } catch { /* ignore */ }
+      return {
+        handled: true,
+        ok: true,
+        id,
+        value: mounted ? formatPanelValue(mounted.page, mounted.unit) : String(spec.value ?? ""),
+        changesCount: activePanelChangesCount(),
+      }
+    },
+    undo: () => {
+      if (destroyed) return { ok: false, changesCount: 0 }
+      const undone = replay(false)
+      view?.recount()
+      return { ok: undone, changesCount: activePanelChangesCount() }
+    },
+    reset: () => {
+      if (destroyed) return { ok: false, changesCount: 0 }
+      clearVoiceSpacingTimer()
+      clearSpacingPreview()
+      if (scopeNow) {
+        ledger.resetScope(scopeNow)
+        unpick(true)
+      } else {
+        const hadPromoted = Boolean(view?.root.querySelector("[data-promoted]"))
+        emitCompareDiffs(ledger.setCompareHidden(new Set(), false))
+        view?.clearCompare()
+        for (const { id } of store.all()) {
+          const cur = store.get(id)
+          if (cur?.changed) setValue(id, cur.code)
+        }
+        ledger.resetOtherScopes()
+        if (hadPromoted) redrawNow()
+        else view?.recount()
+      }
+      schedulePanelStatePush()
+      return { ok: true, changesCount: activePanelChangesCount() }
+    },
+    diff: () => {
+      const identity = chosen
+        ? identifyElement(doc.defaultView as (Window & FloatPromptPage) | null, chosen, options.floatprompt !== false)
+        : undefined
+      const loc = parseSourceLoc(identity?.source)
+      return {
+        selector: scopeNow,
+        ...loc,
+        changes: exportPanelDiffChanges(),
+      }
+    },
+    setOpen: (open) => {
+      if (destroyed || !view) return false
+      view.setOpen(open)
+      schedulePanelStatePush()
+      return true
+    },
+    setPicking: (on) => {
+      if (destroyed || !view) return false
+      const toggle = view.root.querySelector<HTMLElement>('floatprompt-toggle.floatprompt-modebox[data-mode="target"]') as
+        | (HTMLElement & { api?: { getPressed?: () => boolean; setPressed?: (v: boolean) => void } })
+        | null
+      if (toggle?.api?.setPressed) {
+        toggle.api.setPressed(on)
+      } else {
+        const btn = toggle?.querySelector<HTMLButtonElement>("button")
+        if (btn && isTargetModeActive() !== on) btn.click()
+      }
+      if (!on) {
+        clearVoiceSpacingTimer()
+        clearSpacingPreview()
+        unhoverPromoted()
+        unhoverPromoted = () => {}
+        select(false)
+        if (chosen) unpick(true)
+      }
+      schedulePanelStatePush()
+      return true
+    },
+    snapshot: buildPanelSnapshot,
+    subscribe: (listener) => {
+      panelStateListeners.add(listener)
+      return () => {
+        panelStateListeners.delete(listener)
+      }
+    },
+    currentElement: () => (chosen?.isConnected ? chosen : null),
+    changesCount: activePanelChangesCount,
+  }
+  const bridgeHost = doc.defaultView as (Window & FloatPromptPage) | null
+  const prevPanelBridge = bridgeHost?.__floatpromptPanelBridge
+  if (bridgeHost && expanded.pick === true && !problems.length) {
+    bridgeHost.__floatpromptPanelBridge = panelBridge
+    try {
+      bridgeHost.dispatchEvent?.(new CustomEvent("floatprompt:panel-bridge-ready"))
+    } catch { /* ignore */ }
+  }
 
   return {
     name,
@@ -1180,6 +2087,9 @@ function createSinglePanel(
     },
     get records() {
       return ledger.records()
+    },
+    get declaredRecords() {
+      return ledger.declaredRecords()
     },
     problems,
     get element() {
@@ -1200,6 +2110,7 @@ function createSinglePanel(
       }
     },
     setValue,
+    setDeclaredValue,
     setValues: (values) => {
       for (const [id, value] of Object.entries(values)) setValue(id, value)
     },
@@ -1210,7 +2121,7 @@ function createSinglePanel(
       // Resetting a shared token can change the code value of its linked sliders.
       for (const { id } of store.all()) {
         const current = store.get(id)
-        if (current) setValue(id, current.code)
+        if (current?.changed) setValue(id, current.code)
       }
       ledger.resetOtherScopes()
       if (hadPromoted) redrawNow()
@@ -1231,6 +2142,13 @@ function createSinglePanel(
     },
     destroy: () => {
       destroyed = true
+      clearVoiceSpacingTimer()
+      clearPanelStateTimer()
+      panelStateListeners.clear()
+      if (bridgeHost && bridgeHost.__floatpromptPanelBridge === panelBridge) {
+        if (prevPanelBridge) bridgeHost.__floatpromptPanelBridge = prevPanelBridge
+        else delete bridgeHost.__floatpromptPanelBridge
+      }
       clearPendingGetApp()
       cancelSameFrame()
       cancelUnpickFrame()

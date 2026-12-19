@@ -61,7 +61,7 @@ export interface ControlDescriptor {
   fits: (c: Control, value: PlainValue) => boolean
   fallback: (c: Control) => PlainValue
   bind: (ctx: BindContext) => void
-  apply: (el: HTMLElement, value: PlainValue) => boolean
+  apply: (el: HTMLElement, value: PlainValue, emit?: boolean) => boolean
 }
 
 type Detail = { value: unknown; reason?: string; source?: string }
@@ -314,7 +314,7 @@ export const CONTROL_REGISTRY: Record<ValueControlType, ControlDescriptor> = {
         ...(held?.target ? { targetSelector: held.target } : {}),
         ...(held?.property ? { property: held.property } : {}),
       })
-      const show = (value: string) => {
+      const show = (value: string, syncPicker = true) => {
         const sw = field?.querySelector<HTMLElement>(".floatprompt-swatch")
         if (sw) {
           sw.style.setProperty("--fp-live-swatch", value)
@@ -328,9 +328,11 @@ export const CONTROL_REGISTRY: Record<ValueControlType, ControlDescriptor> = {
         if (chip) chip.textContent = snapAt(palette, value)?.name ?? ""
         const contrast = el.querySelector("[data-contrast]")
         if (contrast) contrast.textContent = contrastLine(value)
-        cp.sync(value)
+        if (syncPicker) cp.sync(value)
       }
-      show(String(store.get(id)?.page ?? ""))
+      const initialColor = String(store.get(id)?.page ?? "")
+      const attrColor = el.getAttribute("default-value") ?? ""
+      show(initialColor, initialColor.toUpperCase() !== attrColor.toUpperCase())
       if (palette?.length) {
         listen(store, "floatchange", (e) => {
           const d = (e as CustomEvent<{ id: string; value: unknown }>).detail
@@ -409,7 +411,7 @@ export const CONTROL_REGISTRY: Record<ValueControlType, ControlDescriptor> = {
         ...(onDestroy ? { onDestroy } : {}),
       })
     },
-    apply: (el, value) => (isPadValue(value) ? applyPadValue(el, value) : false),
+    apply: (el, value, emit = true) => (isPadValue(value) ? applyPadValue(el, value, emit) : false),
   },
   spring: {
     valueType: "spring",
@@ -426,7 +428,7 @@ export const CONTROL_REGISTRY: Record<ValueControlType, ControlDescriptor> = {
         ...(onDestroy ? { onDestroy } : {}),
       })
     },
-    apply: (el, value) => (isSpringValue(value) ? applySpringValue(el, value) : false),
+    apply: (el, value, emit = true) => (isSpringValue(value) ? applySpringValue(el, value, emit) : false),
   },
   gradient: {
     valueType: "text",
@@ -440,7 +442,7 @@ export const CONTROL_REGISTRY: Record<ValueControlType, ControlDescriptor> = {
         ...(onDestroy ? { onDestroy } : {}),
       })
     },
-    apply: (el, value) => applyRichStringValue(el, String(value)),
+    apply: (el, value, emit = true) => applyRichStringValue(el, String(value), emit),
   },
   shadows: {
     valueType: "text",
@@ -454,7 +456,7 @@ export const CONTROL_REGISTRY: Record<ValueControlType, ControlDescriptor> = {
         ...(onDestroy ? { onDestroy } : {}),
       })
     },
-    apply: (el, value) => applyRichStringValue(el, String(value)),
+    apply: (el, value, emit = true) => applyRichStringValue(el, String(value), emit),
   },
   border: {
     valueType: "text",
@@ -469,7 +471,7 @@ export const CONTROL_REGISTRY: Record<ValueControlType, ControlDescriptor> = {
         ...(onDestroy ? { onDestroy } : {}),
       })
     },
-    apply: (el, value) => applyRichStringValue(el, String(value)),
+    apply: (el, value, emit = true) => applyRichStringValue(el, String(value), emit),
   },
   token: {
     valueType: "text",
@@ -481,7 +483,7 @@ export const CONTROL_REGISTRY: Record<ValueControlType, ControlDescriptor> = {
         commit: (v) => commit(v, "pointer"),
       })
     },
-    apply: (el, value) => applyRichStringValue(el, String(value)),
+    apply: (el, value, emit = true) => applyRichStringValue(el, String(value), emit),
   },
 }
 
@@ -539,6 +541,7 @@ export function bindControlValues(
   increments: (id?: string) => IncrementSettings | undefined = () => undefined,
   controlById?: ReadonlyMap<string, Control>,
   onDestroy?: (fn: () => void) => void,
+  isSuppressed?: () => boolean,
 ): void {
   for (const el of surface.querySelectorAll<HTMLElement>("[data-id]")) {
     const id = el.dataset.id ?? ""
@@ -557,8 +560,14 @@ export function bindControlValues(
       ...(onDestroy ? { onDestroy } : {}),
       problems,
       increments,
-      preview: (value, source) => store.preview(id, value, setByOf(source)),
-      commit: (value, source) => store.set(id, value, setByOf(source)),
+      preview: (value, source) => {
+        if (isSuppressed?.()) return
+        store.preview(id, value, setByOf(source))
+      },
+      commit: (value, source) => {
+        if (isSuppressed?.()) return
+        store.set(id, value, setByOf(source))
+      },
       guard: (fn) => {
         try {
           fn()
@@ -576,10 +585,11 @@ export function applyControlValue(
   id: string,
   value: PlainValue,
   typeById: ReadonlyMap<string, ValueControlType>,
+  emit = true,
 ): boolean {
   const el = surface.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
   if (!el) return false
   const type = typeById.get(id) ?? inferTypeFromElement(el)
   const desc = descriptorOf(type)
-  return desc ? desc.apply(el, value) : applyViaApi(el, value)
+  return desc ? desc.apply(el, value, emit) : applyViaApi(el, value)
 }

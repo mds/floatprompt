@@ -597,11 +597,40 @@ export function bindColorPicker({ el, listen, targetSelector, property, onDestro
   let contrastPref = readContrastPref(win)
   let currentRgba: Rgba = parseHexRgba(el.getAttribute("default-value") ?? "#000000") ?? { r: 0, g: 0, b: 0, a: 1 }
   let lastHue = rgbToHsb(currentRgba.r, currentRgba.g, currentRgba.b).h
+  let lastCurveInputs = ""
   let lastCurveKey = ""
+  let lastFixKey = ""
+  let lastContrastMenuKey = ""
+  let cachedContrastCtx: ReturnType<typeof resolveContrastContext> | undefined
+  let dotPattern: CanvasPattern | null | undefined
   let editingInput: HTMLInputElement | null = null
   let syncingCh = false
   let syncingSelect = false
   let syncingContrast = false
+
+  const pop = el.closest("floatprompt-popover")
+  const popContent = el.closest<HTMLElement>("floatprompt-popover-content")
+  const isClosed = (): boolean => Boolean(popContent && (popContent.hidden || popContent.getAttribute("data-state") === "closed"))
+  const getContrastContext = () => {
+    if (!cachedContrastCtx) cachedContrastCtx = resolveContrastContext(doc, targetSelector, property)
+    return cachedContrastCtx
+  }
+
+  const getDotPattern = (ctx: CanvasRenderingContext2D): CanvasPattern | null => {
+    if (dotPattern !== undefined) return dotPattern
+    const tile = doc.createElement("canvas")
+    tile.width = 4
+    tile.height = 4
+    const tctx = tile.getContext("2d")
+    if (!tctx) {
+      dotPattern = null
+      return null
+    }
+    tctx.fillStyle = "rgba(255, 255, 255, 0.30)"
+    tctx.fillRect(1.5, 1.5, 1, 1)
+    dotPattern = ctx.createPattern(tile, "repeat")
+    return dotPattern
+  }
 
   const effectiveCategory = (autoCat: Exclude<ContrastCategory, "auto">): Exclude<ContrastCategory, "auto"> =>
     contrastPref.category === "auto" ? autoCat : contrastPref.category
@@ -617,13 +646,19 @@ export function bindColorPicker({ el, listen, targetSelector, property, onDestro
 
   const drawCurve = (hue: number, alpha: number, bg: { r: number; g: number; b: number }, threshold: number) => {
     if (!curveCanvas || !area || !win) return
+    const inputsKey = `${hue.toFixed(2)}|${alpha.toFixed(3)}|${bg.r},${bg.g},${bg.b}|${threshold}`
+    if (inputsKey === lastCurveInputs && lastCurveKey !== "") return
     const rect = curveCanvas.getBoundingClientRect()
     const w = Math.round(rect.width)
     const h = Math.round(rect.height)
     if (w <= 0 || h <= 0) return
     const dpr = Math.max(1, win.devicePixelRatio || 1)
-    const curveKey = `${hue.toFixed(2)}|${alpha.toFixed(3)}|${bg.r},${bg.g},${bg.b}|${threshold}|${w}x${h}@${dpr}`
-    if (curveKey === lastCurveKey) return
+    const curveKey = `${inputsKey}|${w}x${h}@${dpr}`
+    if (curveKey === lastCurveKey) {
+      lastCurveInputs = inputsKey
+      return
+    }
+    lastCurveInputs = inputsKey
     lastCurveKey = curveKey
     if (curveCanvas.width !== Math.round(w * dpr) || curveCanvas.height !== Math.round(h * dpr)) {
       curveCanvas.width = Math.round(w * dpr)
@@ -665,11 +700,17 @@ export function bindColorPicker({ el, listen, targetSelector, property, onDestro
     ctx.fillStyle = "rgba(0, 0, 0, 0.06)"
     ctx.fill()
     ctx.clip()
-    ctx.fillStyle = "rgba(255, 255, 255, 0.30)"
-    const spacing = 4
-    for (let gx = 2; gx < w; gx += spacing) {
-      for (let gy = 2; gy < h; gy += spacing) {
-        ctx.fillRect(gx - 0.5, gy - 0.5, 1, 1)
+    const pattern = getDotPattern(ctx)
+    if (pattern) {
+      ctx.fillStyle = pattern
+      ctx.fillRect(0, 0, w, h)
+    } else {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.30)"
+      const spacing = 4
+      for (let gx = 2; gx < w; gx += spacing) {
+        for (let gy = 2; gy < h; gy += spacing) {
+          ctx.fillRect(gx - 0.5, gy - 0.5, 1, 1)
+        }
       }
     }
     ctx.restore()
@@ -770,6 +811,9 @@ export function bindColorPicker({ el, listen, targetSelector, property, onDestro
 
   const syncContrastMenuUi = (autoCat: Exclude<ContrastCategory, "auto">) => {
     if (!cMenu) return
+    const menuKey = `${autoCat}|${contrastPref.category}|${contrastPref.level}`
+    if (menuKey === lastContrastMenuKey) return
+    lastContrastMenuKey = menuKey
     const autoLabel = cMenu.querySelector<HTMLElement>("[data-cp-cat-auto-label]")
     if (autoLabel) {
       const autoName = autoCat === "large" ? "Large text" : autoCat === "normal" ? "Normal text" : "Graphics"
@@ -795,6 +839,10 @@ export function bindColorPicker({ el, listen, targetSelector, property, onDestro
     const parsed = parseHexRgba(value)
     if (parsed) currentRgba = parsed
     const hsb = rgbToHsb(currentRgba.r, currentRgba.g, currentRgba.b)
+    if (isClosed()) {
+      if (hsb.s > 0 && hsb.b > 0) lastHue = hsb.h
+      return
+    }
     // Prefer the color area's exact CSS hue so dragging saturation/brightness never janks the WCAG curve.
     const aHue = areaHueOf(area, win)
     if (aHue !== undefined) lastHue = aHue
@@ -839,7 +887,7 @@ export function bindColorPicker({ el, listen, targetSelector, property, onDestro
     setIfIdle(3, String(alphaPct))
 
     // Update contrast bar + 2D boundary curve.
-    const ctx = resolveContrastContext(doc, targetSelector, property)
+    const ctx = getContrastContext()
     const cat = effectiveCategory(ctx.autoCategory)
     const lvl = effectiveLevel(cat)
     const threshold = contrastThreshold(cat, lvl)
@@ -848,16 +896,20 @@ export function bindColorPicker({ el, listen, targetSelector, property, onDestro
     const lvlLabel = lvl.toUpperCase()
     if (ratioText) ratioText.textContent = `${ratio.toFixed(2)} : 1`
     if (fixBtn) {
-      fixBtn.innerHTML = `${passes ? CHECK_ICON : FAIL_ICON}<span data-cp-badge-text>${lvlLabel}</span>`
-      fixBtn.toggleAttribute("data-pass", passes)
-      fixBtn.toggleAttribute("data-fail", !passes)
-      // The hidden action still has a tooltip trigger. Keep its keyboard semantics when it reappears.
-      fixBtn.setAttribute("aria-disabled", String(passes))
-      fixBtn.setAttribute("aria-label", passes ? `${lvlLabel} contrast met` : `${lvlLabel} contrast not met. Autocorrect`)
-      if (fixBox) fixBox.hidden = passes
-      if (passLabel) passLabel.hidden = !passes
-      if (passText) passText.textContent = lvlLabel
-      if (fixTip) fixTip.textContent = passes ? `${lvlLabel} contrast met (${threshold}:1)` : `Click to adjust to ${lvlLabel} (${threshold}:1)`
+      const fixKey = `${passes ? 1 : 0}|${lvlLabel}|${threshold}`
+      if (fixKey !== lastFixKey) {
+        lastFixKey = fixKey
+        fixBtn.innerHTML = `${passes ? CHECK_ICON : FAIL_ICON}<span data-cp-badge-text>${lvlLabel}</span>`
+        fixBtn.toggleAttribute("data-pass", passes)
+        fixBtn.toggleAttribute("data-fail", !passes)
+        // The hidden action still has a tooltip trigger. Keep its keyboard semantics when it reappears.
+        fixBtn.setAttribute("aria-disabled", String(passes))
+        fixBtn.setAttribute("aria-label", passes ? `${lvlLabel} contrast met` : `${lvlLabel} contrast not met. Autocorrect`)
+        if (fixBox) fixBox.hidden = passes
+        if (passLabel) passLabel.hidden = !passes
+        if (passText) passText.textContent = lvlLabel
+        if (fixTip) fixTip.textContent = passes ? `${lvlLabel} contrast met (${threshold}:1)` : `Click to adjust to ${lvlLabel} (${threshold}:1)`
+      }
     }
     syncContrastMenuUi(ctx.autoCategory)
     drawCurve(lastHue, currentRgba.a, ctx.bg, threshold)
@@ -1032,6 +1084,7 @@ export function bindColorPicker({ el, listen, targetSelector, property, onDestro
       customPane.hidden = showTokens
       tokensPane.hidden = !showTokens
       if (!showTokens) {
+        lastCurveInputs = ""
         lastCurveKey = ""
         if (rafMode) win?.cancelAnimationFrame(rafMode)
         rafMode = win?.requestAnimationFrame(() => {
@@ -1057,36 +1110,45 @@ export function bindColorPicker({ el, listen, targetSelector, property, onDestro
 
   const syncModeIndicator = () => syncSegmentedIndicator(modeSwitch)
 
-  // Redraw curve when popover opens (so canvas measures non-zero dimensions).
-  const pop = el.closest("floatprompt-popover")
+  // Redraw curve and contrast context when popover opens (so canvas measures non-zero dimensions).
   if (pop) {
-    listen(pop, "openchange", () => {
-      if (rafOpen) win?.cancelAnimationFrame(rafOpen)
+    listen(pop, "openchange", (e) => {
+      cachedContrastCtx = undefined
+      lastCurveInputs = ""
+      lastCurveKey = ""
+      if (rafOpen) {
+        win?.cancelAnimationFrame(rafOpen)
+        rafOpen = 0
+      }
+      if ((e as CustomEvent<{ value?: unknown }>).detail?.value === false) return
       rafOpen = win?.requestAnimationFrame(() => {
         rafOpen = 0
-        if (dead || !el.isConnected) return
+        if (dead || !el.isConnected || isClosed()) return
         syncModeIndicator()
-        sync(picker.api?.getValue?.() || rgbaToHex(currentRgba))
+        syncAll(picker.api?.getValue?.() || rgbaToHex(currentRgba))
       }) ?? 0
     })
   }
-  rafInit = win?.requestAnimationFrame(() => {
-    rafInit = 0
-    if (dead || !el.isConnected) return
-    syncModeIndicator()
-  }) ?? 0
+  if (!isClosed()) {
+    rafInit = win?.requestAnimationFrame(() => {
+      rafInit = 0
+      if (dead || !el.isConnected || isClosed()) return
+      syncModeIndicator()
+    }) ?? 0
+  }
 
   const syncAll = (hex: string) => {
     sync(hex)
-    syncTokenList(hex)
+    if (!isClosed()) syncTokenList(hex)
   }
 
   listen(picker, "valuechange", (e) => {
+    if (isClosed()) return
     const val = String((e as CustomEvent<{ value?: string }>).detail?.value ?? "")
     if (val) syncTokenList(val)
   })
 
   syncFormatUi()
-  syncAll(picker.api?.getValue?.() || el.getAttribute("default-value") || "#000000")
+  if (!isClosed()) syncAll(picker.api?.getValue?.() || el.getAttribute("default-value") || "#000000")
   return { sync: syncAll }
 }

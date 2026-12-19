@@ -4,7 +4,7 @@ import type { Declaration } from "../types.ts"
 import { stampBands } from "./bands.ts"
 import { chevronPath } from "./icons.ts"
 import { detailOf, type Listen } from "./registry.ts"
-import { bindScrubSlider, bindSliderThumbUnder } from "../primitives/index.ts"
+import { bindScrubSlider } from "../primitives/index.ts"
 
 /** Set while every section opens or closes at once (a Cmd-click, the header's double click): no section scrolls itself into view. */
 let openingAll = false
@@ -151,13 +151,10 @@ export function bindGroups(surface: HTMLElement, listen: Listen, onDestroy: (fn:
   }
 }
 
-/** Click a slider's number to type one, and track thumb-over-digits dimming on every slider. */
+/** Click a slider's number to type one (thumb-over-digits dimming is owned by <floatprompt-slider> in parts/ui.ts). */
 export function bindTypingAll(surface: HTMLElement, listen: Listen, onDestroy: (fn: () => void) => void): void {
   for (const slider of surface.querySelectorAll<HTMLElement>("floatprompt-slider:is([data-id], [data-axis]):not(.floatprompt-scrubber)")) {
-    if (slider.hasAttribute("disabled") || slider.closest("[data-force]")) {
-      bindSliderThumbUnder(slider, listen, onDestroy)
-      continue
-    }
+    if (slider.hasAttribute("disabled") || slider.closest("[data-force]")) continue
     bindScrubSlider(slider, listen, onDestroy)
   }
 }

@@ -17,6 +17,7 @@ import {
 } from "../spring.ts"
 import type { CubicEasingValue, SpringMode, SpringValue } from "../types.ts"
 import { bindCoordinateInput, bindDisclosureChevron, bindScrubSlider, inlineSliderRowMarkup } from "../primitives/index.ts"
+import { PREVIEW_REASONS } from "./registry.ts"
 
 type Listen = (el: EventTarget, type: string, fn: (e: Event) => void, capture?: boolean) => void
 
@@ -38,10 +39,10 @@ const snap = (n: number, lo: number, hi: number, step: number): number => {
 }
 
 /** Applies a SpringValue to a rendered spring box element, updating DOM state and committing if mounted. */
-export function applySpringValue(el: HTMLElement, value: SpringValue): boolean {
+export function applySpringValue(el: HTMLElement, value: SpringValue, emit = true): boolean {
   const api = (el as SpringBoxEl).__fpSpringApi
   if (!api) return false
-  return api.setValue(value, true)
+  return api.setValue(value, emit)
 }
 
 interface ParamDef {
@@ -333,11 +334,17 @@ export function bindSpring(
       bindScrubSlider(sliderEl, paramListen, (fn) => paramCleanups.push(fn))
       paramListen(sliderEl, "valuechange", (e) => {
         if (syncingParams) return
-        const raw = Number((e as CustomEvent<{ value?: unknown }>).detail?.value)
+        const dEvt = (e as CustomEvent<{ value?: unknown; reason?: string }>).detail
+        const raw = Number(dEvt?.value)
         if (!Number.isFinite(raw)) return
         const next = d.write(current, snap(raw, d.min, d.max, d.step))
         paint(next)
-        opts.preview(next)
+        if (PREVIEW_REASONS.has(dEvt?.reason ?? "")) {
+          opts.preview(next)
+        } else {
+          opts.commit(next)
+          playPreviewDot()
+        }
       })
       paramListen(sliderEl, "valuecommit", (e) => {
         if (syncingParams) return

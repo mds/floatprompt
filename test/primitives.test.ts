@@ -1,6 +1,7 @@
 // Unit tests for FloatPrompt's composable UI primitives (src/panel/primitives/).
 
 import { describe, expect, it } from "vitest"
+import { cancelSliderThumbUnder, scheduleSliderThumbUnder } from "../src/panel/primitives/scrub-slider.ts"
 import { thumbnailCrop, thumbnailMarkup } from "../src/panel/primitives/thumbnail.ts"
 import {
   controlRowMarkup,
@@ -181,5 +182,56 @@ describe("primitives/icon-action, control-row, scrub-slider, segmented", () => {
     })
     expect(seg).toContain('<floatprompt-segmented-control aria-label="Mode" default-value="custom">')
     expect(seg).toContain("<floatprompt-segmented-control-indicator></floatprompt-segmented-control-indicator>")
+  })
+
+  it("batches slider thumb-under checks in one shared rAF and cancels cleanly on disconnect", () => {
+    const callbacks: Array<() => void> = []
+    let cancelCalls = 0
+    const fakeWin = {
+      requestAnimationFrame: (cb: () => void) => {
+        callbacks.push(cb)
+        return callbacks.length
+      },
+      cancelAnimationFrame: () => {
+        cancelCalls++
+      },
+    } as unknown as Window
+    const ops: string[] = []
+    const makeEntry = (name: string, gripRight: number, valueLeft: number) => ({
+      slider: {
+        isConnected: true,
+        querySelector: () => null,
+        toggleAttribute: (_attr: string, force: boolean) => {
+          ops.push(`write:${name}:${force}`)
+          return force
+        },
+      } as unknown as HTMLElement,
+      thumb: {
+        getBoundingClientRect: () => {
+          ops.push(`read:${name}`)
+          return { left: gripRight - 10, right: gripRight, width: 10 }
+        },
+      } as unknown as HTMLElement,
+      value: {
+        getBoundingClientRect: () => ({ left: valueLeft, right: valueLeft + 20, width: 20 }),
+      } as unknown as HTMLElement,
+    })
+
+    const a = makeEntry("a", 95, 90)
+    const b = makeEntry("b", 40, 90)
+    scheduleSliderThumbUnder(fakeWin, a)
+    scheduleSliderThumbUnder(fakeWin, b)
+    // Both entries share a single animation frame.
+    expect(callbacks).toHaveLength(1)
+
+    callbacks[0]!()
+    // Phase 1 reads happen before Phase 2 writes (no read/write interleaving).
+    expect(ops).toEqual(["read:a", "read:b", "write:a:true", "write:b:false"])
+
+    // Scheduling and cancelling the sole entry cancels the queued animation frame.
+    scheduleSliderThumbUnder(fakeWin, a)
+    expect(callbacks).toHaveLength(2)
+    cancelSliderThumbUnder(fakeWin, a)
+    expect(cancelCalls).toBe(1)
   })
 })

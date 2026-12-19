@@ -128,3 +128,116 @@ export function watchPage(doc: Document, own: (el: Element) => boolean, onChange
     timer = undefined
   }
 }
+
+interface HistoryHook {
+  listeners: Set<() => void>
+  origPush: History["pushState"]
+  origReplace: History["replaceState"]
+  wrappedPush: History["pushState"]
+  wrappedReplace: History["replaceState"]
+}
+
+const HISTORY_HOOKS_KEY = "__floatpromptHistoryHooks__"
+// Shared on globalThis so multiple panel instances and Comments share a single ref-counted History patch per window.
+const getHistoryHooks = (): WeakMap<Window, HistoryHook> =>
+  ((globalThis as Record<string, unknown>)[HISTORY_HOOKS_KEY] as WeakMap<Window, HistoryHook> | undefined) ??
+  (((globalThis as Record<string, unknown>)[HISTORY_HOOKS_KEY] = new WeakMap<Window, HistoryHook>()) as WeakMap<Window, HistoryHook>)
+
+export interface RouteWatchOptions {
+  /** Also listen to hashchange (needed for hash-based SPA routes such as comment pages). */
+  hash?: boolean
+  /** Fallback polling interval in ms when Navigation API is absent. */
+  pollMs?: number
+}
+
+/**
+ * Watches SPA route changes via popstate + Navigation API, falling back to a single ref-counted
+ * history.pushState/replaceState hook per window (shared on globalThis.__floatpromptHistoryHooks__) when the
+ * Navigation API is unavailable.
+ */
+export function watchRouteChanges(
+  win: Window | null | undefined,
+  onRoute: () => void,
+  options: RouteWatchOptions = {},
+): () => void {
+  if (!win) return () => {}
+  const cleanups: Array<() => void> = []
+  win.addEventListener("popstate", onRoute)
+  cleanups.push(() => win.removeEventListener("popstate", onRoute))
+  if (options.hash) {
+    win.addEventListener("hashchange", onRoute)
+    cleanups.push(() => win.removeEventListener("hashchange", onRoute))
+  }
+
+  const nav = (win as Window & { navigation?: EventTarget }).navigation
+  if (nav && typeof nav.addEventListener === "function") {
+    nav.addEventListener("navigatesuccess", onRoute)
+    nav.addEventListener("currententrychange", onRoute)
+    cleanups.push(() => {
+      nav.removeEventListener("navigatesuccess", onRoute)
+      nav.removeEventListener("currententrychange", onRoute)
+    })
+  } else {
+    const historyHooks = getHistoryHooks()
+    if (win.history && typeof win.history.pushState === "function" && typeof win.history.replaceState === "function") {
+      let hook = historyHooks.get(win)
+      if (!hook) {
+        const origPush = win.history.pushState
+        const origReplace = win.history.replaceState
+        const listeners = new Set<() => void>()
+        const notify = () => {
+          for (const fn of [...listeners]) {
+            try {
+              fn()
+            } catch {
+              // One listener's route handler never blocks navigation or sibling panels.
+            }
+          }
+        }
+        const wrappedPush: History["pushState"] = function (this: History, ...args) {
+          const res = origPush.apply(this, args)
+          notify()
+          return res
+        }
+        const wrappedReplace: History["replaceState"] = function (this: History, ...args) {
+          const res = origReplace.apply(this, args)
+          notify()
+          return res
+        }
+        try {
+          // Fallback when Navigation API is unavailable: wrap pushState/replaceState once per window.
+          win.history.pushState = wrappedPush
+          win.history.replaceState = wrappedReplace
+          hook = { listeners, origPush, origReplace, wrappedPush, wrappedReplace }
+          historyHooks.set(win, hook)
+        } catch {
+          hook = undefined
+        }
+      }
+      if (hook) {
+        const activeHook = hook
+        activeHook.listeners.add(onRoute)
+        cleanups.push(() => {
+          activeHook.listeners.delete(onRoute)
+          if (activeHook.listeners.size === 0 && historyHooks.get(win) === activeHook) {
+            historyHooks.delete(win)
+            try {
+              // Only unhook if still at the top of the chain so downstream SPA routers are preserved.
+              if (win.history.pushState === activeHook.wrappedPush) win.history.pushState = activeHook.origPush
+              if (win.history.replaceState === activeHook.wrappedReplace) win.history.replaceState = activeHook.origReplace
+            } catch {
+              // History may be read-only or detached.
+            }
+          }
+        })
+      }
+    }
+    if (options.pollMs && options.pollMs > 0) {
+      const timer = win.setInterval(onRoute, options.pollMs)
+      cleanups.push(() => win.clearInterval(timer))
+    }
+  }
+  return () => {
+    for (const stop of cleanups.splice(0)) stop()
+  }
+}

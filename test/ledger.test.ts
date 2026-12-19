@@ -1,7 +1,9 @@
 import { Ajv2020 } from "ajv/dist/2020.js"
 import { describe, expect, it } from "vitest"
 import floatDataSchema from "../src/panel/floatdata.schema.json" with { type: "json" }
+import { PageWriter } from "../src/panel/bind.ts"
 import { buildIdExporter, DECLARED_SCOPE, FloatLedger, identifyElement, scopeChangedCount } from "../src/panel/ledger.ts"
+import { relatedDeclaredGroups } from "../src/panel/related.ts"
 import { floatDataRecord } from "../src/panel/floatdata.ts"
 import { FloatStore, type FloatValue } from "../src/panel/store.ts"
 
@@ -293,5 +295,179 @@ describe("FloatLedger helpers", () => {
     expect(appended).toHaveLength(0)
 
     ledger.destroy()
+  })
+
+  it("resets declared state and defaults on SPA onRouteChange so new route loads cleanly", () => {
+    const storageMap = new Map<string, string>()
+    const localStorage = {
+      getItem: (k: string) => storageMap.get(k) ?? null,
+      setItem: (k: string, v: string) => storageMap.set(k, v),
+      removeItem: (k: string) => storageMap.delete(k),
+      get length() {
+        return storageMap.size
+      },
+      key: (i: number) => [...storageMap.keys()][i] ?? null,
+    }
+    const location = { href: "http://localhost:3000/route-a", pathname: "/route-a" }
+    const win = {
+      innerWidth: 900,
+      innerHeight: 700,
+      location,
+      localStorage,
+      matchMedia: () => ({ matches: false }),
+    }
+    const doc = {
+      defaultView: win,
+      documentElement: {},
+      createElement: () => ({ type: "", dataset: {}, textContent: "", remove() {} }),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    } as unknown as Document
+    const root = { append: () => {}, dispatchEvent: () => true } as unknown as HTMLElement
+    const makeDecl = () => ({ panel: "App", controls: { radius: { type: "slider" as const, label: "Radius", min: 0, max: 32, value: 8 } } })
+
+    const ledger = new FloatLedger("app", makeDecl(), doc)
+    const cA = [{ ...makeDecl().controls.radius, id: "radius" }]
+    ledger.prepareScope(DECLARED_SCOPE, makeDecl(), cA, true)
+    const storeA = new FloatStore()
+    storeA.add({ id: "radius", label: "Radius", type: "slider", code: 8, page: 8 })
+    ledger.attachView(DECLARED_SCOPE, root, storeA)
+    storeA.set("radius", 24, "person")
+    ledger.setAsDefault(new Date("2026-12-18T12:00:00Z"))
+    expect(ledger.floatData().setAsDefault).toHaveLength(1)
+
+    // Pre-seed route B storage with a different saved declared value.
+    const routeBKey = "floatprompt:values:app:http://localhost:3000/route-b"
+    storageMap.set(routeBKey, JSON.stringify({ v: 1, values: { radius: { value: 16, setBy: "person" } }, setAsDefault: [] }))
+
+    // Navigate to route B.
+    location.pathname = "/route-b"
+    location.href = "http://localhost:3000/route-b"
+    expect(ledger.onRouteChange(false)).toBe(true)
+
+    const cB = [{ ...makeDecl().controls.radius, id: "radius" }]
+    const knownB = ledger.prepareScope(DECLARED_SCOPE, makeDecl(), cB, true)
+    // Route B restored its own saved value (16) instead of leaking route A's 24, and dropped route A's defaults.
+    expect(cB[0]!.value).toBe(16)
+    expect(knownB.get("radius")?.code).toBe(8)
+    expect(ledger.floatData().setAsDefault).toHaveLength(0)
+
+    ledger.destroy()
+  })
+
+  it("declaredRecords excludes picked-scope controls with colliding ids and floatData memoizes querySelectorAll", () => {
+    const win = {
+      innerWidth: 900,
+      innerHeight: 700,
+      location: { href: "http://localhost:3000/", pathname: "/" },
+      matchMedia: () => ({ matches: false }),
+    }
+    let queryCalls = 0
+    const doc = {
+      defaultView: win,
+      documentElement: {},
+      querySelectorAll: () => {
+        queryCalls++
+        return [{}, {}]
+      },
+      createElement: () => ({ type: "", dataset: {}, textContent: "", remove() {} }),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    } as unknown as Document
+    const root = { append: () => {}, dispatchEvent: () => true } as unknown as HTMLElement
+    const decl = { panel: "Card", controls: { padding: { type: "slider" as const, label: "Padding", min: 0, max: 64, value: 16 } } }
+    const ledger = new FloatLedger("card", decl, doc)
+
+    const declaredStore = new FloatStore()
+    declaredStore.add({ id: "padding", label: "Padding", type: "slider", code: 16, page: 20, target: ".card" })
+    ledger.attachView(DECLARED_SCOPE, root, declaredStore)
+
+    // Switch to a picked scope that also defines "padding" and multiple controls sharing target ".item".
+    const pickedDecl = { panel: "Item", picked: "div.item" }
+    ledger.prepareScope(".item", pickedDecl, [], true)
+    const pickedStore = new FloatStore()
+    pickedStore.add({ id: "padding", label: "Padding", type: "slider", code: 8, page: 40, target: ".item" })
+    pickedStore.add({ id: "margin", label: "Margin", type: "slider", code: 4, page: 12, target: ".item" })
+    pickedStore.add({ id: "gap", label: "Gap", type: "slider", code: 8, page: 16, target: ".item" })
+    ledger.attachView(".item", root, pickedStore)
+
+    // records() puts active picked scope first, while declaredRecords() returns only the declared scope's value.
+    expect(ledger.records()[0]).toMatchObject({ id: "padding", page: 40 })
+    expect(ledger.declaredRecords()).toHaveLength(1)
+    expect(ledger.declaredRecords()[0]).toMatchObject({ id: "padding", page: 20 })
+
+    // floatData() queries each unique target selector at most once.
+    queryCalls = 0
+    ledger.floatData()
+    expect(queryCalls).toBe(2)
+
+    ledger.destroy()
+  })
+
+  it("supports re-entrant PageWriter.withoutAll and non-corrupting FloatStore.syncDisplay", () => {
+    const store = new FloatStore()
+    store.add({ id: "border-radius", label: "Radius", type: "slider", code: 12, page: 12 })
+    expect(store.syncDisplay("border-radius", 32)).toBe(true)
+    expect(store.get("border-radius")).toMatchObject({ code: 12, page: 32, changed: false })
+    // Later user edit preserves the original code baseline (12).
+    expect(store.set("border-radius", 24, "person")).toBe(true)
+    expect(store.get("border-radius")).toMatchObject({ code: 12, page: 24, changed: true })
+    // syncDisplay does not overwrite an edited control.
+    expect(store.syncDisplay("border-radius", 40)).toBe(false)
+
+    // Re-entrant withoutAll only strips/restores X-Ray once at the outermost call.
+    const writer = new PageWriter()
+    let xrayPresent = true
+    let removeCalls = 0
+    let setCalls = 0
+    const fakeRoot = {
+      hasAttribute: (name: string) => name === "data-floatprompt-xray" && xrayPresent,
+      removeAttribute: (name: string) => {
+        if (name === "data-floatprompt-xray") {
+          xrayPresent = false
+          removeCalls++
+        }
+      },
+      setAttribute: (name: string) => {
+        if (name === "data-floatprompt-xray") {
+          xrayPresent = true
+          setCalls++
+        }
+      },
+    }
+    const fakeEl = { ownerDocument: { documentElement: fakeRoot } } as unknown as HTMLElement
+    writer.bind("k", { elements: [fakeEl], property: "padding", code: 10 })
+    const innerSeen = writer.withoutAll(() => writer.withoutAll(() => xrayPresent))
+    expect(innerSeen).toBe(false)
+    expect(xrayPresent).toBe(true)
+    expect(removeCalls).toBe(1)
+    expect(setCalls).toBe(1)
+  })
+
+  it("relatedDeclaredGroups skips stylesheet walks when no declared control binds a CSS --var", () => {
+    let styleSheetsRead = 0
+    const fakeEl = {
+      matches: (sel: string) => sel === ".card",
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      getAttribute: () => null,
+    } as unknown as Element
+    const fakeDoc = {
+      documentElement: {},
+      body: {},
+      get styleSheets() {
+        styleSheetsRead++
+        return []
+      },
+    } as unknown as Document
+    const store = new FloatStore()
+    store.add({ id: "pad", label: "Padding", type: "slider", code: 16, page: 16, target: ".card", property: "padding" })
+    const decl = {
+      panel: "Card",
+      groups: [{ label: "Layout", controls: { pad: { type: "slider" as const, label: "Padding", min: 0, max: 64, value: 16, target: ".card", property: "padding" } } }],
+    }
+    const groups = relatedDeclaredGroups(decl, fakeEl, fakeDoc, store)
+    expect(groups).toHaveLength(1)
+    expect(styleSheetsRead).toBe(0)
   })
 })

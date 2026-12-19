@@ -375,8 +375,9 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
   listen(root, "pointerdown", () => root.setAttribute("data-pointer", ""), true)
   listen(root.ownerDocument, "keydown", () => root.removeAttribute("data-pointer"), true)
 
-  const applyValue = (id: string, value: PlainValue, options?: { linkCorners: boolean }): boolean => {
-    const moved = applyControlValue(surface, id, value, typeById)
+  let syncingFromStore = false
+  const applyValue = (id: string, value: PlainValue, options?: { linkCorners?: boolean; emit?: boolean }): boolean => {
+    const moved = applyControlValue(surface, id, value, typeById, options?.emit ?? true)
     // An explicit controller set unifies corners like typed input. History and reset replay each value separately.
     const control = controlById.get(id)
     if (options?.linkCorners && typeof value === "number" && control?.type === "slider" && control.sides) {
@@ -474,7 +475,7 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
     return el?.closest("[data-element], [data-promoted]") ? increments : undefined
   }
   let filteringGroups = false
-  bindControlValues(surface, store, typeById, listen, problems, activeIncrements, controlById, (fn) => cleanups.push(fn))
+  bindControlValues(surface, store, typeById, listen, problems, activeIncrements, controlById, (fn) => cleanups.push(fn), () => syncingFromStore)
   bindGroups(
     surface,
     listen,
@@ -780,7 +781,7 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
   })
   const review = hasHeader && win ? pageComments(root.ownerDocument) : undefined
   const copy = () => {
-    const comments = snapshotComments(root.ownerDocument)
+    const comments = snapshotComments(root.ownerDocument, true)
     const viewport = win ? `${win.innerWidth}×${win.innerHeight}` : ""
     if (options.copyText) {
       const custom = options.copyText()
@@ -964,40 +965,80 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
     })
   }
 
+  interface SectionResetEntry {
+    wrap: HTMLElement
+    section: Element | null
+    eyeWrap: HTMLElement | null
+    alwaysReset: boolean
+    promoted: boolean
+    ids: string[]
+    lastDirty: boolean | undefined
+  }
+  const sectionResetEntries: SectionResetEntry[] = []
+  for (const wrap of surface.querySelectorAll<HTMLElement>(".floatprompt-resetwrap")) {
+    if (wrap.matches("[data-grid-guides-reset-wrap], [data-comment-clear-wrap], [data-reset-action]")) continue
+    const section = sectionOf(wrap)
+    const eyeWrap = section?.querySelector<HTMLElement>(":scope > .floatprompt-headrow > .floatprompt-eyewrap, :scope > .floatprompt-row .floatprompt-switchend > .floatprompt-eyewrap") ?? null
+    const alwaysReset = wrap.hasAttribute("data-always-reset")
+    const ids: string[] = []
+    if (!alwaysReset && section) {
+      const seen = new Set<string>()
+      for (const ctrl of section.querySelectorAll<HTMLElement>("[data-id]")) {
+        const id = ctrl.dataset.id
+        if (id && !seen.has(id)) {
+          seen.add(id)
+          ids.push(id)
+        }
+      }
+    }
+    sectionResetEntries.push({
+      wrap,
+      section,
+      eyeWrap,
+      alwaysReset,
+      promoted: Boolean(section?.hasAttribute("data-promoted")),
+      ids,
+      lastDirty: undefined,
+    })
+  }
   const syncSectionResets = () => {
     let compareMoved = false
-    for (const wrap of surface.querySelectorAll<HTMLElement>(".floatprompt-resetwrap")) {
-      if (wrap.matches("[data-grid-guides-reset-wrap], [data-comment-clear-wrap], [data-reset-action]")) continue
-      const section = sectionOf(wrap)
-      const eyeWrap = section?.querySelector<HTMLElement>(":scope > .floatprompt-headrow > .floatprompt-eyewrap, :scope > .floatprompt-row .floatprompt-switchend > .floatprompt-eyewrap") ?? null
-      if (wrap.hasAttribute("data-always-reset")) {
-        wrap.hidden = false
-        if (eyeWrap) eyeWrap.hidden = false
+    for (const item of sectionResetEntries) {
+      if (item.alwaysReset) {
+        if (item.lastDirty !== true) {
+          item.lastDirty = true
+          item.wrap.hidden = false
+          if (item.eyeWrap) item.eyeWrap.hidden = false
+        }
         continue
       }
       let dirty = false
-      if (section) {
-        for (const ctrl of section.querySelectorAll<HTMLElement>("[data-id]")) {
-          if (store.get(ctrl.dataset.id ?? "")?.changed) {
-            dirty = true
-            break
-          }
+      for (const id of item.ids) {
+        if (store.get(id)?.changed) {
+          dirty = true
+          break
         }
       }
-      wrap.hidden = !dirty
-      if (eyeWrap) eyeWrap.hidden = !dirty
-      if (section?.hasAttribute("data-promoted")) section.toggleAttribute("data-clean", !dirty)
-      if (!dirty && section && offSections.has(section)) {
-        offSections.delete(section)
-        setSectionEye(sectionEyeOf(section), false)
+      if (dirty !== item.lastDirty) {
+        item.lastDirty = dirty
+        item.wrap.hidden = !dirty
+        if (item.eyeWrap) item.eyeWrap.hidden = !dirty
+        if (item.promoted && item.section) item.section.toggleAttribute("data-clean", !dirty)
+      }
+      if (!dirty && item.section && offSections.has(item.section)) {
+        offSections.delete(item.section)
+        setSectionEye(sectionEyeOf(item.section), false)
         compareMoved = true
       }
     }
-    const total = changedCount(store.all()) + (options.otherChanges?.() ?? 0)
-    if (total === 0 && allOff) {
-      allOff = false
-      footApi.setFootEye(false)
-      compareMoved = true
+    if (allOff) {
+      const activeChanged = store.changedCount() > 0 ? changedCount(store.all()) : 0
+      const total = activeChanged + (options.otherChanges?.() ?? 0)
+      if (total === 0) {
+        allOff = false
+        footApi.setFootEye(false)
+        compareMoved = true
+      }
     }
     if (compareMoved) settleCompare()
   }
@@ -1057,7 +1098,7 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
         if (!id || seen.has(id)) continue
         seen.add(id)
         const v = store.get(id)
-        if (v && !sameValue(v.page, v.code)) applyValue(v.id, v.code)
+        if (v?.changed && !sameValue(v.page, v.code)) applyValue(v.id, v.code)
       }
       if (section?.querySelector(".floatprompt-sideset")) settleSides()
       syncSectionResets()
@@ -1689,7 +1730,14 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
         const labelPart = tip?.closest(".floatprompt-label") ?? tip
         if (labelPart && !c.help) labelPart.replaceWith(fragment(plainLabel(c)))
       }
-      if (v) applyValue(change.id, v.page)
+      if (v) {
+        syncingFromStore = true
+        try {
+          applyValue(change.id, v.page, { emit: false })
+        } finally {
+          syncingFromStore = false
+        }
+      }
     }),
   )
 

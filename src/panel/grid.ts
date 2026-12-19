@@ -275,7 +275,7 @@ function collectGuideSnapTargets(doc: Document, host: HTMLElement, axis: "x" | "
 }
 
 export interface GridOverlay {
-  refresh: () => void
+  refresh: (options?: { bandsOnly?: boolean }) => void
   destroy: () => void
 }
 
@@ -493,7 +493,7 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
     return root
   }
 
-  const appendBands = (host: HTMLElement, s: GridSettings) => {
+  const appendBands = (host: ParentNode, s: GridSettings) => {
     if (!win) return
     const axis = s.type === "rows" ? "row" : "col"
     const span = axis === "row" ? win.innerHeight : viewportWidth(doc)
@@ -873,6 +873,15 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
     host.append(layer)
   }
 
+  const updateBands = (host: HTMLElement, s: GridSettings) => {
+    for (const old of host.querySelectorAll(".floatprompt-gridband")) old.remove()
+    if (!s.gridHidden && s.on && (s.type === "columns" || s.type === "rows")) {
+      const frag = doc.createDocumentFragment()
+      appendBands(frag, s)
+      host.prepend(frag)
+    }
+  }
+
   const renderLayers = (host: HTMLElement, s: GridSettings) => {
     stopDrag?.()
     host.replaceChildren()
@@ -885,16 +894,22 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
     if (s.rulers) appendRulers(host, guidesLayer)
   }
 
-  const scheduleRedraw = () => {
+  let areaDirty = false
+  const scheduleRedraw = (areaChanged = false) => {
+    if (areaChanged) areaDirty = true
     if (!win || frame) return
     frame = win.requestAnimationFrame(() => {
       frame = 0
-      options.onAreaChange?.()
+      const checkArea = areaDirty
+      areaDirty = false
+      if (checkArea) options.onAreaChange?.()
       const s = options.settings()
       if ((!s.on && !s.pageGrids) || !root?.isConnected) return
       renderLayers(root, s)
     })
   }
+  const onResize = () => scheduleRedraw(true)
+  const onScroll = () => scheduleRedraw(false)
 
   let layoutObserver: MutationObserver | undefined
   const watchLayout = (on: boolean) => {
@@ -903,35 +918,35 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
       layoutObserver = undefined
       return
     }
-    if (layoutObserver || typeof MutationObserver === "undefined") return
-    layoutObserver = new MutationObserver(scheduleRedraw)
-    layoutObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ["style"] })
-    if (root) layoutObserver.observe(root, { attributes: true, attributeFilter: ["data-theme"] })
+    if (layoutObserver || typeof MutationObserver === "undefined" || !root) return
+    layoutObserver = new MutationObserver(() => scheduleRedraw(false))
+    layoutObserver.observe(root, { attributes: true, attributeFilter: ["data-theme"] })
   }
 
   const setListening = (mode: "none" | "resize" | "scroll") => {
     if (mode === listening || !win) return
     if (listening === "scroll") {
-      win.removeEventListener("scroll", scheduleRedraw, true)
-      win.removeEventListener("resize", scheduleRedraw)
+      win.removeEventListener("scroll", onScroll, true)
+      win.removeEventListener("resize", onResize)
     } else if (listening === "resize") {
-      win.removeEventListener("resize", scheduleRedraw)
+      win.removeEventListener("resize", onResize)
     }
     if (frame) {
       win.cancelAnimationFrame(frame)
       frame = 0
+      areaDirty = false
     }
     listening = mode
     if (mode === "scroll") {
-      win.addEventListener("scroll", scheduleRedraw, { capture: true, passive: true })
-      win.addEventListener("resize", scheduleRedraw, { passive: true })
+      win.addEventListener("scroll", onScroll, { capture: true, passive: true })
+      win.addEventListener("resize", onResize, { passive: true })
     } else if (mode === "resize") {
-      win.addEventListener("resize", scheduleRedraw, { passive: true })
+      win.addEventListener("resize", onResize, { passive: true })
     }
     watchLayout(mode !== "none")
   }
 
-  const refresh = () => {
+  const refresh = (refreshOpts?: { bandsOnly?: boolean }) => {
     const s = options.settings()
     if (!s.on && !s.pageGrids) {
       stopDrag?.()
@@ -941,7 +956,14 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
       root = undefined
       return
     }
+    const wasConnected = Boolean(root?.isConnected)
     const host = ensureRoot()
+    if (refreshOpts?.bandsOnly && wasConnected) {
+      if (s.on && s.type === "grid") host.style.setProperty("--fp-live-grid-size", `${s.size}px`)
+      else host.style.removeProperty("--fp-live-grid-size")
+      updateBands(host, s)
+      return
+    }
     host.hidden = false
     host.dataset.theme = resolveTheme()
     host.dataset.gridMode = s.gridHidden ? "hidden" : s.on ? s.type : "page"

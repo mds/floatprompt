@@ -172,14 +172,16 @@ function atRule(rule: CSSRule): string | undefined {
  * itself, `/src/Card.module.css`); a <style>'s id; a constructed sheet as such; or where a <style> sits among the
  * page's own.
  */
-function sheetNameOf(sheet: CSSStyleSheet): string {
+function sheetNameOf(sheet: CSSStyleSheet, getPageStyles?: () => HTMLStyleElement[]): string {
   if (sheet.href) return new URL(sheet.href).pathname
   const owner = sheet.ownerNode as HTMLStyleElement | null
   if (!owner) return "a constructed stylesheet"
   const vite = owner.getAttribute("data-vite-dev-id")
   if (vite) return vite
   if (owner.id) return `<style id="${owner.id}">`
-  const pageStyles = [...owner.ownerDocument.querySelectorAll("style")].filter((st) => !/^ui-sdk-/.test(st.id) && !st.closest("[data-floatprompt]"))
+  const pageStyles =
+    getPageStyles?.() ??
+    [...owner.ownerDocument.querySelectorAll("style")].filter((st) => !/^ui-sdk-/.test(st.id) && !st.closest("[data-floatprompt]"))
   return `<style> ${pageStyles.indexOf(owner) + 1}`
 }
 
@@ -193,6 +195,14 @@ export function indexTokens(doc: Document): TokenIndex {
   const unreadable: string[] = []
   const states: Array<{ rule: CSSStyleRule; selector: string }> = []
   let sheetName = ""
+  // Lazily compute unnamed <style> elements at most once per indexTokens(doc) call to avoid O(S^2) DOM scans.
+  let cachedPageStyles: HTMLStyleElement[] | undefined
+  const getPageStyles = (): HTMLStyleElement[] => {
+    if (!cachedPageStyles) {
+      cachedPageStyles = [...doc.querySelectorAll("style")].filter((st) => !/^ui-sdk-/.test(st.id) && !st.closest("[data-floatprompt]"))
+    }
+    return cachedPageStyles
+  }
   // The at-rules a rule sits in, `@media (min-width: 600px)`, `@layer base`: one rule told apart from another with the
   // same selector.
   const context: string[] = []
@@ -260,7 +270,7 @@ export function indexTokens(doc: Document): TokenIndex {
     if (seen.has(sheet)) return
     seen.add(sheet)
     const outer = sheetName
-    sheetName = sheetNameOf(sheet)
+    sheetName = sheetNameOf(sheet, getPageStyles)
     try {
       walk(sheet.cssRules, inMedia)
     } catch (error) {
@@ -301,7 +311,23 @@ export function isScaleStep(index: TokenIndex, name: string): boolean {
 
 const stepCache = new WeakMap<TokenIndex, Map<string, boolean>>()
 const rootThemesCache = new WeakMap<TokenIndex, WeakMap<Element, string[]>>()
+const selectorCountCache = new WeakMap<TokenIndex, Map<string, number>>()
 const STEP_NUM = /^\d+(?:\.\d+)?$/
+
+function selectorMatchCount(index: TokenIndex, doc: Document, selector: string): number {
+  let counts = selectorCountCache.get(index)
+  if (!counts) selectorCountCache.set(index, (counts = new Map()))
+  const cached = counts.get(selector)
+  if (cached !== undefined) return cached
+  let uses = 0
+  try {
+    uses = doc.querySelectorAll(selector).length
+  } catch {
+    uses = 0
+  }
+  counts.set(selector, uses)
+  return uses
+}
 
 function rootThemesFor(index: TokenIndex, root: Element): string[] {
   let byRoot = rootThemesCache.get(index)
@@ -656,12 +682,7 @@ function ownRuleFor(el: Element, property: string, index: TokenIndex, kind: "len
   const base = parseFloat(read()) || 0
   const tests = kind === "length" ? [`${base + 7.5}px`, `${base + 13.5}px`] : ["rgb(7, 8, 9)", "rgb(10, 11, 12)"]
   const linkOf = (f: IndexedRule & { name: string }): RuleRef => {
-    let uses = 0
-    try {
-      uses = el.ownerDocument.querySelectorAll(f.selector).length
-    } catch {
-      uses = 0
-    }
+    const uses = selectorMatchCount(index, el.ownerDocument, f.selector)
     const sel = f.rule.selectorText.trim()
     const mod = /^\.[\w-]+$/.test(sel) ? moduleClass(sel.slice(1), f.sheet) : undefined
     // The declaration as written, for its form: a line height of `2rem` is a length, `1.5` a ratio.

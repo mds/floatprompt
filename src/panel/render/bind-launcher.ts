@@ -361,7 +361,7 @@ export function bindLauncher(opts: BindLauncherOptions): LauncherBinding {
       if (declaration.labels !== "fit") {
         const own = parseFloat(getComputedStyle(root).getPropertyValue("--fp-width")) || 0
         const base = parseFloat(getComputedStyle(launcher.element).getPropertyValue("--fp-label-col")) || 0
-        if (!need || !size.done) need = Math.max(need, labelNeed(root))
+        if (!need) need = labelNeed(root)
         const extra = size.width ? size.width - own : 0
         if (extra > 0) root.style.setProperty("--fp-label-col", `${Math.round(Math.min(base + extra, Math.max(need, LABEL_ROOM)))}px`)
         else root.style.removeProperty("--fp-label-col")

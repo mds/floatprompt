@@ -20,7 +20,7 @@ import { switchPrimitive } from "@ui-sdk/core/switch"
 import { toggle } from "@ui-sdk/core/toggle"
 import { tooltip } from "@ui-sdk/core/tooltip"
 import { nextKeyboardValue } from "../increments.ts"
-import { syncSliderThumbUnder } from "../primitives/scrub-slider.ts"
+import { cancelSliderThumbUnder, scheduleSliderThumbUnder, type ThumbUnderEntry } from "../primitives/scrub-slider.ts"
 import { syncSegmentedIndicator } from "../primitives/segmented.ts"
 import { chevronPath } from "../render/icons.ts"
 import { bindTyping } from "../render/typing.ts"
@@ -287,22 +287,6 @@ export function defineUiElements(): void {
         },
       },
       api: ["getValue", "setValue", "focus"],
-      render(el) {
-        const win = el.ownerDocument.defaultView
-        let raf = 0
-        const sync = () => {
-          if (raf) win?.cancelAnimationFrame(raf)
-          raf = win ? win.requestAnimationFrame(() => syncSegmentedIndicator(el)) : 0
-          if (!win) syncSegmentedIndicator(el)
-        }
-        sync()
-        const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : undefined
-        ro?.observe(el)
-        return () => {
-          if (raf) win?.cancelAnimationFrame(raf)
-          ro?.disconnect()
-        }
-      },
     },
     area: { tag: "floatprompt-color-picker-area", display: "block" },
     "area-thumb": { tag: "floatprompt-color-picker-area-thumb", display: "block" },
@@ -462,22 +446,6 @@ export function defineUiElements(): void {
         },
       },
       api: ["getValue", "setValue", "focus"],
-      render(el) {
-        const win = el.ownerDocument.defaultView
-        let raf = 0
-        const sync = () => {
-          if (raf) win?.cancelAnimationFrame(raf)
-          raf = win ? win.requestAnimationFrame(() => syncSegmentedIndicator(el)) : 0
-          if (!win) syncSegmentedIndicator(el)
-        }
-        sync()
-        const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : undefined
-        ro?.observe(el)
-        return () => {
-          if (raf) win?.cancelAnimationFrame(raf)
-          ro?.disconnect()
-        }
-      },
     },
     radio: { tag: "floatprompt-radio", slot: "root", formAssociated: true },
     indicator: "floatprompt-radio-indicator",
@@ -604,22 +572,25 @@ export function defineUiElements(): void {
       api: ["getValue", "setValue", "focus"],
       render(el, instance) {
         const cleanups: Array<() => void> = []
+        let alive = true
         const addListen = (target: EventTarget, type: string, fn: (e: Event) => void, capture?: boolean) => {
           target.addEventListener(type, fn, capture)
           cleanups.push(() => target.removeEventListener(type, fn, capture))
         }
         const isScrubber = el.classList.contains("floatprompt-scrubber")
+        let thumbUnderEntry: ThumbUnderEntry | undefined
         const syncUnder = () => {
-          if (isScrubber) return
-          const thumb = el.querySelector<HTMLElement>("floatprompt-slider-thumb")
-          const valueBox = el.querySelector<HTMLElement>(".floatprompt-value")
-          if (!thumb || !valueBox) return
-          const win = el.ownerDocument.defaultView
-          const measure = () => syncSliderThumbUnder(el, thumb, valueBox)
-          if (win) win.requestAnimationFrame(measure)
-          else measure()
+          if (!alive || isScrubber) return
+          if (!thumbUnderEntry) {
+            const thumb = el.querySelector<HTMLElement>("floatprompt-slider-thumb")
+            const valueBox = el.querySelector<HTMLElement>(".floatprompt-value")
+            if (!thumb || !valueBox) return
+            thumbUnderEntry = { slider: el, thumb, value: valueBox }
+          }
+          scheduleSliderThumbUnder(el.ownerDocument.defaultView, thumbUnderEntry)
         }
         const update = () => {
+          if (!alive) return
           const state = instance.get() as {
             value: number | number[]
             step: number
@@ -710,6 +681,8 @@ export function defineUiElements(): void {
           }
         }
         return () => {
+          alive = false
+          if (thumbUnderEntry) cancelSliderThumbUnder(el.ownerDocument.defaultView, thumbUnderEntry)
           unsubscribe()
           for (const fn of cleanups) fn()
         }

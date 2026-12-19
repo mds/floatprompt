@@ -55,10 +55,130 @@ export interface FloatPromptPageBridge {
 /** Strict `file:line` (or `file:line:col`) format expected by `FloatDataValue.source` and `cli.ts`. */
 export const SOURCE_LOCATION = /^(.+?):(\d+)(?::\d+)?$/
 
-/** Where the page client looks: its global, and the indicator left for it before it starts. */
+/** Result of routing a Live Voice Dial nudge through the mounted FloatPrompt UI panel. */
+export interface FloatPromptPanelNudgeResult {
+  handled: boolean
+  ok: boolean
+  id?: string
+  value?: string
+  changesCount?: number
+  error?: string
+}
+
+/** Specification for adding a live FloatPrompt UI control into a mounted panel at runtime. */
+export interface FloatPromptPanelAddControlSpec {
+  id?: string
+  label?: string
+  type: "slider" | "number" | "color" | "switch" | "tabs" | "choice" | "select" | "text"
+  selector?: string
+  property?: string
+  group?: string
+  value?: string | number | boolean
+  min?: number
+  max?: number
+  step?: number
+  unit?: string
+  options?: string[]
+  openPanel?: boolean
+}
+
+/** One net CSS change exported by the mounted FloatPrompt UI panel for Live Voice Dial commit. */
+export interface FloatPromptPanelDiffChange {
+  prop: string
+  cssProp: string
+  before: string
+  after: string
+}
+
+/** Compact live control summary exported by the mounted FloatPrompt panel to Agent Mode's context compiler. */
+export interface FloatPromptPanelControlSnapshot {
+  id: string
+  label: string
+  prop?: string
+  type: string
+  page: string
+  code: string
+  unit?: string
+  changed: boolean
+  token?: string
+  options?: string[]
+  min?: number
+  max?: number
+  step?: number
+  declared?: boolean
+}
+
+/** Compact edited-element summary across the unified FloatLedger. */
+export interface FloatPromptPanelEditedSnapshot {
+  scope: string
+  id: string
+  prop?: string
+  page: string
+  code: string
+  unit?: string
+  source?: string
+  token?: string
+  utilityClass?: string
+  isDefault?: boolean
+}
+
+/** Compact active page comment summary exported to Agent Mode's context compiler. */
+export interface FloatPromptPanelCommentSnapshot {
+  target: string
+  text: string
+  selectedText?: string
+  source?: string
+}
+
+/** Currently active built-in FloatPrompt tools (omitted when idle). */
+export interface FloatPromptPanelToolsSnapshot {
+  editAll?: boolean
+  grid?: boolean
+  xray?: boolean
+  compareHidden?: boolean
+  versions?: string[]
+}
+
+/** Live FloatPrompt UI panel state snapshot streamed into Agent Mode's context compiler (`agent.panel.state`). */
+export interface FloatPromptPanelSnapshot {
+  url: string
+  open: boolean
+  picking: boolean
+  pickedSelector?: string
+  pickedTitle?: string
+  changesCount: number
+  groups?: string[]
+  tools?: FloatPromptPanelToolsSnapshot
+  controls: FloatPromptPanelControlSnapshot[]
+  edited: FloatPromptPanelEditedSnapshot[]
+  comments?: FloatPromptPanelCommentSnapshot[]
+}
+
+/** Live bridge registered by a mounted FloatPrompt UI panel so voice dialing drives real panel sliders and ledger. */
+export interface FloatPromptPanelBridge {
+  pick: (
+    element: Element,
+    options?: { openPanel?: boolean },
+  ) => { ok: boolean; selector?: string; title?: string; file?: string; line?: number; error?: string }
+  nudge: (spec: { property: string; delta?: number; unit?: string; value?: number | string }) => FloatPromptPanelNudgeResult
+  setControl: (id: string, value: string | number | boolean) => FloatPromptPanelNudgeResult
+  addControl: (spec: FloatPromptPanelAddControlSpec) => FloatPromptPanelNudgeResult
+  undo: () => { ok: boolean; changesCount: number }
+  reset: () => { ok: boolean; changesCount: number }
+  diff: () => { selector?: string; file?: string; line?: number; changes: FloatPromptPanelDiffChange[] }
+  setOpen: (open: boolean) => boolean
+  setPicking: (on: boolean) => boolean
+  snapshot: () => FloatPromptPanelSnapshot
+  subscribe: (listener: (snapshot: FloatPromptPanelSnapshot) => void) => () => void
+  currentElement: () => Element | null
+  changesCount: () => number
+}
+
+/** Where the page client looks: its global, the indicator left before it starts, and the live panel bridge. */
 export interface FloatPromptPage {
   FloatPromptPageBridge?: FloatPromptPageBridge
   __floatpromptIndicator?: FloatPromptIndicator
+  __floatpromptPanelBridge?: FloatPromptPanelBridge
 }
 
 type Listener = (state: FloatPromptState) => void

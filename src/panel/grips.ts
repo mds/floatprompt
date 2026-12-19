@@ -392,7 +392,8 @@ export function startGrips(doc: Document, options: GripsOptions): Grips {
     // Measure the dragged band lazily once on pointerdown and cache it per element+band while hovered.
     if (measured !== el) {
       measured = el
-      motions = new Map()
+      motions = motionCache.get(el) ?? new Map()
+      motionCache.set(el, motions)
     }
     let motion = motions.get(prop)
     if (!motion) {
@@ -509,7 +510,6 @@ export function startGrips(doc: Document, options: GripsOptions): Grips {
     lit = ids
     lastTarget = null
     if (dragging) return
-    remeasure()
     const el = options.selected()
     if (ids.length && el?.isConnected) show(el)
     else if (over === el) show(undefined)

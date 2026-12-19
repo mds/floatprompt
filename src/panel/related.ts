@@ -311,9 +311,11 @@ export function relatedDeclaredGroups(
   declaredStore: FloatStore,
   pickedLabels: Set<string> = new Set(),
 ): TopGroup[] {
-  if (!declaredStore.all().length) return []
+  const allDeclared = declaredStore.all()
+  if (!allDeclared.length) return []
   if (element === doc.documentElement || element === doc.body) return []
-  const usedVars = referencedVars(element, doc)
+  const hasDeclaredVar = allDeclared.some((v) => typeof v.property === "string" && v.property.trim().startsWith("--"))
+  const usedVars = hasDeclaredVar ? referencedVars(element, doc) : new Set<string>()
   const rawGroups: Array<{ label: string; controls: Control[] }> = []
   const ungrouped: MatchedEntry[] = []
 

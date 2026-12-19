@@ -2,7 +2,7 @@
 // browser test (late-and-reload.spec.ts) runs the real observer on a page.
 
 import { describe, expect, it } from "vitest"
-import { sortMutations } from "../src/panel/watch.ts"
+import { sortMutations, watchRouteChanges } from "../src/panel/watch.ts"
 
 /** A stand-in element: its tag, its rel, and whether it's FloatPrompt's own. */
 const el = (localName: string, options: { rel?: string; own?: boolean } = {}) =>
@@ -44,5 +44,96 @@ describe("the page watcher", () => {
   it("words typed into the page and a link that isn't a stylesheet move nothing", () => {
     expect(sortMutations([record({ type: "characterData", target: text(el("p")) })], own)).toEqual({ elements: false, styles: false })
     expect(sortMutations([record({ target: el("head"), addedNodes: [el("link", { rel: "icon" })] as unknown as NodeList })], own).styles).toBe(false)
+  })
+})
+
+describe("watchRouteChanges", () => {
+  it("shares one ref-counted History patch across callers and restores originals when all stop", () => {
+    const pushCalls: unknown[][] = []
+    const replaceCalls: unknown[][] = []
+    const origPush: History["pushState"] = function (...args) {
+      pushCalls.push(args)
+    }
+    const origReplace: History["replaceState"] = function (...args) {
+      replaceCalls.push(args)
+    }
+    const events = new Map<string, Set<() => void>>()
+    const fakeWin = {
+      addEventListener: (type: string, fn: () => void) => {
+        const set = events.get(type) ?? new Set()
+        set.add(fn)
+        events.set(type, set)
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        events.get(type)?.delete(fn)
+      },
+      history: { pushState: origPush, replaceState: origReplace },
+    } as unknown as Window
+
+    let countA = 0
+    let countB = 0
+    const stopA = watchRouteChanges(fakeWin, () => {
+      countA++
+    })
+    const wrappedAfterA = fakeWin.history.pushState
+    expect(wrappedAfterA).not.toBe(origPush)
+
+    // Second watcher reuses the exact same wrapper (no wrapper chaining).
+    const stopB = watchRouteChanges(fakeWin, () => {
+      countB++
+    })
+    expect(fakeWin.history.pushState).toBe(wrappedAfterA)
+
+    fakeWin.history.pushState({}, "", "/next")
+    expect(countA).toBe(1)
+    expect(countB).toBe(1)
+    expect(pushCalls).toHaveLength(1)
+
+    // Stopping first watcher keeps wrapper installed for second watcher.
+    stopA()
+    expect(fakeWin.history.pushState).toBe(wrappedAfterA)
+    fakeWin.history.replaceState({}, "", "/two")
+    expect(countA).toBe(1)
+    expect(countB).toBe(2)
+    expect(replaceCalls).toHaveLength(1)
+
+    // Stopping last watcher restores original methods cleanly.
+    stopB()
+    expect(fakeWin.history.pushState).toBe(origPush)
+    expect(fakeWin.history.replaceState).toBe(origReplace)
+  })
+
+  it("uses Navigation API without patching History when available", () => {
+    const origPush: History["pushState"] = function () {}
+    const origReplace: History["replaceState"] = function () {}
+    const navListeners = new Map<string, Set<() => void>>()
+    const fakeWin = {
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      history: { pushState: origPush, replaceState: origReplace },
+      navigation: {
+        addEventListener: (type: string, fn: () => void) => {
+          const set = navListeners.get(type) ?? new Set()
+          set.add(fn)
+          navListeners.set(type, set)
+        },
+        removeEventListener: (type: string, fn: () => void) => {
+          navListeners.get(type)?.delete(fn)
+        },
+      },
+    } as unknown as Window
+
+    let calls = 0
+    const stop = watchRouteChanges(fakeWin, () => {
+      calls++
+    })
+    expect(fakeWin.history.pushState).toBe(origPush)
+    expect(fakeWin.history.replaceState).toBe(origReplace)
+
+    for (const fn of navListeners.get("currententrychange") ?? []) fn()
+    expect(calls).toBe(1)
+
+    stop()
+    expect(navListeners.get("currententrychange")?.size ?? 0).toBe(0)
   })
 })

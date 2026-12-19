@@ -8,6 +8,7 @@ import { COMMENT } from "./render/icons.ts"
 import { claimPanelCommentToken, type FloatPromptPage } from "./floatprompt.ts"
 import { PANEL_UI_CLASS } from "./gate.ts"
 import { PANEL_SIZE_DEFAULT } from "./settings.ts"
+import { watchRouteChanges } from "./watch.ts"
 
 export const COMMENTS_LAYER = "comments"
 export const COMMENT_OUTLINE = "comment-outline"
@@ -28,7 +29,7 @@ export function pageComments(doc: Document): Comments {
 }
 
 /** Footer-only panels share a review when another panel on the page owns the Comment tool. */
-export const snapshotComments = (doc: Document): ReviewComment[] => reviews.get(doc)?.snapshot() ?? []
+export const snapshotComments = (doc: Document, flush = false): ReviewComment[] => reviews.get(doc)?.snapshot(flush) ?? []
 
 const stop = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation() }
 const pointOf = (e: MouseEvent): Point => ({ x: e.clientX, y: e.clientY })
@@ -136,8 +137,7 @@ export class Comments {
   private ignoreClick = false
   private _pinsHidden = false
   private frame = 0
-  private timer = 0
-  private unhookHistory?: () => void
+  private stopRouteWatch?: () => void
   active = false
 
   constructor(private readonly doc: Document) {
@@ -192,39 +192,7 @@ export class Comments {
       this.finish(false)
     }, { signal: this.events.signal })
     doc.addEventListener("visibilitychange", () => { if (doc.hidden) this.finish(false) }, capture)
-    win.addEventListener("popstate", this.route, capture)
-    win.addEventListener("hashchange", this.route, capture)
-    const history = win.history
-    if (history && typeof history.pushState === "function" && typeof history.replaceState === "function") {
-      const origPush = history.pushState
-      const origReplace = history.replaceState
-      const onRoute = () => this.route()
-      const wrappedPush: History["pushState"] = function (this: History, ...args) {
-        const res = origPush.apply(this, args)
-        onRoute()
-        return res
-      }
-      const wrappedReplace: History["replaceState"] = function (this: History, ...args) {
-        const res = origReplace.apply(this, args)
-        onRoute()
-        return res
-      }
-      try {
-        // Patch History methods to catch SPA pushState/replaceState route changes when Navigation API is absent,
-        // and restore only if still pointing at our wrapper so chained routers stay intact.
-        history.pushState = wrappedPush
-        history.replaceState = wrappedReplace
-        this.unhookHistory = () => {
-          if (history.pushState === wrappedPush) history.pushState = origPush
-          if (history.replaceState === wrappedReplace) history.replaceState = origReplace
-        }
-      } catch {
-        // Host froze History methods; popstate/hashchange/navigation/interval remain active.
-      }
-    }
-    const navigation = (win as Window & { navigation?: EventTarget }).navigation
-    if (navigation) navigation.addEventListener("currententrychange", this.route, capture)
-    else this.timer = win.setInterval(this.route, 500)
+    this.stopRouteWatch = watchRouteChanges(win, this.route, { hash: true, pollMs: 500 })
     win.addEventListener("storage", (e) => {
       if (isCommentsKey(e.key, this.page)) {
         const next = loadComments(this.doc, this.page)
@@ -734,9 +702,9 @@ export class Comments {
     }
   }
 
-  snapshot(): ReviewComment[] {
+  snapshot(flush = false): ReviewComment[] {
     this.route()
-    this.finish(false)
+    if (flush) this.finish(false)
     return this.records.map((r) => this.export(r))
   }
 
@@ -1185,8 +1153,8 @@ export class Comments {
   }
 
   private destroy() {
-    this.unhookHistory?.()
-    this.unhookHistory = undefined
+    this.stopRouteWatch?.()
+    this.stopRouteWatch = undefined
     this.releaseCapture(this.down)
     this.down = undefined
     this.cancelMorph()
@@ -1195,7 +1163,6 @@ export class Comments {
     this.events.abort()
     this.mutations.disconnect()
     this.resize.disconnect()
-    this.win.clearInterval(this.timer)
     this.win.cancelAnimationFrame(this.frame)
     this.outline.remove()
     this.layer.remove()

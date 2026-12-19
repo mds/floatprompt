@@ -67,7 +67,11 @@ export function bindTyping(slider: SliderLike, listen: Listen, onDestroy: (fn: (
   // A drag still going when the panel goes ends with it (UI SDK: bindDrag's end, "call it when the component is
   // destroyed").
   let stopDrag: (() => void) | undefined
-  onDestroy(() => stopDrag?.())
+  let closeTyping: (() => void) | undefined
+  onDestroy(() => {
+    stopDrag?.()
+    closeTyping?.()
+  })
   const box = slider.querySelector<HTMLElement>(".floatprompt-value")
   const shown = slider.querySelector<HTMLElement>("floatprompt-slider-value")
   if (!box || !shown) return
@@ -145,13 +149,15 @@ export function bindTyping(slider: SliderLike, listen: Listen, onDestroy: (fn: (
       if (Number.isFinite(typed)) makeRoom(slider, typed)
       slider.api?.setValue(Number.isFinite(typed) ? typed : before, { reason: "drag" })
     }
-    const close = (set: boolean, event?: Event) => {
+    const close = (set: boolean, event?: Event, teardown = false) => {
       if (closed) return
       closed = true
+      if (closeTyping === closeForDestroy) closeTyping = undefined
       const typed = read()
       field.remove()
       shown.hidden = false
       slider.removeAttribute("data-typing")
+      if (teardown) return
       // Back to the value from before as a preview step, then the typed one commits once, as a drag's end does (below).
       slider.api?.setValue(before, { reason: "drag" })
       const commit = set && Number.isFinite(typed) && (mixed || typed !== before)
@@ -164,6 +170,8 @@ export function bindTyping(slider: SliderLike, listen: Listen, onDestroy: (fn: (
       // Return commits and deselects the field; only keyboard-opened Escape returns focus to the slider thumb.
       if (from === "keyboard" && event instanceof KeyboardEvent && event.key === "Escape") slider.api?.focus()
     }
+    const closeForDestroy = () => close(false, undefined, true)
+    closeTyping = closeForDestroy
     input.addEventListener("keydown", (k) => {
       // The field's keys are the field's: Enter mustn't open it again, arrows mustn't move the slider.
       k.stopPropagation()

@@ -280,6 +280,7 @@ export class PageWriter {
   #active = new Map<HTMLElement, Map<string, Map<string, { text: string; seq: number }>>>()
   #hidden = new Set<string>()
   #seq = 0
+  #withoutAllDepth = 0
   /**
    * Each changed element's own inline style from before FloatPrompt's first write, whole. A property's own value is read
    * from it, never from the element as it is: a shorthand and its longhands overlap, so once FloatPrompt has set
@@ -417,6 +418,15 @@ export class PageWriter {
    * on :root never pollute a fresh read.
    */
   withoutAll<T>(fn: () => T): T {
+    if (this.#withoutAllDepth > 0) {
+      this.#withoutAllDepth++
+      try {
+        return fn()
+      } finally {
+        this.#withoutAllDepth--
+      }
+    }
+    this.#withoutAllDepth = 1
     const docs = new Set<Document>()
     for (const el of this.#kept.keys()) if (el.ownerDocument) docs.add(el.ownerDocument)
     if (!docs.size) {
@@ -438,6 +448,7 @@ export class PageWriter {
       return this.withoutElements(this.#kept.keys(), fn)
     } finally {
       for (const root of xrayRoots) root.setAttribute("data-floatprompt-xray", "")
+      this.#withoutAllDepth = 0
     }
   }
 

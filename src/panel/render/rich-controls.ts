@@ -28,7 +28,7 @@ import {
 import { bindColorPicker, colorPickerMarkup, parseHexRgba, rgbaToHex } from "./color-picker.ts"
 import { attr, esc, flag } from "./html.ts"
 import { chevron, EYE_CLOSED, EYE_OPEN, GRAD_FLIP, GRAD_ROTATE, PLUS, RESET_ICON, SIDES_ALL, SIDES_EACH } from "./icons.ts"
-import { detailOf, type Listen } from "./registry.ts"
+import { detailOf, PREVIEW_REASONS, type Listen } from "./registry.ts"
 
 const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, n))
 
@@ -61,7 +61,7 @@ const colorPopoverRow = (labelText: string, id: string, value: string, depth: nu
 function wireInlineColorPopover(
   container: HTMLElement,
   listen: Listen,
-  onChange: (hex: string) => void,
+  handlers: { preview: (hex: string) => void; commit: (hex: string) => void },
   onDestroy?: (fn: () => void) => void,
 ): { sync: (hex: string) => void } {
   const picker = container.querySelector<HTMLElement>("floatprompt-color-picker")
@@ -70,10 +70,7 @@ function wireInlineColorPopover(
   if (!picker) return { sync: () => undefined }
   const cp = bindColorPicker({ el: picker, listen, ...(onDestroy ? { onDestroy } : {}) })
   let syncing = false
-  listen(picker, "valuechange", (e) => {
-    if (syncing) return
-    const next = String(detailOf(e).value ?? "").trim()
-    if (!next) return
+  const paintField = (next: string) => {
     if (swatchEl) {
       swatchEl.style.setProperty("--fp-live-swatch", next)
       const edge = swatchEdge(next)
@@ -82,7 +79,22 @@ function wireInlineColorPopover(
     }
     if (hexEl) hexEl.textContent = formatHexNoHash(next)
     cp.sync(next)
-    onChange(next)
+  }
+  listen(picker, "valuechange", (e) => {
+    if (syncing) return
+    const d = detailOf(e)
+    const next = String(d.value ?? "").trim()
+    if (!next) return
+    paintField(next)
+    if (PREVIEW_REASONS.has(d.reason ?? "")) handlers.preview(next)
+    else handlers.commit(next)
+  })
+  listen(picker, "valuecommit", (e) => {
+    if (syncing) return
+    const next = String(detailOf(e).value ?? "").trim()
+    if (!next) return
+    paintField(next)
+    handlers.commit(next)
   })
   return {
     sync: (hex: string) => {
@@ -272,7 +284,7 @@ export function gradientMarkup(c: GradientControl, depth: number, _labelHtml: st
 }
 
 interface StringBoxEl extends HTMLElement {
-  __fpRichApi?: { setValue: (v: string) => boolean }
+  __fpRichApi?: { setValue: (v: string, emit?: boolean) => boolean }
 }
 
 export function bindGradient(
@@ -457,28 +469,35 @@ export function bindGradient(
         bindScrubSlider(sl, stopListen, onStopDestroy)
         stopListen(sl, "valuechange", (e) => {
           if (syncing) return
-          const n = clamp(Math.round(Number(detailOf(e).value)), 0, 100)
+          const d = detailOf(e)
+          const n = clamp(Math.round(Number(d.value)), 0, 100)
           if (!Number.isFinite(n) || !state.stops[idx]) return
           state.stops[idx]!.pos = n
           const pin = pinsEl?.querySelector<HTMLElement>(`.floatprompt-gradstop[data-stop-idx="${idx}"]`)
           pin?.style.setProperty("--fp-live-stop-frac", (n / 100).toFixed(4))
           updateBarGradient()
-          opts.preview(formatGradient(state))
+          if (PREVIEW_REASONS.has(d.reason ?? "")) opts.preview(formatGradient(state))
+          else opts.commit(formatGradient(state))
         })
         stopListen(sl, "valuecommit", () => {
           if (!syncing) opts.commit(formatGradient(state))
         })
       }
+      const applyStopColor = (hex: string, commit: boolean) => {
+        if (!state.stops[idx]) return
+        state.stops[idx]!.color = hex
+        const pin = pinsEl?.querySelector<HTMLElement>(`.floatprompt-gradstop[data-stop-idx="${idx}"]`)
+        pin?.style.setProperty("--fp-live-swatch", hex)
+        updateBarGradient()
+        if (commit) opts.commit(formatGradient(state))
+        else opts.preview(formatGradient(state))
+      }
       wireInlineColorPopover(
         row,
         stopListen,
-        (hex) => {
-          if (!state.stops[idx]) return
-          state.stops[idx]!.color = hex
-          const pin = pinsEl?.querySelector<HTMLElement>(`.floatprompt-gradstop[data-stop-idx="${idx}"]`)
-          pin?.style.setProperty("--fp-live-swatch", hex)
-          updateBarGradient()
-          opts.commit(formatGradient(state))
+        {
+          preview: (hex) => applyStopColor(hex, false),
+          commit: (hex) => applyStopColor(hex, true),
         },
         onStopDestroy,
       )
@@ -580,11 +599,11 @@ export function bindGradient(
 
   paint(false)
   ;(box as StringBoxEl).__fpRichApi = {
-    setValue: (v: string) => {
+    setValue: (v: string, emit = true) => {
       state = parseGradient(v)
       paint(false)
       // Reset and history must restore the exact CSS string the store compares with the source.
-      opts.commit(v)
+      if (emit) opts.commit(v)
       return true
     },
   }
@@ -826,23 +845,30 @@ export function bindShadows(
         if (sl) {
           bindScrubSlider(sl, layerListen, onLayerDestroy)
           layerListen(sl, "valuechange", (e) => {
-            const n = Number(detailOf(e).value)
+            const d = detailOf(e)
+            const n = Number(d.value)
             if (!Number.isFinite(n)) return
             layers[idx]![param] = Math.round(n)
-            opts.preview(formatShadows(layers))
+            if (PREVIEW_REASONS.has(d.reason ?? "")) opts.preview(formatShadows(layers))
+            else opts.commit(formatShadows(layers))
           })
           layerListen(sl, "valuecommit", () => opts.commit(formatShadows(layers)))
         }
       }
       const panel = card.querySelector<HTMLElement>("floatprompt-collapsible-panel")
       if (panel) {
+        const applyShadowColor = (hex: string, commit: boolean) => {
+          layers[idx]!.color = hex
+          updateSwatch()
+          if (commit) opts.commit(formatShadows(layers))
+          else opts.preview(formatShadows(layers))
+        }
         wireInlineColorPopover(
           panel,
           layerListen,
-          (hex) => {
-            layers[idx]!.color = hex
-            updateSwatch()
-            opts.commit(formatShadows(layers))
+          {
+            preview: (hex) => applyShadowColor(hex, false),
+            commit: (hex) => applyShadowColor(hex, true),
           },
           onLayerDestroy,
         )
@@ -862,9 +888,10 @@ export function bindShadows(
 
   renderList()
   ;(box as StringBoxEl).__fpRichApi = {
-    setValue: (v: string) => {
+    setValue: (v: string, emit = true) => {
       layers = parseShadows(v)
       renderList()
+      if (emit) opts.commit(v)
       return true
     },
   }
@@ -992,10 +1019,17 @@ export function bindBorder(
   const colorApi = wireInlineColorPopover(
     box,
     listen,
-    (hex) => {
-      if (syncing) return
-      state.color = hex
-      opts.commit(formatBorder(state))
+    {
+      preview: (hex) => {
+        if (syncing) return
+        state.color = hex
+        opts.preview(formatBorder(state))
+      },
+      commit: (hex) => {
+        if (syncing) return
+        state.color = hex
+        opts.commit(formatBorder(state))
+      },
     },
     registerCleanup,
   )
@@ -1041,10 +1075,12 @@ export function bindBorder(
     bindScrubSlider(slAll, listen, registerCleanup)
     listen(slAll, "valuechange", (e) => {
       if (syncing) return
-      const n = clamp(Math.round(Number(detailOf(e).value)), 0, 16)
+      const d = detailOf(e)
+      const n = clamp(Math.round(Number(d.value)), 0, 16)
       if (!Number.isFinite(n)) return
       state.top = state.right = state.bottom = state.left = n
-      opts.preview(formatBorder(state))
+      if (PREVIEW_REASONS.has(d.reason ?? "")) opts.preview(formatBorder(state))
+      else opts.commit(formatBorder(state))
     })
     listen(slAll, "valuecommit", () => {
       if (!syncing) opts.commit(formatBorder(state))
@@ -1056,10 +1092,12 @@ export function bindBorder(
     bindScrubSlider(sl, listen, registerCleanup)
     listen(sl, "valuechange", (e) => {
       if (syncing) return
-      const n = clamp(Math.round(Number(detailOf(e).value)), 0, 16)
+      const d = detailOf(e)
+      const n = clamp(Math.round(Number(d.value)), 0, 16)
       if (!Number.isFinite(n)) return
       state[side] = n
-      opts.preview(formatBorder(state))
+      if (PREVIEW_REASONS.has(d.reason ?? "")) opts.preview(formatBorder(state))
+      else opts.commit(formatBorder(state))
     })
     listen(sl, "valuecommit", () => {
       if (!syncing) opts.commit(formatBorder(state))
@@ -1068,9 +1106,10 @@ export function bindBorder(
 
   paint()
   ;(box as StringBoxEl).__fpRichApi = {
-    setValue: (v: string) => {
+    setValue: (v: string, emit = true) => {
       state = parseBorder(v)
       paint()
+      if (emit) opts.commit(v)
       return true
     },
   }
@@ -1168,7 +1207,7 @@ export function bindToken(
   bindDisclosureChevron(box, listen, { chevronSelector: ".floatprompt-tokenchev" })
 
   ;(box as StringBoxEl).__fpRichApi = {
-    setValue: (v: string) => {
+    setValue: (v: string, emit = true) => {
       syncing = true
       try {
         group?.api?.setValue?.(v)
@@ -1176,11 +1215,12 @@ export function bindToken(
       } finally {
         syncing = false
       }
+      if (emit) opts.commit(v)
       return true
     },
   }
 }
 
-export function applyRichStringValue(el: HTMLElement, value: string): boolean {
-  return (el as StringBoxEl).__fpRichApi?.setValue(value) ?? false
+export function applyRichStringValue(el: HTMLElement, value: string, emit = true): boolean {
+  return (el as StringBoxEl).__fpRichApi?.setValue(value, emit) ?? false
 }

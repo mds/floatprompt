@@ -365,6 +365,14 @@ export function bindSettings(opts: BindSettingsOptions): SettingsBinding {
   syncGridRows()
 
   let pageMode = false
+  let cachedDetectedGrid: Partial<GridSettings> | undefined = opts.gridDeferred ? undefined : (opts.initialDetectedGrid ?? detectPageGrid(doc))
+  let hasDetectedGrid = !opts.gridDeferred
+  const refreshDetectedGrid = () => {
+    cachedDetectedGrid = detectPageGrid(doc)
+    hasDetectedGrid = true
+    return cachedDetectedGrid
+  }
+  const getCachedDetectedGrid = () => (hasDetectedGrid ? cachedDetectedGrid : refreshDetectedGrid())
   let resyncPageGrid: (() => void) | undefined
   let syncGuidesControls: (() => void) | undefined
   const gridOverlay =
@@ -393,7 +401,7 @@ export function bindSettings(opts: BindSettingsOptions): SettingsBinding {
       if (gridPageSwitch?.isConnected && gridPageSwitch.api?.getChecked?.() === true) gridPageSwitch.api.setChecked(false)
     }
     if (turningOn && gridMatchSwitch) {
-      const detected = detectPageGrid(doc)
+      const detected = refreshDetectedGrid()
       if (gridMatchRow) gridMatchRow.hidden = !detected
       if (detected) {
         if (!matchesPageGrid(grid, detected)) customGrid = gridLayoutOf(grid)
@@ -516,12 +524,23 @@ export function bindSettings(opts: BindSettingsOptions): SettingsBinding {
     if (!el) return
     ;(el as unknown as { format: unknown }).format = { useGrouping: false, maximumFractionDigits: 0 }
     listen(el, "valuechange", (e) => {
-      const n = parse(detailOf(e).value)
+      const d = detailOf(e)
+      const n = parse(d.value)
       if (n === undefined || n === grid[key]) return
       grid[key] = n
       syncMatchSwitch()
+      const reason = String(d.reason ?? "")
+      if (!PREVIEW_REASONS.has(reason)) keepGrid(win, grid)
+      gridOverlay?.refresh({ bandsOnly: true })
+    })
+    listen(el, "valuecommit", (e) => {
+      const n = parse(detailOf(e).value)
+      if (n !== undefined && n !== grid[key]) {
+        grid[key] = n
+        syncMatchSwitch()
+        gridOverlay?.refresh({ bandsOnly: true })
+      }
       keepGrid(win, grid)
-      gridOverlay?.refresh()
     })
   }
   wireGridSlider(gridSize, gridSizeOf, "size")
@@ -543,13 +562,13 @@ export function bindSettings(opts: BindSettingsOptions): SettingsBinding {
   const gridMatchSwitch = surface.querySelector<SwitchEl>(`floatprompt-switch[data-id="${SETTINGS_IDS.gridMatch}"]`)
   const gridMatchRow = rowOf(gridMatchSwitch)
   let syncingMatch = false
-  const initialDetected = opts.gridDeferred ? undefined : (opts.initialDetectedGrid ?? detectPageGrid(doc))
+  const initialDetected = cachedDetectedGrid
   if (opts.gridDeferred && gridMatchRow) gridMatchRow.hidden = true
   pageMode = Boolean(gridMatchSwitch && initialDetected && matchesPageGrid(grid, initialDetected))
   let customGrid: GridLayout = pageMode ? gridLayoutOf(GRID_DEFAULTS) : gridLayoutOf(grid)
   const syncPageGrid = () => {
     if (!gridMatchSwitch) return
-    const detected = detectPageGrid(doc)
+    const detected = refreshDetectedGrid()
     if (gridMatchRow) gridMatchRow.hidden = !detected
     if (detected && !hasKeptGrid(win)) {
       pageMode = true
@@ -577,7 +596,7 @@ export function bindSettings(opts: BindSettingsOptions): SettingsBinding {
   }
   function syncMatchSwitch() {
     if (syncingMatch || !gridMatchSwitch) return
-    const matched = matchesPageGrid(grid, detectPageGrid(doc))
+    const matched = matchesPageGrid(grid, getCachedDetectedGrid())
     pageMode = matched
     if (!matched) customGrid = gridLayoutOf(grid)
     if (gridMatchSwitch.api?.getChecked?.() !== matched) {
@@ -623,7 +642,7 @@ export function bindSettings(opts: BindSettingsOptions): SettingsBinding {
   }
   resyncPageGrid = () => {
     if (!pageMode || syncingMatch) return
-    const detected = detectPageGrid(doc)
+    const detected = refreshDetectedGrid()
     if (!detected || matchesPageGrid(grid, detected)) return
     applyGridLayout(detected, false)
   }
@@ -632,11 +651,13 @@ export function bindSettings(opts: BindSettingsOptions): SettingsBinding {
       if (syncingMatch) return
       const on = detailOf(e).value === true
       if (on) {
-        const detected = detectPageGrid(doc)
+        const detected = refreshDetectedGrid()
         // A breakpoint may have removed the layout since this row was drawn.
         if (!detected) {
           // Let the switch finish committing the click before resetting its checked state.
-          queueMicrotask(syncPageGrid)
+          queueMicrotask(() => {
+            if (!dead && root.isConnected) syncPageGrid()
+          })
           return
         }
         if (!matchesPageGrid(grid, detected)) customGrid = gridLayoutOf(grid)

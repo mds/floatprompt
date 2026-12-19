@@ -159,8 +159,12 @@ export function bindFoot(opts: BindFootOptions): FootBinding {
     })
   }
 
+  let lastTotal = -1
   const syncFootVisibility = () => {
-    const total = changedCount(store.all()) + (opts.otherChanges?.() ?? 0)
+    const activeChanged = store.changedCount() > 0 ? changedCount(store.all()) : 0
+    const total = activeChanged + (opts.otherChanges?.() ?? 0)
+    if (total === lastTotal) return
+    lastTotal = total
     if (count) {
       if (total === 0) count.textContent = countWords(0)
       else count.innerHTML = `${total}<span class="floatprompt-count-word"> changed</span>`
@@ -243,7 +247,7 @@ export function bindFoot(opts: BindFootOptions): FootBinding {
       // An earlier reset can update the baseline for another field, such as a token's corners.
       for (const { id } of store.all()) {
         const v = store.get(id)
-        if (v && !sameValue(v.page, v.code)) applyValue(id, v.code)
+        if (v?.changed && !sameValue(v.page, v.code)) applyValue(id, v.code)
       }
       opts.onReset?.()
       syncFootVisibility()

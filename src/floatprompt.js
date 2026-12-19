@@ -1,12 +1,9 @@
-/*! FloatPrompt page client (build 5be805d32bd3). MIT License. Copyright (c) Studio MDS LLC.
+/*! FloatPrompt page client (build c4ce4b1c85d0). MIT License. Copyright (c) Studio MDS LLC.
    Records pointing on local dev pages for the FloatPrompt Mac app over 127.0.0.1. */
 (() => {
   const script = document.currentScript;
   const viaPackage = script?.hasAttribute("data-package") || globalThis.__FLOATPROMPT_PACKAGE__ === true;
-  if (globalThis.__floatpromptClient) {
-    if (viaPackage || !globalThis.__FLOATPROMPT_VIA_PACKAGE__) return;
-    try { globalThis.__floatpromptTeardown?.(); } catch {}
-  }
+  if (globalThis.__floatpromptClient && (viaPackage || !globalThis.__FLOATPROMPT_VIA_PACKAGE__)) return;
 function floatpromptStarts({ host, protocol, top, viaPackage, optIn, allowIframe, sameOriginTop, topHasClient }) {
   const packaged = viaPackage === true || optIn === true;
   const allowedProtocol = /^https?:$/.test(protocol) || (packaged && /^(file|tauri):$/.test(protocol));
@@ -28,8 +25,11 @@ function floatpromptStarts({ host, protocol, top, viaPackage, optIn, allowIframe
     } catch {}
   }
   if (!floatpromptStarts({ host: location.hostname, protocol: location.protocol, top: isTop, viaPackage, optIn, allowIframe, sameOriginTop, topHasClient })) return;
+  if (globalThis.__floatpromptClient) {
+    try { globalThis.__floatpromptTeardown?.({ handoff: true }); } catch {}
+  }
   globalThis.__FLOATPROMPT_VIA_PACKAGE__ = viaPackage;
-  globalThis.__floatpromptClient = "5be805d32bd3";
+  globalThis.__floatpromptClient = "c4ce4b1c85d0";
 (() => {
   const max = (value, length) => String(value ?? "").slice(0, length * 4).replace(/\s+/g, " ").trim().slice(0, length);
   const pageURL = (value, files = false) => {
@@ -736,15 +736,42 @@ function floatpromptStarts({ host, protocol, top, viaPackage, optIn, allowIframe
     return out;
   }
   function floatdataChunks(snapshot) {
-    const groups = [[]]; let size = 0;
+    const CHUNK_LIMIT = 18000;
+    const DEFAULTS_LIMIT = 64000;
+    const { setAsDefault, ...base } = snapshot;
+    let boundedDefaults = setAsDefault;
+    let defaultsSize = 0;
+    let defaultsTruncated = false;
+    if (Array.isArray(setAsDefault) && setAsDefault.length) {
+      const kept = [];
+      let total = 2;
+      for (let i = setAsDefault.length - 1; i >= 0; i--) {
+        const entrySize = JSON.stringify(setAsDefault[i]).length + 1;
+        if (total + entrySize > DEFAULTS_LIMIT) {
+          defaultsTruncated = true;
+          break;
+        }
+        kept.push(setAsDefault[i]);
+        total += entrySize;
+      }
+      kept.reverse();
+      boundedDefaults = kept;
+      defaultsSize = total;
+    }
+    const groups = [[]];
+    let size = defaultsSize;
     for (const value of snapshot.values) {
       const length = JSON.stringify(value).length;
-      if (size + length > 18000 && groups[groups.length - 1].length) { groups.push([]); size = 0; }
-      groups[groups.length - 1].push(value); size += length;
+      if (size + length > CHUNK_LIMIT && (groups[groups.length - 1].length > 0 || (groups.length === 1 && defaultsSize > 0))) {
+        groups.push([]);
+        size = 0;
+      }
+      groups[groups.length - 1].push(value);
+      size += length;
     }
-    const { setAsDefault, ...base } = snapshot;
+    const chunkBase = defaultsTruncated ? { ...base, complete: false } : base;
     return groups.map((values, index) => ({
-      ...base, ...(index === 0 && setAsDefault ? { setAsDefault } : {}),
+      ...chunkBase, ...(index === 0 && boundedDefaults?.length ? { setAsDefault: boundedDefaults } : {}),
       values, index, total: groups.length, count: snapshot.values.length,
     }));
   }
@@ -882,9 +909,30 @@ function floatpromptStarts({ host, protocol, top, viaPackage, optIn, allowIframe
     return new TextDecoder().decode(bytes);
   }
   const maps = new Map();
+  const resolvedMaps = new Map();
+  function touchMap(scriptURL) {
+    if (maps.has(scriptURL)) {
+      const pending = maps.get(scriptURL);
+      maps.delete(scriptURL);
+      maps.set(scriptURL, pending);
+    }
+    if (resolvedMaps.has(scriptURL)) {
+      const resolved = resolvedMaps.get(scriptURL);
+      resolvedMaps.delete(scriptURL);
+      resolvedMaps.set(scriptURL, resolved);
+    }
+  }
   function mapFor(scriptURL) {
-    if (maps.has(scriptURL)) return maps.get(scriptURL);
-    if (maps.size >= MAX_MAPS || !sameOrigin(scriptURL)) return Promise.resolve(null);
+    if (maps.has(scriptURL)) {
+      touchMap(scriptURL);
+      return maps.get(scriptURL);
+    }
+    if (!sameOrigin(scriptURL)) return Promise.resolve(null);
+    while (maps.size >= MAX_MAPS) {
+      const oldest = maps.keys().next().value;
+      maps.delete(oldest);
+      resolvedMaps.delete(oldest);
+    }
     const pending = (async () => {
       try {
         const { text, header } = await fetchText(scriptURL);
@@ -905,17 +953,40 @@ function floatpromptStarts({ host, protocol, top, viaPackage, optIn, allowIframe
       } catch { return null; }
     })();
     maps.set(scriptURL, pending);
-    pending.then((map) => { resolvedMaps.set(scriptURL, map); });
+    pending.then((map) => {
+      if (maps.get(scriptURL) === pending) {
+        resolvedMaps.set(scriptURL, map);
+      }
+    });
     return pending;
   }
-  const resolvedMaps = new Map();
   const isServerFrame = (url) => /^(about|rsc):\/\/React\/Server\//.test(url);
   const frameKey = (frame) => `${frame.url}:${frame.line}:${frame.column}`;
+  const MAX_SERVER_FRAMES = 200;
   const serverFrames = new Map(), resolvedServerFrames = new Map();
+  function touchServerFrame(key) {
+    if (serverFrames.has(key)) {
+      const pending = serverFrames.get(key);
+      serverFrames.delete(key);
+      serverFrames.set(key, pending);
+    }
+    if (resolvedServerFrames.has(key)) {
+      const resolved = resolvedServerFrames.get(key);
+      resolvedServerFrames.delete(key);
+      resolvedServerFrames.set(key, resolved);
+    }
+  }
   function serverFrameFor(frame) {
     const key = frameKey(frame);
-    if (serverFrames.has(key)) return serverFrames.get(key);
-    if (serverFrames.size >= 200) return Promise.resolve(null);
+    if (serverFrames.has(key)) {
+      touchServerFrame(key);
+      return serverFrames.get(key);
+    }
+    while (serverFrames.size >= MAX_SERVER_FRAMES) {
+      const oldest = serverFrames.keys().next().value;
+      serverFrames.delete(oldest);
+      resolvedServerFrames.delete(oldest);
+    }
     const pending = (async () => {
       try {
         const response = await fetch(new URL("/__nextjs_original-stack-frames", location.href).href, { ...timeout(),
@@ -931,7 +1002,11 @@ function floatpromptStarts({ host, protocol, top, viaPackage, optIn, allowIframe
       } catch { return null; }
     })();
     serverFrames.set(key, pending);
-    pending.then((value) => { resolvedServerFrames.set(key, value); });
+    pending.then((value) => {
+      if (serverFrames.get(key) === pending) {
+        resolvedServerFrames.set(key, value);
+      }
+    });
     return pending;
   }
   const load = (frame) => isServerFrame(frame.url) ? serverFrameFor(frame) : mapFor(frame.url);
@@ -983,11 +1058,13 @@ function floatpromptStarts({ host, protocol, top, viaPackage, optIn, allowIframe
       if (isServerFrame(frame.url)) {
         const key = frameKey(frame);
         if (!resolvedServerFrames.has(key)) return { state: "pending", frames: [frame] };
+        touchServerFrame(key);
         original = resolvedServerFrames.get(key);
         if (!original) continue;
       } else {
         if (isLibrary(cleanPath(frame.url)) || !sameOrigin(frame.url)) { sawLibrary = true; continue; }
         if (!resolvedMaps.has(frame.url)) return { state: "pending", frames: [frame] };
+        touchMap(frame.url);
         const map = resolvedMaps.get(frame.url);
         original = map && map.lookup(frame.line - 1, frame.column - 1);
         if (!original) {
@@ -1019,6 +1096,7 @@ function floatpromptStarts({ host, protocol, top, viaPackage, optIn, allowIframe
       if (!frame || !sameOrigin(frame.url)) continue;
       if (isLibrary(cleanPath(frame.url))) return { state: "library" };
       if (!resolvedMaps.has(frame.url)) return { state: "pending", frames: [frame] };
+      touchMap(frame.url);
       const map = resolvedMaps.get(frame.url);
       const original = map && map.lookup(frame.line - 1, frame.column - 1);
       const file = original ? original.file : looksLikeSource(cleanPath(frame.url)) ? cleanPath(frame.url) : null;
@@ -1286,7 +1364,7 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
     }
     function ensure() {
       if (host?.isConnected) return true;
-      if (host) { strokes.clear(); tags.clear(); }
+      if (host) { clearFadeTimers(); strokes.clear(); tags.clear(); stopFollowing(); }
       host = null; shadow = null; probe = null;
       const parent = doc.documentElement;
       if (!parent || !(parent instanceof win.HTMLElement)) return false;
@@ -1405,7 +1483,19 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
       shadow.append(wrap);
       return { wrap, plane, node: null, box: null, fading: false, anchor: null, f: { x: 0, y: 0 }, shifted: "" };
     }
-    function place(item) {
+    function readAreas() {
+      const scroller = doc.scrollingElement || doc.documentElement;
+      return {
+        fixed: viewport(),
+        doc: {
+          x: 0,
+          y: 0,
+          w: Math.max(scroller.scrollWidth, scroller.clientWidth),
+          h: Math.max(scroller.scrollHeight, scroller.clientHeight),
+        },
+      };
+    }
+    function place(item, areas = null) {
       if (!item.box) return;
       const shift = shiftOf(item);
       const shifted = `${shift.mode} ${shift.x.toFixed(2)} ${shift.y.toFixed(2)}`;
@@ -1413,7 +1503,8 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
       item.shifted = shifted;
       const fixed = shift.mode === "fixed";
       let area;
-      if (fixed) area = viewport();
+      if (areas) area = fixed ? areas.fixed : areas.doc;
+      else if (fixed) area = viewport();
       else {
         const scroller = doc.scrollingElement || doc.documentElement;
         area = { x: 0, y: 0, w: Math.max(scroller.scrollWidth, scroller.clientWidth), h: Math.max(scroller.scrollHeight, scroller.clientHeight) };
@@ -1431,14 +1522,23 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
       }
       important(item.plane, { left: `${shift.x - box.x}px`, top: `${shift.y - box.y}px` });
     }
-    const items = () => [...strokes.values(), ...tags.values()];
     function placeAll() {
-      if (!strokes.size && !tags.size) { host?.remove(); host = null; shadow = null; probe = null; return; }
+      if (!strokes.size && !tags.size) {
+        stopFollowing();
+        host?.remove(); host = null; shadow = null; probe = null;
+        return;
+      }
       if (!host?.isConnected) return;
-      for (const item of items()) { item.shifted = ""; place(item); }
+      const areas = readAreas();
+      for (const item of strokes.values()) { item.shifted = ""; place(item, areas); }
+      for (const item of tags.values()) { item.shifted = ""; place(item, areas); }
     }
     let frame = null, observer = null, observerAnswered = true, observerWorks = true;
-    const anchored = () => items().some((item) => item.anchor);
+    function anchored() {
+      for (const item of strokes.values()) if (item.anchor) return true;
+      for (const item of tags.values()) if (item.anchor) return true;
+      return false;
+    }
     function kick() {
       if (frame !== null || !anchored()) return;
       try { frame = win.requestAnimationFrame(tick); } catch { frame = null; }
@@ -1446,7 +1546,7 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
     function tick() {
       frame = null;
       if (!anchored() || !host?.isConnected) return;
-      if (!observerAnswered) observerWorks = false;
+      if (!observerAnswered && !doc.hidden) observerWorks = false;
       if (observerWorks && typeof win.ResizeObserver === "function" && probe) {
         try {
           observer ??= new win.ResizeObserver(() => { observerAnswered = true; follow(); });
@@ -1457,7 +1557,9 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
       kick();
     }
     function follow() {
-      const anchors = new Set(items().map((item) => item.anchor).filter(Boolean));
+      const anchors = new Set();
+      for (const item of strokes.values()) if (item.anchor) anchors.add(item.anchor);
+      for (const item of tags.values()) if (item.anchor) anchors.add(item.anchor);
       if (!anchors.size) return;
       const s = scroll();
       const moved = new Set();
@@ -1473,13 +1575,17 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
         moved.add(a);
       }
       if (!moved.size) return;
-      for (const item of items()) if (moved.has(item.anchor)) place(item);
+      const areas = readAreas();
+      for (const item of strokes.values()) if (moved.has(item.anchor)) place(item, areas);
+      for (const item of tags.values()) if (moved.has(item.anchor)) place(item, areas);
     }
     function stopFollowing() {
       if (frame !== null) { try { win.cancelAnimationFrame(frame); } catch {   } }
       frame = null;
       try { observer?.disconnect(); } catch {   }
+      observer = null;
       observerAnswered = true;
+      observerWorks = true;
     }
     function draw(command) {
       if (!ensure()) return false;
@@ -1554,24 +1660,49 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
       }
       return true;
     }
+    const fadeTimers = new Set();
+    function clearFadeTimers() {
+      for (const id of fadeTimers) {
+        try { win.clearTimeout(id); } catch {   }
+      }
+      fadeTimers.clear();
+    }
     function fadeOut(map, id, at, duration) {
       const entry = map.get(id);
       if (!entry || entry.fading) return;
       entry.fading = true;
-      const gone = () => { if (map.get(id) !== entry) return; entry.wrap.remove(); map.delete(id); placeAll(); };
+      let timerId = null;
+      const gone = () => {
+        if (timerId !== null) {
+          try { win.clearTimeout(timerId); } catch {   }
+          fadeTimers.delete(timerId);
+          timerId = null;
+        }
+        entry.fadeTimer = null;
+        if (map.get(id) !== entry) return;
+        entry.wrap.remove(); map.delete(id); placeAll();
+      };
       const delay = Math.max(-duration, Math.min(1000, at - now()));
       try {
         const animation = entry.node.animate([{ opacity: 1 }, { opacity: 0 }], { duration, delay, easing: C.INK.fadeEasing, fill: "forwards" });
         animation.onfinish = gone; animation.oncancel = gone;
       } catch { gone(); return; }
-      win.setTimeout(gone, Math.max(0, delay) + duration + FRAME_WAIT_MS);
+      timerId = win.setTimeout(gone, Math.max(0, delay) + duration + FRAME_WAIT_MS);
+      entry.fadeTimer = timerId;
+      fadeTimers.add(timerId);
     }
     function remove(map, id) {
       const entry = map.get(id);
       if (!entry) return;
+      if (entry.fadeTimer != null) {
+        try { win.clearTimeout(entry.fadeTimer); } catch {   }
+        fadeTimers.delete(entry.fadeTimer);
+        entry.fadeTimer = null;
+      }
       entry.wrap.remove(); map.delete(id);
     }
     function clear() {
+      clearFadeTimers();
       strokes.clear(); tags.clear(); hidden = false;
       stopFollowing();
       host?.remove(); host = null; shadow = null; probe = null;
@@ -1605,6 +1736,3068 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
     });
   }
   globalThis.FloatPromptPageInk = Object.freeze({ create, HOST });
+})();
+(() => {
+  if (globalThis.FloatPromptForms) return;
+  const MAX_FIELDS = 48;
+  const MAX_FORMS = 8;
+  const refToEl = new Map();
+  const elToRef = new WeakMap();
+  let refCounter = 0;
+  function pruneDisconnectedRefs() {
+    for (const [ref, el] of refToEl.entries()) {
+      if (el && el.isConnected === false) refToEl.delete(ref);
+    }
+  }
+  function isProtectedInput(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const tag = (el.tagName || "").toUpperCase();
+    const inputType = tag === "INPUT" ? (el.type || "text").toLowerCase() : "";
+    if (inputType === "password") return true;
+    const ac = (el.getAttribute?.("autocomplete") || "").toLowerCase();
+    if (/\b(current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp)\b/.test(ac)) return true;
+    try {
+      const sec = globalThis.getComputedStyle?.(el)?.webkitTextSecurity;
+      if (sec && sec !== "none") return true;
+    } catch {   }
+    const ident = `${el.name || ""} ${el.id || ""} ${el.getAttribute?.("aria-label") || ""}`.toLowerCase();
+    if (/\b(password|passcode|otp|pin|verification code|security code|card number|cvv|cvc|ssn|social security|secret key|api key)\b/.test(ident)) return true;
+    return false;
+  }
+  function cssEscape(value) {
+    if (typeof CSS !== "undefined" && typeof CSS.escape === "function") return CSS.escape(String(value));
+    return String(value).replace(/([^\w-])/g, "\\$1");
+  }
+  function isHiddenForAT(el, { ignoreOwnHidden = false } = {}) {
+    if (!el || el.nodeType !== 1) return false;
+    if (!ignoreOwnHidden) {
+      if (el.hasAttribute?.("hidden") || el.getAttribute?.("aria-hidden") === "true") return true;
+      try {
+        const st = globalThis.getComputedStyle?.(el);
+        if (st && (st.display === "none" || st.visibility === "hidden" || st.visibility === "collapse")) return true;
+      } catch {   }
+    }
+    return false;
+  }
+  function pseudoText(el, pseudo) {
+    try {
+      const raw = globalThis.getComputedStyle?.(el, pseudo)?.content;
+      if (!raw || raw === "none" || raw === "normal" || raw.startsWith("url(")) return "";
+      const m = /^(['"])([\s\S]*)\1$/.exec(raw.trim());
+      return m ? m[2].replace(/\\"/g, '"').replace(/\\'/g, "'") : "";
+    } catch { return ""; }
+  }
+  function resolveIdRefs(rootEl, attrName) {
+    const raw = rootEl?.getAttribute?.(attrName);
+    if (!raw) return [];
+    const docRoot = typeof rootEl.getRootNode === "function" ? rootEl.getRootNode() : document;
+    const out = [];
+    for (const id of raw.trim().split(/\s+/)) {
+      if (!id) continue;
+      let found = null;
+      try {
+        found = (typeof docRoot?.getElementById === "function"
+          ? docRoot.getElementById(id)
+          : docRoot?.querySelector?.(`#${cssEscape(id)}`)) || document.getElementById?.(id);
+      } catch {   }
+      if (found) out.push(found);
+    }
+    return out;
+  }
+  function embeddedControlValue(el) {
+    const tag = (el.tagName || "").toUpperCase();
+    const role = el.getAttribute?.("role") || "";
+    if (tag === "INPUT") {
+      const t = (el.type || "text").toLowerCase();
+      if (["checkbox", "radio", "button", "submit", "reset", "image", "hidden", "password"].includes(t)) return "";
+      return el.value || "";
+    }
+    if (tag === "TEXTAREA") return el.value || "";
+    if (tag === "SELECT") {
+      return Array.from(el.selectedOptions || []).map((o) => (o.textContent || "").trim()).join(" ");
+    }
+    if (role === "textbox" || role === "spinbutton" || role === "slider") {
+      return el.getAttribute?.("aria-valuetext") || el.getAttribute?.("aria-valuenow") || el.textContent || "";
+    }
+    if (role === "combobox" || role === "listbox") {
+      return el.getAttribute?.("aria-valuetext") || el.textContent || "";
+    }
+    return null;
+  }
+  function computeTextAlt(node, ctx) {
+    if (!node) return "";
+    if (node.nodeType === 3) return node.textContent || "";
+    if (node.nodeType !== 1) return "";
+    const { visited, rootControl, isIdRefRoot = false, allowAriaLabelledBy = true } = ctx;
+    if (visited.has(node)) return "";
+    if (isHiddenForAT(node, { ignoreOwnHidden: isIdRefRoot })) return "";
+    if (allowAriaLabelledBy && node.hasAttribute?.("aria-labelledby")) {
+      const refs = resolveIdRefs(node, "aria-labelledby");
+      if (refs.length) {
+        visited.add(node);
+        const joined = refs
+          .map((ref) => computeTextAlt(ref, { visited, rootControl, isIdRefRoot: true, allowAriaLabelledBy: false }))
+          .join(" ").replace(/\s+/g, " ").trim();
+        if (joined) return joined;
+      }
+    }
+    const ariaLabel = node.getAttribute?.("aria-label")?.trim();
+    if (ariaLabel) return ariaLabel;
+    if (node !== rootControl && ctx.insideLabelOrRef) {
+      const val = embeddedControlValue(node);
+      if (val !== null) return String(val).trim();
+    }
+    const tag = (node.tagName || "").toUpperCase();
+    if (tag === "IMG" || tag === "AREA") {
+      return (node.getAttribute?.("alt") || node.getAttribute?.("title") || "").trim();
+    }
+    if (tag === "SVG") {
+      const titleEl = node.querySelector?.(":scope > title");
+      if (titleEl) return (titleEl.textContent || "").trim();
+      return (node.getAttribute?.("aria-label") || "").trim();
+    }
+    visited.add(node);
+    const before = pseudoText(node, "::before");
+    const after = pseudoText(node, "::after");
+    let childText = "";
+    for (const child of node.childNodes || []) {
+      if (child === rootControl) continue;
+      const part = computeTextAlt(child, {
+        visited,
+        rootControl,
+        isIdRefRoot: false,
+        allowAriaLabelledBy: true,
+        insideLabelOrRef: ctx.insideLabelOrRef || isIdRefRoot || tag === "LABEL",
+      });
+      if (part) childText += (childText ? " " : "") + part;
+    }
+    return [before, childText, after].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+  }
+  function computeAccessibleNameAndMeta(el) {
+    if (!el || el.nodeType !== 1) return { name: "", source: "none", description: "", groupLabel: "", tableContext: null };
+    const visited = new Set();
+    let name = "";
+    let source = "none";
+    const labelledEls = el.ariaLabelledByElements?.length
+      ? Array.from(el.ariaLabelledByElements)
+      : resolveIdRefs(el, "aria-labelledby");
+    if (labelledEls.length) {
+      visited.add(el);
+      name = labelledEls
+        .map((ref) => computeTextAlt(ref, { visited, rootControl: el, isIdRefRoot: true, allowAriaLabelledBy: false }))
+        .join(" ").replace(/\s+/g, " ").trim();
+      if (name) source = "aria-labelledby";
+    }
+    if (!name) {
+      const al = el.getAttribute?.("aria-label")?.trim();
+      if (al) { name = al; source = "aria-label"; }
+    }
+    const tag = (el.tagName || "").toUpperCase();
+    if (!name) {
+      const labelList = el.labels?.length
+        ? Array.from(el.labels)
+        : (el.closest?.("label") ? [el.closest("label")] : []);
+      if (labelList.length) {
+        name = labelList
+          .map((lbl) => computeTextAlt(lbl, { visited: new Set([el]), rootControl: el, isIdRefRoot: false, allowAriaLabelledBy: true, insideLabelOrRef: true }))
+          .join(" ").replace(/\s+/g, " ").trim();
+        if (name) source = "label";
+      }
+    }
+    const role = (el.getAttribute?.("role") || "").toLowerCase();
+    if (!name) {
+      if (tag === "INPUT") {
+        const t = (el.type || "text").toLowerCase();
+        if (["submit", "reset", "button"].includes(t)) {
+          name = (el.value || (t === "submit" ? "Submit" : t === "reset" ? "Reset" : "")).trim();
+          if (name) source = "input-value";
+        } else if (t === "image") {
+          name = (el.getAttribute?.("alt") || el.getAttribute?.("title") || "Submit").trim();
+          source = "alt";
+        }
+      } else if (["BUTTON", "A", "SUMMARY"].includes(tag) || ["button", "link", "menuitem", "option", "tab", "checkbox", "radio", "switch"].includes(role)) {
+        name = computeTextAlt(el, { visited: new Set(), rootControl: el, allowAriaLabelledBy: false }).trim();
+        if (name) source = "contents";
+      }
+    }
+    let usedTitle = false;
+    let usedPlaceholder = false;
+    const titleAttr = el.getAttribute?.("title")?.trim() || "";
+    const placeholderAttr = el.getAttribute?.("placeholder")?.trim() || el.getAttribute?.("aria-placeholder")?.trim() || "";
+    if (!name && titleAttr) { name = titleAttr; source = "title"; usedTitle = true; }
+    if (!name && placeholderAttr) { name = placeholderAttr; source = "placeholder"; usedPlaceholder = true; }
+    const descEls = el.ariaDescribedByElements?.length
+      ? Array.from(el.ariaDescribedByElements)
+      : resolveIdRefs(el, "aria-describedby");
+    let description = descEls
+      .map((ref) => computeTextAlt(ref, { visited: new Set([el]), rootControl: el, isIdRefRoot: true, allowAriaLabelledBy: false }))
+      .join(" ").replace(/\s+/g, " ").trim();
+    if (!description && !usedPlaceholder && placeholderAttr) description = placeholderAttr;
+    else if (!description && !usedTitle && titleAttr) description = titleAttr;
+    const groups = [];
+    for (let cur = el.parentElement; cur; cur = cur.parentElement) {
+      const cTag = (cur.tagName || "").toUpperCase();
+      const cRole = (cur.getAttribute?.("role") || "").toLowerCase();
+      if (cTag === "FIELDSET") {
+        const legend = cur.querySelector?.(":scope > legend");
+        const lt = legend ? computeTextAlt(legend, { visited: new Set(), rootControl: el }) : "";
+        if (lt) groups.unshift(lt);
+      } else if (["group", "radiogroup", "region", "dialog"].includes(cRole)) {
+        const gn = cur.getAttribute?.("aria-label")?.trim()
+          || resolveIdRefs(cur, "aria-labelledby")
+            .map((r) => computeTextAlt(r, { visited: new Set(), rootControl: cur, isIdRefRoot: true, allowAriaLabelledBy: false }))
+            .join(" ").trim();
+        if (gn) groups.unshift(gn);
+      }
+    }
+    let tableContext = null;
+    const cell = el.closest?.("td, th");
+    const table = cell?.closest?.("table");
+    if (cell && table) {
+      const caption = table.querySelector?.(":scope > caption")?.textContent?.trim() || "";
+      const row = cell.parentElement;
+      const rowHeader = row?.querySelector?.('th[scope="row"], th:first-child')?.textContent?.trim() || "";
+      const colIndex = cell.cellIndex;
+      const headerRow = table.querySelector?.("thead tr:last-child") || table.querySelector?.("tr");
+      let colHeader = "";
+      if (headerRow && Number.isInteger(colIndex)) {
+        let spanCursor = 0;
+        for (const th of headerRow.children || []) {
+          const span = Number(th.getAttribute?.("colspan") || 1);
+          if (colIndex >= spanCursor && colIndex < spanCursor + span) {
+            colHeader = (th.textContent || "").trim();
+            break;
+          }
+          spanCursor += span;
+        }
+      }
+      if (caption || rowHeader || colHeader) tableContext = { caption, rowHeader, colHeader };
+    }
+    return { name: name.slice(0, 80), source, description: description.slice(0, 100), groupLabel: groups.join(" / ").slice(0, 64), tableContext };
+  }
+  function* walkComposedDOM(root = document, depth = 0, maxDepth = 10) {
+    if (!root || depth > maxDepth) return;
+    const doc = root.ownerDocument || (root.nodeType === 9 ? root : document);
+    if (!doc?.createTreeWalker) return;
+    const startNode = root.nodeType === 9 ? (root.body || root.documentElement) : root;
+    if (!startNode) return;
+    const walker = doc.createTreeWalker(startNode, 1);
+    let el = startNode;
+    while (el) {
+      yield el;
+      if (el.shadowRoot) yield* walkComposedDOM(el.shadowRoot, depth + 1, maxDepth);
+      if ((el.tagName || "").toUpperCase() === "IFRAME") {
+        try {
+          const inner = el.contentDocument;
+          if (inner?.documentElement) yield* walkComposedDOM(inner, depth + 1, maxDepth);
+        } catch {   }
+      }
+      el = walker.nextNode();
+    }
+  }
+  function deepActiveElement(doc = document) {
+    let active = doc?.activeElement || null;
+    while (active) {
+      if (active.shadowRoot?.activeElement) {
+        active = active.shadowRoot.activeElement;
+      } else if ((active.tagName || "").toUpperCase() === "IFRAME") {
+        try {
+          const inner = active.contentDocument?.activeElement;
+          if (!inner || inner === active) break;
+          active = inner;
+        } catch { break; }
+      } else {
+        break;
+      }
+    }
+    return active;
+  }
+  function classifyRiskTier(label, formMethod = "", isPaymentFrame = false, isDestructive = false) {
+    if (isPaymentFrame || isDestructive) return "tier2";
+    const low = String(label || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+    if (/^(pay|pay now|purchase|checkout|place order|complete order|submit order|confirm order|send payment|subscribe|charge|transfer|send money|buy now|book appointment|schedule appointment|confirm appointment|complete appointment|book now|schedule now|reserve now|confirm booking|complete booking|submit booking|finalize booking|confirm reservation|complete reservation|book service|send|send now|send reply|send email|send message|publish|post now|post comment|delete|delete forever|delete account|remove account|remove member|revoke|cancel subscription|close account|terminate|wipe)$/.test(low)
+      || /\b(pay now|place order|submit order|confirm order|send payment|book appointment|schedule appointment|confirm appointment|complete appointment|book now|schedule now|reserve now|confirm booking|complete booking|submit booking|finalize booking|confirm reservation|complete reservation|book service|send email|send broadcast|send now|send reply|post comment|cancel subscription|delete account|delete forever|permanently delete|remove member)\b/.test(low)) {
+      return "tier2";
+    }
+    if (String(formMethod || "").toLowerCase() === "get" || /\b(search|filter|find|sort)\b/.test(low)) {
+      return "tier0";
+    }
+    return "tier1";
+  }
+  function boxOf(el) {
+    if (!el?.getBoundingClientRect) return null;
+    const r = el.getBoundingClientRect();
+    if (!Number.isFinite(r.width) || !Number.isFinite(r.height) || r.width < 4 || r.height < 4) return null;
+    let dx = 0, dy = 0;
+    try {
+      let win = el.ownerDocument?.defaultView;
+      let hops = 0;
+      while (win && win !== globalThis && win.frameElement && hops < 6) {
+        const fr = win.frameElement.getBoundingClientRect();
+        dx += fr.left;
+        dy += fr.top;
+        win = win.parent;
+        hops += 1;
+      }
+    } catch {   }
+    return { x: Math.round(r.left + dx), y: Math.round(r.top + dy), w: Math.round(r.width), h: Math.round(r.height) };
+  }
+  const FORM_CONTROL_ROLES = new Set([
+    "textbox", "searchbox", "combobox", "listbox", "checkbox", "radio", "switch",
+    "slider", "spinbutton", "button", "link", "tab", "menuitem", "option",
+  ]);
+  function isConnectedElement(el) {
+    return Boolean(el && el.nodeType === 1 && el.isConnected !== false);
+  }
+  function isInteractiveControl(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const tag = (el.tagName || "").toUpperCase();
+    let interactive = false;
+    if (tag === "INPUT") {
+      if ((el.type || "").toLowerCase() === "hidden") return false;
+      interactive = true;
+    } else if (tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || tag === "SUMMARY") {
+      interactive = true;
+    } else if (tag === "A") {
+      interactive = Boolean(el.hasAttribute?.("href"));
+    }
+    if (!interactive) {
+      if (el.isContentEditable || el.getAttribute?.("contenteditable") === "true" || el.getAttribute?.("contenteditable") === "") {
+        interactive = true;
+      } else {
+        const role = (el.getAttribute?.("role") || "").toLowerCase();
+        if (FORM_CONTROL_ROLES.has(role)) interactive = true;
+      }
+    }
+    if (!interactive) return false;
+    if (el.disabled === true || el.getAttribute?.("aria-disabled") === "true") return false;
+    if (isHiddenForAT(el)) return false;
+    return true;
+  }
+  function assignRef(el) {
+    const existing = elToRef.get(el);
+    if (existing) {
+      refToEl.set(existing, el);
+      return existing;
+    }
+    refCounter += 1;
+    const ref = `f${refCounter}`;
+    elToRef.set(el, ref);
+    refToEl.set(ref, el);
+    return ref;
+  }
+  function collectValidationAndLiveSignals(root = document) {
+    const errors = [];
+    const seenErr = new Set();
+    const liveMessages = [];
+    const seenLive = new Set();
+    let busy = false;
+    const sameRoot = root === document;
+    const collectLive = (el) => {
+      if (!busy && el.getAttribute?.("aria-busy") === "true") busy = true;
+      if (liveMessages.length >= 6) return;
+      const role = (el.getAttribute?.("role") || "").toLowerCase();
+      const live = (el.getAttribute?.("aria-live") || "").toLowerCase();
+      if (role === "alert" || role === "status" || live === "assertive" || live === "polite") {
+        if (isHiddenForAT(el)) return;
+        const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+        if (text && !seenLive.has(text)) {
+          seenLive.add(text);
+          liveMessages.push({ role: role || live, text: text.slice(0, 160) });
+        }
+      }
+    };
+    for (const el of walkComposedDOM(root)) {
+      if (sameRoot) collectLive(el);
+      if (!isInteractiveControl(el)) continue;
+      const ariaInvalid = el.getAttribute?.("aria-invalid");
+      const hasAriaError = Boolean(ariaInvalid && ariaInvalid !== "false");
+      const nativeInvalid = typeof el.checkValidity === "function" ? !el.checkValidity() : false;
+      if (!hasAriaError && !nativeInvalid) continue;
+      const meta = computeAccessibleNameAndMeta(el);
+      let msg = "";
+      if (hasAriaError && el.hasAttribute?.("aria-errormessage")) {
+        msg = resolveIdRefs(el, "aria-errormessage").map((n) => (n.textContent || "").trim()).join(" ").trim();
+      }
+      if (!msg && el.hasAttribute?.("aria-describedby")) {
+        msg = resolveIdRefs(el, "aria-describedby").map((n) => (n.textContent || "").trim()).join(" ").trim();
+      }
+      if (!msg && typeof el.validationMessage === "string") msg = el.validationMessage;
+      const label = meta.name || el.name || el.id || (el.tagName || "field").toLowerCase();
+      const key = `${label}::${msg}`;
+      if (!seenErr.has(key)) {
+        seenErr.add(key);
+        errors.push({ label: label.slice(0, 64), message: (msg || "Invalid value").slice(0, 140) });
+      }
+    }
+    if (!sameRoot) {
+      for (const el of walkComposedDOM(document)) {
+        collectLive(el);
+      }
+    }
+    if (!busy) busy = Boolean(document.querySelector?.('[aria-busy="true"]'));
+    return { valid: errors.length === 0, errors: errors.slice(0, 8), liveMessages: liveMessages.slice(0, 6), busy };
+  }
+  function scan() {
+    pruneDisconnectedRefs();
+    const forms = [];
+    const formEls = Array.from(document.querySelectorAll?.("form") || []).slice(0, MAX_FORMS);
+    for (let i = 0; i < formEls.length; i++) {
+      const form = formEls[i];
+      if (isHiddenForAT(form)) continue;
+      const meta = computeAccessibleNameAndMeta(form);
+      const submitBtn = form.querySelector?.('button[type="submit"], input[type="submit"], button:not([type])');
+      const submitLabel = submitBtn ? computeAccessibleNameAndMeta(submitBtn).name : "";
+      const method = (form.getAttribute?.("method") || "get").toLowerCase();
+      const hasPaymentIframe = Boolean(form.querySelector?.('iframe[src*="stripe"], iframe[title*="card" i], iframe[title*="payment" i]'));
+      forms.push({
+        id: form.id || `form-${i + 1}`,
+        name: meta.name || form.getAttribute?.("name") || `Form ${i + 1}`,
+        method,
+        submitLabel: submitLabel || null,
+        riskTier: classifyRiskTier(submitLabel || meta.name, method, hasPaymentIframe, false),
+      });
+    }
+    const active = deepActiveElement(document);
+    let activeRef = null;
+    const priorityCandidates = [];
+    const secondaryCandidates = [];
+    const liveMessages = [];
+    const seenLive = new Set();
+    for (const el of walkComposedDOM(document)) {
+      const tag = (el.tagName || "").toUpperCase();
+      if (liveMessages.length < 6) {
+        const role = (el.getAttribute?.("role") || "").toLowerCase();
+        const live = (el.getAttribute?.("aria-live") || "").toLowerCase();
+        if (role === "alert" || role === "status" || live === "assertive" || live === "polite") {
+          if (!isHiddenForAT(el)) {
+            const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+            if (text && !seenLive.has(text)) {
+              seenLive.add(text);
+              liveMessages.push({ role: role || live, text: text.slice(0, 160) });
+            }
+          }
+        }
+      }
+      if (tag === "IFRAME") {
+        let crossOrigin = false;
+        try { void el.contentDocument?.documentElement; } catch { crossOrigin = true; }
+        if (crossOrigin) priorityCandidates.push({ el, crossOriginIframe: true });
+        continue;
+      }
+      if (!isInteractiveControl(el)) continue;
+      if (tag === "A") secondaryCandidates.push({ el, crossOriginIframe: false });
+      else priorityCandidates.push({ el, crossOriginIframe: false });
+    }
+    const fields = [];
+    const seenBoxes = [];
+    for (const cand of [...priorityCandidates, ...secondaryCandidates]) {
+      if (fields.length >= MAX_FIELDS) break;
+      const el = cand.el;
+      const tag = (el.tagName || "").toUpperCase();
+      if (cand.crossOriginIframe) {
+        const box = boxOf(el);
+        if (box) {
+          const ref = assignRef(el);
+          const title = (el.getAttribute?.("title") || el.getAttribute?.("aria-label") || "Embedded frame").trim();
+          const isPay = /stripe|card|payment|paypal|checkout/i.test(`${title} ${el.src || ""}`);
+          fields.push({
+            ref, tag: "iframe", role: "iframe", inputType: null,
+            accName: title.slice(0, 80), accNameSource: "title",
+            description: "", groupLabel: "", value: null,
+            checked: null, expanded: null, invalid: false, required: false,
+            errorMessage: null, crossOriginIframe: true,
+            riskTier: isPay ? "tier2" : "tier1", box,
+          });
+        }
+        continue;
+      }
+      const box = boxOf(el);
+      if (!box) continue;
+      if (seenBoxes.some((b) => Math.abs(b.x - box.x) < 4 && Math.abs(b.y - box.y) < 4 && Math.abs(b.w - box.w) < 6 && Math.abs(b.h - box.h) < 6)) {
+        continue;
+      }
+      seenBoxes.push(box);
+      const inputType = tag === "INPUT" ? (el.type || "text").toLowerCase() : null;
+      const isProtected = isProtectedInput(el);
+      const meta = computeAccessibleNameAndMeta(el);
+      const role = (el.getAttribute?.("role") || (
+        tag === "INPUT" ? (inputType === "checkbox" ? "checkbox" : inputType === "radio" ? "radio" : inputType === "submit" || inputType === "button" ? "button" : inputType === "range" ? "slider" : "textbox")
+          : tag === "TEXTAREA" ? "textbox"
+            : tag === "SELECT" ? "combobox"
+              : tag === "A" ? "link"
+                : tag === "BUTTON" ? "button"
+                  : el.isContentEditable ? "textbox" : tag.toLowerCase()
+      )).toLowerCase();
+      const ref = assignRef(el);
+      if (el === active) activeRef = ref;
+      const ariaInvalid = el.getAttribute?.("aria-invalid");
+      const hasAriaError = Boolean(ariaInvalid && ariaInvalid !== "false");
+      const nativeInvalid = typeof el.checkValidity === "function" ? !el.checkValidity() : false;
+      let errorMessage = null;
+      if (hasAriaError && el.hasAttribute?.("aria-errormessage")) {
+        errorMessage = resolveIdRefs(el, "aria-errormessage").map((n) => (n.textContent || "").trim()).join(" ").trim() || null;
+      }
+      if (!errorMessage && nativeInvalid && el.validationMessage) {
+        errorMessage = el.validationMessage;
+      }
+      const checked = (role === "checkbox" || role === "radio" || role === "switch")
+        ? (typeof el.checked === "boolean" ? el.checked : el.getAttribute?.("aria-checked") === "true")
+        : null;
+      const expandedAttr = el.getAttribute?.("aria-expanded");
+      const expanded = expandedAttr === "true" ? true : expandedAttr === "false" ? false : null;
+      let value = null;
+      if (!isProtected) {
+        if (tag === "INPUT" && !["checkbox", "radio", "button", "submit", "reset", "file", "image"].includes(inputType || "")) {
+          value = String(el.value || "").slice(0, 120);
+        } else if (tag === "TEXTAREA") {
+          value = String(el.value || "").slice(0, 120);
+        } else if (tag === "SELECT") {
+          value = Array.from(el.selectedOptions || []).map((o) => (o.textContent || "").trim()).join(", ").slice(0, 120);
+        } else if (el.isContentEditable) {
+          value = String(el.textContent || "").trim().slice(0, 120);
+        }
+      }
+      const isSubmit = (tag === "INPUT" && inputType === "submit")
+        || (tag === "BUTTON" && ((el.type || "submit").toLowerCase() === "submit"))
+        || role === "button";
+      const isDestructive = el.getAttribute?.("data-variant") === "destructive";
+      const formHasPaymentIframe = Boolean(el.form?.querySelector?.('iframe[src*="stripe"], iframe[title*="card" i], iframe[title*="payment" i]'));
+      const riskTier = isSubmit ? classifyRiskTier(meta.name, el.form?.method || "", formHasPaymentIframe, isDestructive) : "tier0";
+      fields.push({
+        ref,
+        tag: tag.toLowerCase(),
+        role,
+        inputType,
+        accName: meta.name || el.getAttribute?.("name") || el.id || role,
+        accNameSource: meta.source,
+        description: meta.description,
+        groupLabel: meta.groupLabel || (meta.tableContext ? [meta.tableContext.rowHeader, meta.tableContext.colHeader].filter(Boolean).join(" / ") : ""),
+        value,
+        checked,
+        expanded,
+        invalid: hasAriaError || nativeInvalid,
+        required: Boolean(el.required || el.getAttribute?.("aria-required") === "true"),
+        errorMessage: errorMessage ? String(errorMessage).slice(0, 120) : null,
+        crossOriginIframe: false,
+        riskTier,
+        box,
+      });
+    }
+    return {
+      url: globalThis.location?.href || "",
+      activeRef,
+      forms,
+      fields,
+      liveMessages,
+    };
+  }
+  function setControlledTextValue(el, nextValue, { blurAfter = true } = {}) {
+    const str = String(nextValue ?? "");
+    el.focus?.({ preventScroll: false });
+    const ownerWin = el.ownerDocument?.defaultView || globalThis;
+    const tag = (el.tagName || "").toUpperCase();
+    const proto = tag === "TEXTAREA"
+      ? ownerWin.HTMLTextAreaElement?.prototype
+      : tag === "SELECT"
+        ? ownerWin.HTMLSelectElement?.prototype
+        : ownerWin.HTMLInputElement?.prototype;
+    const nativeSetter = proto ? Object.getOwnPropertyDescriptor(proto, "value")?.set : null;
+    const previous = String(el.value ?? "");
+    const tracker = el._valueTracker;
+    if (tracker && typeof tracker.setValue === "function") {
+      tracker.setValue(previous === str ? `${str}\u0000` : previous);
+    }
+    const InputEv = ownerWin.InputEvent || globalThis.InputEvent || Event;
+    const Ev = ownerWin.Event || globalThis.Event;
+    const FocusEv = ownerWin.FocusEvent || globalThis.FocusEvent || Ev;
+    try {
+      el.dispatchEvent(new InputEv("beforeinput", {
+        bubbles: true, cancelable: true, composed: true, inputType: "insertReplacementText", data: str,
+      }));
+    } catch {   }
+    if (nativeSetter) nativeSetter.call(el, str);
+    else el.value = str;
+    if (tracker && typeof tracker.setValue === "function") {
+      tracker.setValue(previous === str ? "" : previous);
+    }
+    try {
+      el.dispatchEvent(new InputEv("input", {
+        bubbles: true, cancelable: false, composed: true, inputType: "insertReplacementText", data: str,
+      }));
+    } catch {
+      el.dispatchEvent(new Ev("input", { bubbles: true, composed: true }));
+    }
+    el.dispatchEvent(new Ev("change", { bubbles: true, composed: true }));
+    if (blurAfter) {
+      try {
+        el.dispatchEvent(new FocusEv("blur", { bubbles: false, composed: true }));
+        el.dispatchEvent(new FocusEv("focusout", { bubbles: true, composed: true }));
+      } catch {   }
+    }
+    return { before: previous, after: String(el.value ?? "") };
+  }
+  function insertIntoRichEditor(el, text, clearFirst = true) {
+    el.focus?.();
+    const before = (el.textContent || "").trim();
+    const pmView = el.pmViewDesc?.view || el.closest?.(".ProseMirror")?.pmViewDesc?.view;
+    if (pmView?.state?.tr && typeof pmView.dispatch === "function") {
+      let tr;
+      if (text.length === 0) {
+        tr = pmView.state.tr.delete(0, pmView.state.doc.content.size);
+      } else if (clearFirst) {
+        tr = pmView.state.tr.replaceWith(0, pmView.state.doc.content.size, pmView.state.schema.text(text));
+      } else {
+        tr = pmView.state.tr.insertText(text);
+      }
+      pmView.dispatch(tr);
+      return { ok: true, before, after: (el.textContent || "").trim(), needsNativePaste: false };
+    }
+    if (el.__lexicalEditor && typeof el.__lexicalEditor.update === "function") {
+      try {
+        el.__lexicalEditor.update(() => {
+          document.execCommand?.("insertText", false, text);
+        });
+        const after = (el.textContent || "").trim();
+        if (text.length === 0 ? after.length === 0 : after.includes(text.trim().slice(0, 12))) {
+          return { ok: true, before, after, needsNativePaste: false };
+        }
+      } catch {   }
+    }
+    try {
+      const sel = globalThis.getSelection?.();
+      if (sel) {
+        if (clearFirst) sel.selectAllChildren(el);
+        else sel.collapse(el, el.childNodes.length);
+      }
+      if (typeof document.execCommand === "function" && document.execCommand("insertText", false, text)) {
+        const after = (el.textContent || "").trim();
+        if (after.includes(text.trim().slice(0, 12))) {
+          return { ok: true, before, after, needsNativePaste: false };
+        }
+      }
+    } catch {   }
+    try {
+      if (typeof DataTransfer !== "undefined" && typeof ClipboardEvent !== "undefined") {
+        const dt = new DataTransfer();
+        dt.setData("text/plain", text);
+        el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }));
+        const after = (el.textContent || "").trim();
+        if (after.includes(text.trim().slice(0, 12))) {
+          return { ok: true, before, after, needsNativePaste: false };
+        }
+      }
+    } catch {   }
+    return { ok: false, before, after: (el.textContent || "").trim(), needsNativePaste: true };
+  }
+  function pointerClick(el) {
+    try {
+      if (typeof PointerEvent !== "undefined") {
+        el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerType: "mouse" }));
+      }
+      el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+      if (typeof PointerEvent !== "undefined") {
+        el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, button: 0, pointerType: "mouse" }));
+      }
+      el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 }));
+      el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    } catch {
+      el.click?.();
+    }
+  }
+  async function selectOption(el, desired) {
+    const target = String(desired || "").trim().toLowerCase();
+    const tag = (el.tagName || "").toUpperCase();
+    if (tag === "SELECT") {
+      const before = Array.from(el.selectedOptions || []).map((o) => o.textContent.trim()).join(", ");
+      const options = Array.from(el.options || []);
+      const match = options.find((o) => o.value.toLowerCase() === target || (o.textContent || "").trim().toLowerCase() === target)
+        || options.find((o) => (o.textContent || "").trim().toLowerCase().includes(target));
+      if (!match) return { ok: false, before, after: before };
+      match.selected = true;
+      setControlledTextValue(el, match.value, { blurAfter: true });
+      return { ok: true, before, after: (match.textContent || match.value).trim() };
+    }
+    const before = (el.textContent || el.value || "").trim();
+    el.focus?.();
+    if (tag === "INPUT" || el.isContentEditable) {
+      setControlledTextValue(el, desired, { blurAfter: false });
+    } else {
+      pointerClick(el);
+      await new Promise((r) => setTimeout(r, 45));
+      if (el.getAttribute?.("aria-expanded") !== "true") {
+        el.dispatchEvent(new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }));
+      }
+    }
+    await new Promise((r) => setTimeout(r, 120));
+    const popup = resolveIdRefs(el, "aria-controls")[0]
+      || resolveIdRefs(el, "aria-owns")[0]
+      || document.querySelector?.('[role="listbox"]:not([hidden]), [data-radix-popper-content-wrapper]');
+    if (!popup) return { ok: false, before, after: before };
+    const items = Array.from(popup.querySelectorAll?.('[role="option"], [cmdk-item], [data-radix-collection-item]') || []);
+    let chosen = null;
+    let chosenName = "";
+    for (const item of items) {
+      const name = computeAccessibleNameAndMeta(item).name;
+      const low = name.toLowerCase();
+      if (low === target) {
+        chosen = item;
+        chosenName = name;
+        break;
+      }
+      if (!chosen && low.includes(target)) {
+        chosen = item;
+        chosenName = name;
+      }
+    }
+    if (!chosen) return { ok: false, before, after: before };
+    chosen.scrollIntoView?.({ block: "nearest" });
+    pointerClick(chosen);
+    await new Promise((r) => setTimeout(r, 60));
+    return { ok: true, before, after: chosenName };
+  }
+  function findByLabel(needle) {
+    let partial = null;
+    for (const el of refToEl.values()) {
+      if (!isConnectedElement(el)) continue;
+      const meta = computeAccessibleNameAndMeta(el);
+      const name = meta.name.toLowerCase();
+      const full = [meta.groupLabel.toLowerCase(), name].filter(Boolean).join(" ");
+      if (name === needle || full === needle) return el;
+      if (!partial && (full.includes(needle) || name.includes(needle))) partial = el;
+    }
+    return partial;
+  }
+  function resolveElement(cmd) {
+    pruneDisconnectedRefs();
+    if (cmd.ref) {
+      const direct = refToEl.get(cmd.ref);
+      if (isConnectedElement(direct)) return direct;
+      refToEl.delete(cmd.ref);
+    }
+    const needle = String(cmd.fieldLabel || "").trim().toLowerCase();
+    if (!cmd.ref && !needle) {
+      const active = deepActiveElement(document);
+      return isConnectedElement(active) ? active : null;
+    }
+    if (refToEl.size > 0 && needle) {
+      const existing = findByLabel(needle);
+      if (existing) return existing;
+    }
+    scan();
+    if (cmd.ref) {
+      const rescanned = refToEl.get(cmd.ref);
+      if (isConnectedElement(rescanned)) return rescanned;
+    }
+    if (!needle) {
+      if (cmd.ref) return null;
+      const active = deepActiveElement(document);
+      return isConnectedElement(active) ? active : null;
+    }
+    return findByLabel(needle);
+  }
+  async function act(cmd = {}) {
+    const op = String(cmd.op || "");
+    const requestId = String(cmd.requestId || "");
+    const urlBefore = globalThis.location?.href || "";
+    if (op === "read_errors") {
+      return {
+        requestId, ok: true, op, ref: null, beforeValue: null, afterValue: null,
+        validation: collectValidationAndLiveSignals(document), urlChanged: false, needsNativePaste: false,
+      };
+    }
+    const el = resolveElement(cmd);
+    if (!el || el.nodeType !== 1) {
+      return {
+        requestId, ok: false, op, ref: cmd.ref || null, beforeValue: null, afterValue: null,
+        validation: collectValidationAndLiveSignals(document), urlChanged: false, needsNativePaste: false,
+      };
+    }
+    const ref = assignRef(el);
+    const tag = (el.tagName || "").toUpperCase();
+    const inputType = tag === "INPUT" ? (el.type || "text").toLowerCase() : null;
+    if (isProtectedInput(el)) {
+      return {
+        requestId, ok: false, op, ref, beforeValue: null, afterValue: null,
+        validation: { valid: false, errors: [{ label: "Protected", message: "Protected sensitive field." }], liveMessages: [], busy: false },
+        urlChanged: false, needsNativePaste: false,
+      };
+    }
+    let ok = false, beforeValue = null, afterValue = null, needsNativePaste = false;
+    if (op === "focus") {
+      el.scrollIntoView?.({ block: "nearest" });
+      el.focus?.();
+      ok = true;
+    } else if (op === "clear_field") {
+      if (el.isContentEditable) {
+        const res = insertIntoRichEditor(el, "", true);
+        ok = res.ok; beforeValue = res.before; afterValue = res.after; needsNativePaste = res.needsNativePaste;
+      } else {
+        const res = setControlledTextValue(el, "", { blurAfter: false });
+        ok = true; beforeValue = res.before; afterValue = res.after;
+      }
+    } else if (op === "fill") {
+      const val = String(cmd.value ?? "");
+      const isSelectTrigger = tag === "SELECT"
+        || el.getAttribute?.("role") === "combobox"
+        || el.getAttribute?.("aria-haspopup") === "listbox";
+      if (isSelectTrigger) {
+        const res = await selectOption(el, val);
+        ok = res.ok; beforeValue = res.before; afterValue = res.after;
+      } else if (el.isContentEditable) {
+        const res = insertIntoRichEditor(el, val, cmd.clearFirst !== false);
+        ok = res.ok; beforeValue = res.before; afterValue = res.after; needsNativePaste = res.needsNativePaste;
+      } else {
+        const res = setControlledTextValue(el, val, { blurAfter: true });
+        ok = true; beforeValue = res.before; afterValue = res.after;
+      }
+    } else if (op === "select") {
+      const res = await selectOption(el, cmd.value ?? "");
+      ok = res.ok; beforeValue = res.before; afterValue = res.after;
+    } else if (op === "toggle") {
+      const role = (el.getAttribute?.("role") || "").toLowerCase();
+      const current = typeof el.checked === "boolean" ? el.checked : el.getAttribute?.("aria-checked") === "true";
+      beforeValue = String(current);
+      const want = cmd.value === "on" || cmd.value === "true" ? true : (cmd.value === "off" || cmd.value === "false" ? false : !current);
+      if (current !== want) {
+        if (role === "switch" || role === "checkbox" || role === "radio") pointerClick(el);
+        else el.click?.();
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      const next = typeof el.checked === "boolean" ? el.checked : el.getAttribute?.("aria-checked") === "true";
+      afterValue = String(next);
+      ok = next === want;
+    } else if (op === "submit") {
+      const allForms = Array.from(document.querySelectorAll?.("form") || []).filter((f) => !isHiddenForAT(f));
+      const fallbackForm = allForms.find((f) => (f.getAttribute?.("method") || "get").toLowerCase() !== "get") || allForms[0] || null;
+      const form = tag === "FORM" ? el : (el.closest?.("form") || fallbackForm);
+      if (tag === "BUTTON" || (tag === "INPUT" && inputType === "submit")) {
+        pointerClick(el);
+        ok = true;
+      } else if (form) {
+        if (typeof form.requestSubmit === "function") form.requestSubmit();
+        else form.submit?.();
+        ok = true;
+      }
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    const validation = collectValidationAndLiveSignals(el.closest?.("form") || document);
+    return {
+      requestId,
+      ok,
+      op,
+      ref,
+      beforeValue,
+      afterValue,
+      validation,
+      urlChanged: (globalThis.location?.href || "") !== urlBefore,
+      needsNativePaste,
+      focusBox: boxOf(el),
+    };
+  }
+  let liveObserver = null;
+  let lastEmittedAlert = "";
+  let lastAlertEl = null;
+  let alertTimer = null;
+  function extractAssertiveAlertInfo(node) {
+    if (!node) return null;
+    const el = node.nodeType === 1 ? node : node.parentElement;
+    if (!el) return null;
+    const alertRoot = el.closest?.('[role="alert"], [aria-live="assertive"]');
+    if (alertRoot) {
+      if (isHiddenForAT(alertRoot) || (alertRoot !== el && isHiddenForAT(el))) return null;
+      const text = (alertRoot.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
+      return text ? { text, el: alertRoot } : null;
+    }
+    if (el.getAttribute?.("aria-invalid") === "true") {
+      if (isHiddenForAT(el)) return null;
+      const meta = computeAccessibleNameAndMeta(el);
+      const errMsg = resolveIdRefs(el, "aria-errormessage").map((n) => (n.textContent || "").trim()).join(" ").trim()
+        || resolveIdRefs(el, "aria-describedby").map((n) => (n.textContent || "").trim()).join(" ").trim();
+      if (errMsg) return { text: `${meta.name || "Field"}: ${errMsg}`.slice(0, 160), el };
+    }
+    return null;
+  }
+  function mutationTouchesAlertEl(mutations, alertEl) {
+    if (!alertEl || alertEl.isConnected === false) return true;
+    for (const m of mutations) {
+      const target = m.target;
+      if (!target) continue;
+      if (m.type === "attributes" && (target === alertEl || alertEl.contains?.(target))) return true;
+      if (m.type === "characterData" && (target === alertEl || alertEl.contains?.(target) || target.parentElement === alertEl)) return true;
+      if (m.type === "childList" && (target === alertEl || alertEl.contains?.(target) || (m.removedNodes?.length > 0 && target.contains?.(alertEl)))) return true;
+    }
+    return false;
+  }
+  function watchLiveValidation(onMessage) {
+    stopLiveValidation();
+    if (typeof MutationObserver === "undefined" || typeof onMessage !== "function" || !document.body) return;
+    liveObserver = new MutationObserver((mutations) => {
+      let candidate = null;
+      for (const m of mutations) {
+        if (m.type === "attributes" && m.target?.getAttribute?.("aria-invalid") === "true") {
+          candidate = extractAssertiveAlertInfo(m.target);
+        } else if (m.type === "characterData") {
+          candidate = extractAssertiveAlertInfo(m.target);
+        } else if (m.type === "childList") {
+          candidate = extractAssertiveAlertInfo(m.target);
+          if (!candidate && m.addedNodes?.length) {
+            for (const n of m.addedNodes) {
+              candidate = extractAssertiveAlertInfo(n);
+              if (!candidate && n?.querySelector) {
+                const nested = n.querySelector('[role="alert"], [aria-live="assertive"]');
+                if (nested) candidate = extractAssertiveAlertInfo(nested);
+              }
+              if (candidate) break;
+            }
+          }
+        }
+        if (candidate) break;
+      }
+      if (!candidate) {
+        if (lastEmittedAlert && mutationTouchesAlertEl(mutations, lastAlertEl)) {
+          const current = lastAlertEl && lastAlertEl.isConnected !== false ? extractAssertiveAlertInfo(lastAlertEl) : null;
+          if (!current || current.text !== lastEmittedAlert) {
+            lastEmittedAlert = "";
+            lastAlertEl = null;
+            if (alertTimer) { clearTimeout(alertTimer); alertTimer = null; }
+          }
+        }
+        return;
+      }
+      if (candidate.text === lastEmittedAlert) {
+        lastAlertEl = candidate.el;
+        return;
+      }
+      if (alertTimer) clearTimeout(alertTimer);
+      const next = candidate;
+      alertTimer = setTimeout(() => {
+        alertTimer = null;
+        if (next.text && next.text !== lastEmittedAlert) {
+          lastEmittedAlert = next.text;
+          lastAlertEl = next.el;
+          try { onMessage(next.text); } catch {   }
+        }
+      }, 120);
+    });
+    try {
+      liveObserver.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-invalid", "aria-errormessage"] });
+    } catch {   }
+  }
+  function stopLiveValidation() {
+    if (alertTimer) { clearTimeout(alertTimer); alertTimer = null; }
+    if (liveObserver) { try { liveObserver.disconnect(); } catch {   } liveObserver = null; }
+    lastEmittedAlert = "";
+    lastAlertEl = null;
+  }
+  globalThis.FloatPromptForms = Object.freeze({
+    computeAccessibleNameAndMeta,
+    walkComposedDOM,
+    deepActiveElement,
+    collectValidationAndLiveSignals,
+    setControlledTextValue,
+    classifyRiskTier,
+    isProtectedInput,
+    scan,
+    act,
+    watchLiveValidation,
+    stopLiveValidation,
+  });
+})();
+(() => {
+  if (globalThis.FloatPromptLiveDial) return;
+  const MAX_UNDO = 64;
+  const PILL_FADE_MS = 1400;
+  const MAX_SELECTOR_CHARS = 240;
+  const MAX_VALUE_CHARS = 48;
+  const MAX_FILE_CHARS = 240;
+  const DANGEROUS_CSS_RE = /(?:url|expression|calc|var|env|attr|min|max|clamp)\s*\(|[;{}<>"'`\\/!]|[\u0000-\u001f\u007f]/i;
+  const NUMERIC_VALUE_RE = /^([+-]?(?:\d+\.?\d*|\.\d+))(px|rem|em|%)?$/i;
+  const NON_VISUAL_TAGS = new Set([
+    "HTML", "BODY", "HEAD", "SCRIPT", "STYLE", "META", "LINK", "TITLE", "NOSCRIPT", "TEMPLATE",
+  ]);
+  const OUR_SELECTOR = "[data-floatprompt-dial], [data-floatprompt-overlay], [data-floatprompt], [data-floatprompt-private], .floatprompt-comment-editor";
+  const PROPERTY_SPECS = Object.freeze({
+    fontSize: {
+      kind: "length",
+      cssProp: "font-size",
+      camelProp: "fontSize",
+      defaultUnit: "px",
+      units: ["px", "rem", "em"],
+      bounds: { px: [6, 200], rem: [0.375, 12.5], em: [0.375, 12.5] },
+    },
+    padding: {
+      kind: "multiLength",
+      cssProp: "padding",
+      targets: [
+        { cssProp: "padding-top", camelProp: "paddingTop" },
+        { cssProp: "padding-right", camelProp: "paddingRight" },
+        { cssProp: "padding-bottom", camelProp: "paddingBottom" },
+        { cssProp: "padding-left", camelProp: "paddingLeft" },
+      ],
+      defaultUnit: "px",
+      units: ["px", "rem", "em"],
+      bounds: { px: [0, 240], rem: [0, 15], em: [0, 15] },
+    },
+    paddingX: {
+      kind: "multiLength",
+      cssProp: "padding-inline",
+      targets: [
+        { cssProp: "padding-left", camelProp: "paddingLeft" },
+        { cssProp: "padding-right", camelProp: "paddingRight" },
+      ],
+      defaultUnit: "px",
+      units: ["px", "rem", "em"],
+      bounds: { px: [0, 240], rem: [0, 15], em: [0, 15] },
+    },
+    paddingY: {
+      kind: "multiLength",
+      cssProp: "padding-block",
+      targets: [
+        { cssProp: "padding-top", camelProp: "paddingTop" },
+        { cssProp: "padding-bottom", camelProp: "paddingBottom" },
+      ],
+      defaultUnit: "px",
+      units: ["px", "rem", "em"],
+      bounds: { px: [0, 240], rem: [0, 15], em: [0, 15] },
+    },
+    margin: {
+      kind: "multiLength",
+      cssProp: "margin",
+      targets: [
+        { cssProp: "margin-top", camelProp: "marginTop" },
+        { cssProp: "margin-right", camelProp: "marginRight" },
+        { cssProp: "margin-bottom", camelProp: "marginBottom" },
+        { cssProp: "margin-left", camelProp: "marginLeft" },
+      ],
+      defaultUnit: "px",
+      units: ["px", "rem", "em"],
+      bounds: { px: [-240, 240], rem: [-15, 15], em: [-15, 15] },
+    },
+    marginTop: {
+      kind: "length",
+      cssProp: "margin-top",
+      camelProp: "marginTop",
+      defaultUnit: "px",
+      units: ["px", "rem", "em"],
+      bounds: { px: [-240, 240], rem: [-15, 15], em: [-15, 15] },
+    },
+    marginBottom: {
+      kind: "length",
+      cssProp: "margin-bottom",
+      camelProp: "marginBottom",
+      defaultUnit: "px",
+      units: ["px", "rem", "em"],
+      bounds: { px: [-240, 240], rem: [-15, 15], em: [-15, 15] },
+    },
+    marginLeft: {
+      kind: "length",
+      cssProp: "margin-left",
+      camelProp: "marginLeft",
+      defaultUnit: "px",
+      units: ["px", "rem", "em"],
+      bounds: { px: [-240, 240], rem: [-15, 15], em: [-15, 15] },
+    },
+    marginRight: {
+      kind: "length",
+      cssProp: "margin-right",
+      camelProp: "marginRight",
+      defaultUnit: "px",
+      units: ["px", "rem", "em"],
+      bounds: { px: [-240, 240], rem: [-15, 15], em: [-15, 15] },
+    },
+    gap: {
+      kind: "length",
+      cssProp: "gap",
+      camelProp: "gap",
+      defaultUnit: "px",
+      units: ["px", "rem", "em"],
+      bounds: { px: [0, 200], rem: [0, 12.5], em: [0, 12.5] },
+    },
+    width: {
+      kind: "length",
+      cssProp: "width",
+      camelProp: "width",
+      defaultUnit: "px",
+      units: ["px", "rem", "em", "%"],
+      bounds: { px: [0, 4000], rem: [0, 250], em: [0, 250], "%": [0, 100] },
+    },
+    translateX: {
+      kind: "translate",
+      axis: "x",
+      cssProp: "transform",
+      camelProp: "transform",
+      defaultUnit: "px",
+      units: ["px", "rem", "em", "%"],
+      bounds: { px: [-2000, 2000], rem: [-125, 125], em: [-125, 125], "%": [-200, 200] },
+    },
+    translateY: {
+      kind: "translate",
+      axis: "y",
+      cssProp: "transform",
+      camelProp: "transform",
+      defaultUnit: "px",
+      units: ["px", "rem", "em", "%"],
+      bounds: { px: [-2000, 2000], rem: [-125, 125], em: [-125, 125], "%": [-200, 200] },
+    },
+    borderRadius: {
+      kind: "length",
+      cssProp: "border-radius",
+      camelProp: "borderRadius",
+      defaultUnit: "px",
+      units: ["px", "rem", "em", "%"],
+      bounds: { px: [0, 9999], rem: [0, 625], em: [0, 625], "%": [0, 100] },
+    },
+    fontWeight: {
+      kind: "number",
+      cssProp: "font-weight",
+      camelProp: "fontWeight",
+      defaultUnit: "",
+      units: [""],
+      bounds: { "": [100, 900] },
+      integer: true,
+    },
+    letterSpacing: {
+      kind: "length",
+      cssProp: "letter-spacing",
+      camelProp: "letterSpacing",
+      defaultUnit: "px",
+      units: ["px", "em", "rem"],
+      bounds: { px: [-10, 40], em: [-0.5, 2], rem: [-0.5, 2] },
+    },
+    lineHeight: {
+      kind: "lineHeight",
+      cssProp: "line-height",
+      camelProp: "lineHeight",
+      defaultUnit: "",
+      units: ["", "px", "em", "rem"],
+      bounds: { "": [0.6, 4], px: [6, 240], em: [0.6, 4], rem: [0.6, 4] },
+    },
+    opacity: {
+      kind: "number",
+      cssProp: "opacity",
+      camelProp: "opacity",
+      defaultUnit: "",
+      units: [""],
+      bounds: { "": [0, 1] },
+    },
+    textAlign: {
+      kind: "enum",
+      cssProp: "text-align",
+      camelProp: "textAlign",
+      values: ["left", "center", "right", "justify", "start", "end"],
+    },
+    justifyContent: {
+      kind: "enum",
+      cssProp: "justify-content",
+      camelProp: "justifyContent",
+      values: ["flex-start", "flex-end", "center", "space-between", "space-around", "space-evenly", "start", "end", "stretch"],
+    },
+    alignItems: {
+      kind: "enum",
+      cssProp: "align-items",
+      camelProp: "alignItems",
+      values: ["flex-start", "flex-end", "center", "baseline", "stretch", "start", "end"],
+    },
+  });
+  let refCounter = 0;
+  const elToRef = new WeakMap();
+  let lastPoint = null;
+  let lastHoverEl = null;
+  let lastContentSelector = null;
+  let session = null;
+  let ringEl = null;
+  let pillEl = null;
+  let pillTimer = null;
+  let viewportRaf = null;
+  let trackingInstalled = false;
+  let usedPointerEvents = false;
+  let pointerSourceCallback = null;
+  let hoverEmitTimer = null;
+  let hoverWarmRetryTimer = null;
+  let lastEmittedSourceKey = null;
+  const HOVER_DWELL_MS = 110;
+  const HOVER_WARM_RETRY_MS = 180;
+  const MAX_COMPONENT_CHARS = 120;
+  const MAX_CLASSES_CHARS = 160;
+  const MAX_TEXT_CHARS = 100;
+  function isElement(node) {
+    return Boolean(node && node.nodeType === 1);
+  }
+  function isOurs(el) {
+    if (!isElement(el)) return false;
+    if (el === ringEl || el === pillEl) return true;
+    if (
+      el.hasAttribute?.("data-floatprompt-dial") ||
+      el.hasAttribute?.("data-floatprompt-overlay") ||
+      el.hasAttribute?.("data-floatprompt") ||
+      el.hasAttribute?.("data-floatprompt-private")
+    ) {
+      return true;
+    }
+    if (el.classList?.contains?.("floatprompt-comment-editor")) return true;
+    if (el.closest?.(OUR_SELECTOR)) return true;
+    return false;
+  }
+  function isNonVisual(el) {
+    return isElement(el) && NON_VISUAL_TAGS.has(String(el.tagName || "").toUpperCase());
+  }
+  function isLockable(el) {
+    return isElement(el) && !isOurs(el) && !isNonVisual(el);
+  }
+  function isConnectedNode(el) {
+    return isElement(el) && el.isConnected !== false;
+  }
+  function clearDetachedSession() {
+    if (session && !isConnectedNode(session.el)) {
+      if (hasOriginalInlineEdits()) restoreOriginalStyles();
+      session = null;
+      removeOverlays();
+      return true;
+    }
+    return false;
+  }
+  function currentURL() {
+    try {
+      return String(globalThis.location?.href || "");
+    } catch {
+      return "";
+    }
+  }
+  function escapeCSS(value) {
+    const str = String(value);
+    if (typeof globalThis.CSS?.escape === "function") return globalThis.CSS.escape(str);
+    return str.replace(/([^\w-])/g, "\\$1");
+  }
+  function roundNum(n) {
+    if (!Number.isFinite(n)) return 0;
+    const rounded = Math.round(n * 1000) / 1000;
+    return Object.is(rounded, -0) ? 0 : rounded;
+  }
+  function clamp(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+  }
+  function formatNumber(n, integer = false) {
+    const val = integer ? Math.round(n) : roundNum(n);
+    return String(val);
+  }
+  function getInlineStyle(el, cssProp, camelProp) {
+    const style = el?.style;
+    if (!style) return { value: "", priority: "" };
+    const value = typeof style.getPropertyValue === "function"
+      ? String(style.getPropertyValue(cssProp) || "")
+      : String(style[camelProp] ?? "");
+    const priority = typeof style.getPropertyPriority === "function"
+      ? String(style.getPropertyPriority(cssProp) || "")
+      : "";
+    return { value, priority };
+  }
+  function setInlineStyle(el, cssProp, camelProp, value, priority = "") {
+    const style = el?.style;
+    if (!style) return;
+    if (value === "" || value === null || value === undefined) {
+      if (typeof style.removeProperty === "function") {
+        style.removeProperty(cssProp);
+      } else {
+        style[camelProp] = "";
+      }
+      return;
+    }
+    if (typeof style.setProperty === "function") {
+      style.setProperty(cssProp, String(value), priority || "");
+    } else {
+      style[camelProp] = String(value);
+    }
+  }
+  function readComputedFrom(cs, cssProp, camelProp) {
+    if (!cs) return "";
+    try {
+      const val = typeof cs.getPropertyValue === "function"
+        ? cs.getPropertyValue(cssProp)
+        : cs[camelProp];
+      return val !== undefined && val !== null ? String(val).trim() : "";
+    } catch {
+      return "";
+    }
+  }
+  function readComputed(el, cssProp, camelProp) {
+    try {
+      return readComputedFrom(globalThis.getComputedStyle?.(el), cssProp, camelProp);
+    } catch {
+      return "";
+    }
+  }
+  function readFontSizePx(el, root = false) {
+    const target = root ? (globalThis.document?.documentElement || el) : el;
+    const raw = readComputed(target, "font-size", "fontSize");
+    const parsed = Number.parseFloat(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 16;
+  }
+  function refFor(el) {
+    if (!elToRef.has(el)) {
+      refCounter += 1;
+      elToRef.set(el, `d${refCounter}`);
+    }
+    return elToRef.get(el);
+  }
+  function computeSelector(el) {
+    if (!isElement(el)) return null;
+    const doc = globalThis.document;
+    const root = typeof el.getRootNode === "function" ? el.getRootNode() : doc;
+    const isUnique = (selector) => {
+      if (!root?.querySelectorAll) return false;
+      try {
+        if (typeof el.matches === "function" && !el.matches(selector)) return false;
+        const all = root.querySelectorAll(selector);
+        return all.length === 1 && all[0] === el;
+      } catch {
+        return false;
+      }
+    };
+    if (el.id) {
+      const sel = `#${escapeCSS(el.id)}`;
+      if (isUnique(sel) || !root?.querySelectorAll) return sel.slice(0, MAX_SELECTOR_CHARS);
+    }
+    for (const attr of ["data-testid", "data-test", "data-qa", "data-cy"]) {
+      const val = el.getAttribute?.(attr);
+      if (val && val.length < 120) {
+        const sel = `[${attr}="${String(val).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"]`;
+        if (isUnique(sel)) return sel.slice(0, MAX_SELECTOR_CHARS);
+      }
+    }
+    const parts = [];
+    let cur = el;
+    while (isElement(cur) && parts.length < 6) {
+      const tag = (cur.tagName || "div").toLowerCase();
+      let part = tag;
+      if (cur.id) {
+        part = `#${escapeCSS(cur.id)}`;
+        parts.unshift(part);
+        const sel = parts.join(" > ");
+        if (isUnique(sel)) return sel.slice(0, MAX_SELECTOR_CHARS);
+        break;
+      }
+      const classes = cur.classList ? Array.from(cur.classList).filter((c) => c && c.length < 64).slice(0, 2) : [];
+      if (classes.length) part += classes.map((c) => `.${escapeCSS(c)}`).join("");
+      const parent = cur.parentElement;
+      if (parent?.children) {
+        const same = Array.from(parent.children).filter((ch) => ch.tagName === cur.tagName);
+        if (same.length > 1) part += `:nth-of-type(${same.indexOf(cur) + 1})`;
+      }
+      parts.unshift(part);
+      const sel = parts.join(" > ");
+      if (isUnique(sel)) return sel.slice(0, MAX_SELECTOR_CHARS);
+      if (tag === "body" || tag === "html") break;
+      cur = parent;
+    }
+    return parts.join(" > ").slice(0, MAX_SELECTOR_CHARS) || (el.tagName || "div").toLowerCase();
+  }
+  function probeSource(el) {
+    if (!isElement(el) || typeof el.addEventListener !== "function" || typeof el.dispatchEvent !== "function") {
+      return { file: null, line: null, component: null };
+    }
+    let raw = "";
+    const onReply = (event) => {
+      if (typeof event?.detail === "string") raw = event.detail;
+    };
+    const CustomEv = globalThis.CustomEvent;
+    try {
+      el.addEventListener("floatprompt:react-name", onReply, { once: true });
+      if (typeof CustomEv === "function") {
+        el.dispatchEvent(new CustomEv("floatprompt:react-probe", { bubbles: true, composed: true }));
+      }
+    } catch {
+    } finally {
+      try { el.removeEventListener?.("floatprompt:react-name", onReply); } catch {   }
+    }
+    if (!raw) {
+      try {
+        if (typeof CustomEv === "function") {
+          el.dispatchEvent(new CustomEv("floatprompt:source-warm", { bubbles: true, composed: true }));
+        }
+      } catch {   }
+      return { file: null, line: null, component: null };
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      const src = parsed?.source;
+      const file = typeof src?.file === "string" && src.file.trim()
+        ? src.file.trim().slice(0, MAX_FILE_CHARS)
+        : null;
+      const line = Number.isInteger(src?.line) && src.line > 0 && src.line < 1e7 ? src.line : null;
+      const component = typeof parsed?.names === "string" && parsed.names.trim()
+        ? parsed.names.trim().slice(0, MAX_COMPONENT_CHARS)
+        : null;
+      if (!file) {
+        try {
+          if (typeof CustomEv === "function") {
+            el.dispatchEvent(new CustomEv("floatprompt:source-warm", { bubbles: true, composed: true }));
+          }
+        } catch {   }
+      }
+      return { file, line, component };
+    } catch {
+      return { file: null, line: null, component: null };
+    }
+  }
+  function safeStaticText(el) {
+    if (!isElement(el)) return null;
+    const tag = String(el.tagName || "").toUpperCase();
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable) return null;
+    if (el.querySelector?.("input[type='password'], input[autocomplete*='password']")) return null;
+    const raw = typeof el.textContent === "string" ? el.textContent : "";
+    const compact = raw.replace(/\s+/g, " ").trim();
+    return compact ? compact.slice(0, MAX_TEXT_CHARS) : null;
+  }
+  function describePointerSource(el) {
+    if (!isConnectedNode(el) || !isLockable(el)) return null;
+    const src = probeSource(el);
+    const selector = computeSelector(el);
+    const tag = (el.tagName || "div").toLowerCase();
+    const classes = el.classList
+      ? Array.from(el.classList)
+          .filter((c) => c && !c.startsWith("floatprompt-") && c.length < 64)
+          .slice(0, 8)
+          .join(" ")
+          .slice(0, MAX_CLASSES_CHARS) || null
+      : null;
+    return {
+      url: globalThis.location?.href ?? null,
+      tag,
+      selector,
+      classes,
+      text: safeStaticText(el),
+      file: src.file,
+      line: src.line,
+      component: src.component,
+      locked: Boolean(session && session.el === el),
+    };
+  }
+  function clearHoverSourceTimers() {
+    if (hoverEmitTimer !== null) {
+      clearTimeout(hoverEmitTimer);
+      hoverEmitTimer = null;
+    }
+    if (hoverWarmRetryTimer !== null) {
+      clearTimeout(hoverWarmRetryTimer);
+      hoverWarmRetryTimer = null;
+    }
+  }
+  function emitPointerSource(el, allowWarmRetry = true) {
+    if (typeof pointerSourceCallback !== "function") return null;
+    const info = describePointerSource(el);
+    if (!info) return null;
+    const key = `${info.selector || ""}|${info.file || ""}|${info.line ?? ""}|${info.component || ""}|${info.locked ? "1" : "0"}`;
+    if (key !== lastEmittedSourceKey) {
+      lastEmittedSourceKey = key;
+      try { pointerSourceCallback(info); } catch {   }
+    }
+    if (allowWarmRetry && !info.file && typeof setTimeout === "function") {
+      if (hoverWarmRetryTimer !== null) clearTimeout(hoverWarmRetryTimer);
+      hoverWarmRetryTimer = setTimeout(() => {
+        hoverWarmRetryTimer = null;
+        if (lastHoverEl === el || (session && session.el === el)) {
+          emitPointerSource(el, false);
+        }
+      }, HOVER_WARM_RETRY_MS);
+    }
+    return info;
+  }
+  function scheduleHoverSourceEmit(el) {
+    if (typeof pointerSourceCallback !== "function" || !isLockable(el)) return;
+    clearHoverSourceTimers();
+    if (typeof setTimeout !== "function") {
+      emitPointerSource(el, false);
+      return;
+    }
+    hoverEmitTimer = setTimeout(() => {
+      hoverEmitTimer = null;
+      const target = lastPoint ? (elementAtPoint(lastPoint.x, lastPoint.y) || lastHoverEl) : lastHoverEl;
+      if (target && isConnectedNode(target) && isLockable(target)) {
+        emitPointerSource(target, true);
+      }
+    }, HOVER_DWELL_MS);
+  }
+  function elementAtPoint(x, y) {
+    const doc = globalThis.document;
+    if (!doc || typeof doc.elementFromPoint !== "function") return null;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    let el = null;
+    try { el = doc.elementFromPoint(x, y); } catch { return null; }
+    const visited = new Set();
+    while (el && !visited.has(el)) {
+      visited.add(el);
+      const deep = el.shadowRoot?.elementFromPoint?.(x, y);
+      if (!deep || deep === el) break;
+      el = deep;
+    }
+    return isLockable(el) ? el : null;
+  }
+  function onPointerMove(event) {
+    if (!event) return;
+    if (Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+      lastPoint = { x: event.clientX, y: event.clientY };
+    }
+    const target = event.target;
+    if (target === lastHoverEl) return;
+    if (isLockable(target)) {
+      lastHoverEl = target;
+      scheduleHoverSourceEmit(target);
+    }
+  }
+  function flushViewportChange() {
+    viewportRaf = null;
+    if (clearDetachedSession()) return;
+    if (!session) return;
+    const rect = session.el.getBoundingClientRect?.();
+    if (!rect) return;
+    const pillVisible = Boolean(pillEl && pillEl.style.display !== "none");
+    const pillSize = pillVisible ? measurePill(pillEl) : null;
+    positionRing(session.el, rect);
+    if (pillVisible) positionPill(session.el, rect, pillSize);
+  }
+  function onViewportChange() {
+    if (!session) return;
+    if (!isConnectedNode(session.el)) {
+      clearDetachedSession();
+      return;
+    }
+    if (typeof globalThis.requestAnimationFrame === "function") {
+      if (viewportRaf !== null) return;
+      viewportRaf = globalThis.requestAnimationFrame(flushViewportChange);
+    } else {
+      flushViewportChange();
+    }
+  }
+  function cancelViewportRaf() {
+    if (viewportRaf !== null) {
+      try { globalThis.cancelAnimationFrame?.(viewportRaf); } catch {   }
+      viewportRaf = null;
+    }
+  }
+  function installTracking(onPointerSource) {
+    if (typeof onPointerSource === "function") {
+      pointerSourceCallback = onPointerSource;
+    }
+    if (trackingInstalled) return;
+    const doc = globalThis.document;
+    if (!doc?.addEventListener) return;
+    trackingInstalled = true;
+    usedPointerEvents = typeof globalThis.PointerEvent === "function";
+    try {
+      if (usedPointerEvents) {
+        doc.addEventListener("pointermove", onPointerMove, { passive: true, capture: true });
+      } else {
+        doc.addEventListener("mousemove", onPointerMove, { passive: true, capture: true });
+        doc.addEventListener("mouseover", onPointerMove, { passive: true, capture: true });
+      }
+    } catch {   }
+    try {
+      globalThis.addEventListener?.("scroll", onViewportChange, { passive: true, capture: true });
+      globalThis.addEventListener?.("resize", onViewportChange, { passive: true });
+    } catch {   }
+  }
+  function uninstallTracking() {
+    clearHoverSourceTimers();
+    pointerSourceCallback = null;
+    lastEmittedSourceKey = null;
+    if (!trackingInstalled) return;
+    trackingInstalled = false;
+    cancelViewportRaf();
+    const doc = globalThis.document;
+    try {
+      if (usedPointerEvents) {
+        doc?.removeEventListener?.("pointermove", onPointerMove, { capture: true });
+      } else {
+        doc?.removeEventListener?.("mousemove", onPointerMove, { capture: true });
+        doc?.removeEventListener?.("mouseover", onPointerMove, { capture: true });
+      }
+    } catch {   }
+    try {
+      globalThis.removeEventListener?.("scroll", onViewportChange, { capture: true });
+      globalThis.removeEventListener?.("resize", onViewportChange);
+    } catch {   }
+  }
+  function notePointer(x, y, selector = null) {
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      lastPoint = { x, y };
+      if (trackingInstalled) {
+        const el = elementAtPoint(x, y);
+        if (el) lastHoverEl = el;
+      }
+    }
+    if (typeof selector === "string" && selector.trim()) {
+      lastContentSelector = selector.trim();
+    }
+  }
+  function clearPointer() {
+    lastPoint = null;
+    lastHoverEl = null;
+    lastContentSelector = null;
+  }
+  function resolveTargetElement(selector) {
+    const doc = globalThis.document;
+    if (!doc) return { el: null, error: "Document unavailable." };
+    if (typeof selector === "string" && selector.trim()) {
+      const sel = selector.trim();
+      if (sel.length > MAX_SELECTOR_CHARS * 2) return { el: null, error: "Selector is too long." };
+      try {
+        const found = doc.querySelector?.(sel) || null;
+        if (!isElement(found)) return { el: null, error: `No element matched selector "${sel}".` };
+        if (isOurs(found)) return { el: null, error: "Cannot lock a FloatPrompt overlay or private element." };
+        if (isNonVisual(found)) return { el: null, error: "Cannot lock a root or non-visual element." };
+        return { el: found, error: null };
+      } catch {
+        return { el: null, error: `Invalid selector "${sel}".` };
+      }
+    }
+    if (lastPoint) {
+      const under = elementAtPoint(lastPoint.x, lastPoint.y);
+      if (under) return { el: under, error: null };
+    }
+    if (isConnectedNode(lastHoverEl) && isLockable(lastHoverEl)) {
+      return { el: lastHoverEl, error: null };
+    }
+    if (lastContentSelector && doc.querySelector) {
+      try {
+        const found = doc.querySelector(lastContentSelector);
+        if (isLockable(found)) return { el: found, error: null };
+      } catch {   }
+    }
+    if (typeof doc.querySelectorAll === "function") {
+      try {
+        const hovered = doc.querySelectorAll(":hover");
+        for (let i = hovered.length - 1; i >= 0; i--) {
+          if (isLockable(hovered[i])) return { el: hovered[i], error: null };
+        }
+      } catch {   }
+    }
+    return { el: null, error: "No hovered element found. Point at an element or pass a selector." };
+  }
+  function overlayHost() {
+    const doc = globalThis.document;
+    return doc?.documentElement || doc?.body || null;
+  }
+  function ensureRing() {
+    if (ringEl && ringEl.isConnected !== false) return ringEl;
+    const doc = globalThis.document;
+    const host = overlayHost();
+    if (!doc?.createElement || !host?.appendChild && !host?.append) return null;
+    const el = doc.createElement("div");
+    el.setAttribute?.("data-floatprompt-overlay", "");
+    el.setAttribute?.("data-floatprompt-dial", "ring");
+    el.setAttribute?.("aria-hidden", "true");
+    if (el.style) {
+      Object.assign(el.style, {
+        all: "initial",
+        position: "fixed",
+        left: "0px",
+        top: "0px",
+        width: "0px",
+        height: "0px",
+        margin: "0",
+        padding: "0",
+        boxSizing: "border-box",
+        border: "1.5px solid rgba(10, 132, 255, 0.92)",
+        boxShadow: "0 0 0 3px rgba(10, 132, 255, 0.16)",
+        borderRadius: "4px",
+        background: "transparent",
+        pointerEvents: "none",
+        zIndex: "2147483646",
+        display: "none",
+        transition: "none",
+      });
+    }
+    if (typeof host.append === "function") host.append(el);
+    else host.appendChild(el);
+    ringEl = el;
+    return el;
+  }
+  function positionRing(target, cachedRect = null) {
+    const el = ensureRing();
+    if (!el || (!cachedRect && !target?.getBoundingClientRect)) return null;
+    const rect = cachedRect || target.getBoundingClientRect();
+    if (!Number.isFinite(rect.width) || !Number.isFinite(rect.height)) {
+      if (el.style) el.style.display = "none";
+      return null;
+    }
+    const radius = (session && session.el === target && session.borderRadius)
+      ? session.borderRadius
+      : (readComputed(target, "border-radius", "borderRadius") || "0px");
+    if (el.style) {
+      el.style.display = "block";
+      el.style.left = `${Math.round(rect.left)}px`;
+      el.style.top = `${Math.round(rect.top)}px`;
+      el.style.width = `${Math.max(0, Math.round(rect.width))}px`;
+      el.style.height = `${Math.max(0, Math.round(rect.height))}px`;
+      el.style.borderRadius = radius;
+    }
+    return rect;
+  }
+  function ensurePill() {
+    if (pillEl && pillEl.isConnected !== false) return pillEl;
+    const doc = globalThis.document;
+    const host = overlayHost();
+    if (!doc?.createElement || !host?.appendChild && !host?.append) return null;
+    const el = doc.createElement("div");
+    el.setAttribute?.("data-floatprompt-overlay", "");
+    el.setAttribute?.("data-floatprompt-dial", "pill");
+    el.setAttribute?.("aria-hidden", "true");
+    if (el.style) {
+      Object.assign(el.style, {
+        all: "initial",
+        position: "fixed",
+        left: "0px",
+        top: "0px",
+        margin: "0",
+        padding: "4px 8px",
+        boxSizing: "border-box",
+        border: "1px solid rgba(255, 255, 255, 0.14)",
+        borderRadius: "6px",
+        background: "rgba(18, 18, 22, 0.92)",
+        color: "#ffffff",
+        font: '500 11px/1.2 ui-monospace, SFMono-Regular, Menlo, Monaco, monospace',
+        letterSpacing: "0.01em",
+        whiteSpace: "nowrap",
+        boxShadow: "0 4px 12px rgba(0, 0, 0, 0.25)",
+        pointerEvents: "none",
+        zIndex: "2147483647",
+        opacity: "0",
+        transition: "opacity 160ms ease",
+        display: "none",
+      });
+    }
+    if (typeof host.append === "function") host.append(el);
+    else host.appendChild(el);
+    pillEl = el;
+    return el;
+  }
+  function measurePill(el) {
+    if (!el) return { w: 180, h: 24 };
+    const measuredW = Number(el.offsetWidth) || Number(el.getBoundingClientRect?.().width) || 0;
+    const measuredH = Number(el.offsetHeight) || Number(el.getBoundingClientRect?.().height) || 0;
+    return {
+      w: measuredW > 0 ? measuredW : 180,
+      h: measuredH > 0 ? measuredH : 24,
+    };
+  }
+  function positionPill(target, cachedRect = null, cachedPillSize = null) {
+    if (!pillEl || (!cachedRect && !target?.getBoundingClientRect)) return;
+    const rect = cachedRect || target.getBoundingClientRect();
+    const vw = Number(globalThis.innerWidth) || 1280;
+    const vh = Number(globalThis.innerHeight) || 800;
+    const gap = 8;
+    const size = cachedPillSize || measurePill(pillEl);
+    const top = rect.bottom + gap + size.h <= vh ? rect.bottom + gap : Math.max(8, rect.top - gap - size.h);
+    const left = clamp(rect.left, 8, Math.max(8, vw - size.w - 8));
+    if (pillEl.style) {
+      pillEl.style.left = `${Math.round(left)}px`;
+      pillEl.style.top = `${Math.round(top)}px`;
+    }
+  }
+  function clearPillTimer() {
+    if (pillTimer !== null) {
+      clearTimeout(pillTimer);
+      pillTimer = null;
+    }
+  }
+  function showPill(target, text, cachedRect = null, cachedPillSize = null) {
+    const el = ensurePill();
+    if (!el) return;
+    clearPillTimer();
+    const rect = cachedRect || target?.getBoundingClientRect?.() || null;
+    el.textContent = text;
+    if (el.style) {
+      el.style.display = "block";
+      el.style.opacity = "1";
+    }
+    const pillSize = cachedPillSize || measurePill(el);
+    positionPill(target, rect, pillSize);
+    pillTimer = setTimeout(() => {
+      pillTimer = null;
+      if (pillEl?.style) {
+        pillEl.style.opacity = "0";
+        pillEl.style.display = "none";
+      }
+    }, PILL_FADE_MS);
+    if (typeof pillTimer?.unref === "function") pillTimer.unref();
+  }
+  function updateOverlaysWithPill(target, text, showRing) {
+    const el = ensurePill();
+    if (el) {
+      clearPillTimer();
+      el.textContent = text;
+      if (el.style) {
+        el.style.display = "block";
+        el.style.opacity = "1";
+      }
+    }
+    const rect = target?.getBoundingClientRect?.() || null;
+    const pillSize = el ? measurePill(el) : null;
+    if (showRing) positionRing(target, rect);
+    if (el && rect) {
+      positionPill(target, rect, pillSize);
+      pillTimer = setTimeout(() => {
+        pillTimer = null;
+        if (pillEl?.style) {
+          pillEl.style.opacity = "0";
+          pillEl.style.display = "none";
+        }
+      }, PILL_FADE_MS);
+      if (typeof pillTimer?.unref === "function") pillTimer.unref();
+    }
+  }
+  function removeOverlays() {
+    clearPillTimer();
+    cancelViewportRaf();
+    if (ringEl) {
+      try { ringEl.remove?.(); } catch {   }
+      ringEl = null;
+    }
+    if (pillEl) {
+      try { pillEl.remove?.(); } catch {   }
+      pillEl = null;
+    }
+  }
+  function parsePart(token) {
+    if (!token) return { num: 0, unit: "px" };
+    const m = NUMERIC_VALUE_RE.exec(String(token).trim());
+    if (!m) return { num: 0, unit: "px" };
+    return { num: Number(m[1]), unit: (m[2] || "px").toLowerCase() };
+  }
+  function parseTranslateFromTransform(raw) {
+    const empty = {
+      x: 0, xUnit: "px", y: 0, yUnit: "px",
+      z: null, prefix: "", suffix: "",
+      matrix2d: null, matrixLocked: false, rawMatrix: "",
+      separate: false,
+    };
+    if (!raw || raw === "none") return empty;
+    const text = String(raw).trim();
+    if (/matrix3d\s*\(/i.test(text)) {
+      return { ...empty, matrixLocked: true, rawMatrix: text };
+    }
+    const fnRe = /([a-z0-9]+)\s*\(([^)]*)\)/gi;
+    const tokens = [];
+    let match;
+    while ((match = fnRe.exec(text)) !== null) {
+      tokens.push({
+        name: match[1].toLowerCase(),
+        raw: match[0],
+        args: match[2],
+        start: match.index,
+        end: match.index + match[0].length,
+      });
+    }
+    if (tokens.length === 0) return empty;
+    const splitAround = (idx) => ({
+      prefix: text.slice(0, tokens[idx].start).replace(/\s+/g, " ").trim(),
+      suffix: text.slice(tokens[idx].end).replace(/\s+/g, " ").trim(),
+    });
+    const t3dIdx = tokens.findIndex((t) => t.name === "translate3d");
+    if (t3dIdx !== -1) {
+      const parts = tokens[t3dIdx].args.split(",").map((s) => s.trim());
+      const px = parsePart(parts[0]);
+      const py = parsePart(parts[1]);
+      const zToken = parts[2] || "0px";
+      const zPart = parsePart(zToken);
+      const keepZ = zPart.num !== 0 ? zToken : null;
+      const { prefix, suffix } = splitAround(t3dIdx);
+      return { ...empty, x: px.num, xUnit: px.unit, y: py.num, yUnit: py.unit, z: keepZ, prefix, suffix };
+    }
+    const t2dIdx = tokens.findIndex((t) => t.name === "translate");
+    if (t2dIdx !== -1) {
+      const parts = tokens[t2dIdx].args.split(",").map((s) => s.trim());
+      const px = parsePart(parts[0]);
+      const py = parsePart(parts[1] || "0px");
+      const { prefix, suffix } = splitAround(t2dIdx);
+      return { ...empty, x: px.num, xUnit: px.unit, y: py.num, yUnit: py.unit, prefix, suffix };
+    }
+    const txIdx = tokens.findIndex((t) => t.name === "translatex");
+    const tyIdx = tokens.findIndex((t) => t.name === "translatey");
+    if (txIdx !== -1 || tyIdx !== -1) {
+      const px = txIdx !== -1 ? parsePart(tokens[txIdx].args) : { num: 0, unit: "px" };
+      const py = tyIdx !== -1 ? parsePart(tokens[tyIdx].args) : { num: 0, unit: "px" };
+      if (txIdx !== -1 && tyIdx !== -1 && Math.abs(txIdx - tyIdx) !== 1) {
+        const firstIdx = Math.min(txIdx, tyIdx);
+        const secondIdx = Math.max(txIdx, tyIdx);
+        const firstAxis = txIdx < tyIdx ? "x" : "y";
+        return {
+          ...empty,
+          x: px.num, xUnit: px.unit, y: py.num, yUnit: py.unit,
+          prefix: text.slice(0, tokens[firstIdx].start).replace(/\s+/g, " ").trim(),
+          mid: text.slice(tokens[firstIdx].end, tokens[secondIdx].start).replace(/\s+/g, " ").trim(),
+          suffix: text.slice(tokens[secondIdx].end).replace(/\s+/g, " ").trim(),
+          separate: firstAxis,
+        };
+      }
+      if (txIdx !== -1 && tyIdx !== -1) {
+        const firstIdx = Math.min(txIdx, tyIdx);
+        const secondIdx = Math.max(txIdx, tyIdx);
+        return {
+          ...empty,
+          x: px.num, xUnit: px.unit, y: py.num, yUnit: py.unit,
+          prefix: text.slice(0, tokens[firstIdx].start).replace(/\s+/g, " ").trim(),
+          suffix: text.slice(tokens[secondIdx].end).replace(/\s+/g, " ").trim(),
+        };
+      }
+      const soloIdx = txIdx !== -1 ? txIdx : tyIdx;
+      const { prefix, suffix } = splitAround(soloIdx);
+      return { ...empty, x: px.num, xUnit: px.unit, y: py.num, yUnit: py.unit, prefix, suffix };
+    }
+    const matIdx = tokens.findIndex((t) => t.name === "matrix");
+    if (matIdx !== -1) {
+      const nums = tokens[matIdx].args.split(",").map((s) => Number.parseFloat(s.trim()));
+      if (nums.length === 6 && nums.every((n) => Number.isFinite(n))) {
+        const [a, b, c, d, e, f] = nums;
+        const { prefix, suffix } = splitAround(matIdx);
+        const isIdentity = Math.abs(a - 1) < 1e-6 && Math.abs(b) < 1e-6 && Math.abs(c) < 1e-6 && Math.abs(d - 1) < 1e-6;
+        return {
+          ...empty,
+          x: roundNum(e), xUnit: "px",
+          y: roundNum(f), yUnit: "px",
+          prefix, suffix,
+          matrix2d: isIdentity ? null : [a, b, c, d],
+        };
+      }
+    }
+    return { ...empty, prefix: text };
+  }
+  function composeTransform(translateState) {
+    if (translateState.matrixLocked) return translateState.rawMatrix;
+    const xStr = `${formatNumber(translateState.x)}${translateState.xUnit}`;
+    const yStr = `${formatNumber(translateState.y)}${translateState.yUnit}`;
+    if (translateState.matrix2d) {
+      const [a, b, c, d] = translateState.matrix2d;
+      const fn = `matrix(${a}, ${b}, ${c}, ${d}, ${formatNumber(translateState.x)}, ${formatNumber(translateState.y)})`;
+      return [translateState.prefix, fn, translateState.suffix].filter(Boolean).join(" ");
+    }
+    if (translateState.separate) {
+      const first = translateState.separate === "x" ? `translateX(${xStr})` : `translateY(${yStr})`;
+      const second = translateState.separate === "x" ? `translateY(${yStr})` : `translateX(${xStr})`;
+      return [translateState.prefix, first, translateState.mid, second, translateState.suffix].filter(Boolean).join(" ");
+    }
+    const fn = translateState.z ? `translate3d(${xStr}, ${yStr}, ${translateState.z})` : `translate(${xStr}, ${yStr})`;
+    return [translateState.prefix, fn, translateState.suffix].filter(Boolean).join(" ");
+  }
+  function checkSafeString(raw) {
+    if (typeof raw !== "string") return { ok: false, error: "Invalid value type." };
+    const trimmed = raw.trim();
+    if (!trimmed) return { ok: false, error: "Empty CSS value." };
+    if (trimmed.length > MAX_VALUE_CHARS) return { ok: false, error: "CSS value exceeds maximum length." };
+    if (DANGEROUS_CSS_RE.test(trimmed)) return { ok: false, error: "Unsafe CSS value rejected." };
+    return { ok: true, value: trimmed };
+  }
+  function parseNumericInput(raw, spec) {
+    if (typeof raw === "number") {
+      if (!Number.isFinite(raw)) return { ok: false, error: "Numeric value must be finite." };
+      return { ok: true, num: raw, unit: null };
+    }
+    if (typeof raw === "string") {
+      const safe = checkSafeString(raw);
+      if (!safe.ok) return safe;
+      const m = NUMERIC_VALUE_RE.exec(safe.value);
+      if (!m) return { ok: false, error: `Invalid numeric value "${safe.value}".` };
+      const num = Number(m[1]);
+      if (!Number.isFinite(num)) return { ok: false, error: "Numeric value must be finite." };
+      const unit = (m[2] || "").toLowerCase() || null;
+      if (unit !== null && !spec.units.includes(unit)) {
+        return { ok: false, error: `Unit "${unit}" is not allowed.` };
+      }
+      return { ok: true, num, unit };
+    }
+    return { ok: false, error: "Expected a numeric value or string." };
+  }
+  function convertUnit(el, prop, spec, value, fromUnit, toUnit) {
+    if (fromUnit === toUnit) return { ok: true, value };
+    if (fromUnit === "px" && toUnit === "rem") return { ok: true, value: value / readFontSizePx(el, true) };
+    if (fromUnit === "px" && toUnit === "em") return { ok: true, value: value / readFontSizePx(el, false) };
+    if (fromUnit === "rem" && toUnit === "px") return { ok: true, value: value * readFontSizePx(el, true) };
+    if (fromUnit === "em" && toUnit === "px") return { ok: true, value: value * readFontSizePx(el, false) };
+    if (fromUnit === "rem" && toUnit === "em") {
+      return { ok: true, value: (value * readFontSizePx(el, true)) / readFontSizePx(el, false) };
+    }
+    if (fromUnit === "em" && toUnit === "rem") {
+      return { ok: true, value: (value * readFontSizePx(el, false)) / readFontSizePx(el, true) };
+    }
+    if (prop === "lineHeight") {
+      const fs = readFontSizePx(el, false);
+      if (fromUnit === "px" && toUnit === "") return { ok: true, value: roundNum(value / fs) };
+      if (fromUnit === "" && toUnit === "px") return { ok: true, value: roundNum(value * fs) };
+      if (fromUnit === "em" && toUnit === "") return { ok: true, value };
+      if (fromUnit === "" && toUnit === "em") return { ok: true, value };
+    }
+    if (fromUnit === "%" || toUnit === "%") {
+      let basisPx = 0;
+      if (spec.kind === "translate") {
+        const rect = el.getBoundingClientRect?.();
+        basisPx = spec.axis === "x" ? Number(rect?.width) : Number(rect?.height);
+      } else {
+        const parentRect = el.parentElement?.getBoundingClientRect?.();
+        basisPx = Number(parentRect?.width);
+      }
+      if (Number.isFinite(basisPx) && basisPx > 0) {
+        if (fromUnit === "%") {
+          const px = (value / 100) * basisPx;
+          return convertUnit(el, prop, spec, px, "px", toUnit);
+        }
+        const pxRes = convertUnit(el, prop, spec, value, fromUnit, "px");
+        if (!pxRes.ok) return pxRes;
+        return { ok: true, value: (pxRes.value / basisPx) * 100 };
+      }
+    }
+    return {
+      ok: false,
+      error: `Cannot convert between "${fromUnit || "unitless"}" and "${toUnit || "unitless"}" for "${prop}".`,
+    };
+  }
+  function getTranslateState(el) {
+    if (session && el === session.el) return session.translate;
+    if (session?.extraTranslates?.has(el)) return session.extraTranslates.get(el);
+    const inlineTransform = getInlineStyle(el, "transform", "transform").value;
+    const baseTransform = inlineTransform || readComputed(el, "transform", "transform");
+    const parsed = parseTranslateFromTransform(baseTransform);
+    if (session?.extraTranslates) session.extraTranslates.set(el, parsed);
+    return parsed;
+  }
+  function readBaseNumeric(el, prop, spec, targetUnit) {
+    if (spec.kind === "translate") {
+      const t = getTranslateState(el);
+      const cur = spec.axis === "x" ? t.x : t.y;
+      const curUnit = spec.axis === "x" ? t.xUnit : t.yUnit;
+      return convertUnit(el, prop, spec, cur, curUnit, targetUnit);
+    }
+    const cssProp = spec.kind === "multiLength" ? spec.targets[0].cssProp : spec.cssProp;
+    const camelProp = spec.kind === "multiLength" ? spec.targets[0].camelProp : spec.camelProp;
+    const inlineVal = getInlineStyle(el, cssProp, camelProp).value.trim();
+    const raw = inlineVal || readComputed(el, cssProp, camelProp);
+    if (prop === "fontWeight") {
+      const low = raw.toLowerCase();
+      if (low === "normal") return { ok: true, value: 400 };
+      if (low === "bold") return { ok: true, value: 700 };
+      const parsed = Number.parseFloat(raw);
+      return { ok: true, value: Number.isFinite(parsed) ? parsed : 400 };
+    }
+    if (prop === "opacity") {
+      const parsed = Number.parseFloat(raw);
+      return { ok: true, value: Number.isFinite(parsed) ? parsed : 1 };
+    }
+    if (prop === "lineHeight") {
+      if (!raw || raw.toLowerCase() === "normal") {
+        return {
+          ok: true,
+          value: targetUnit === "px" ? roundNum(readFontSizePx(el, false) * 1.2) : 1.2,
+        };
+      }
+      const m = NUMERIC_VALUE_RE.exec(raw);
+      if (m) {
+        const val = Number(m[1]);
+        const u = (m[2] || "").toLowerCase();
+        return convertUnit(el, prop, spec, val, u, targetUnit);
+      }
+      const parsed = Number.parseFloat(raw);
+      return { ok: true, value: Number.isFinite(parsed) ? parsed : 1.2 };
+    }
+    if (prop === "letterSpacing" && (!raw || raw.toLowerCase() === "normal")) return { ok: true, value: 0 };
+    if (prop === "gap" && (!raw || raw.toLowerCase() === "normal")) return { ok: true, value: 0 };
+    if (prop === "width" && (!raw || raw.toLowerCase() === "auto")) {
+      const rectW = el.getBoundingClientRect?.()?.width;
+      const px = Number.isFinite(rectW) && rectW > 0 ? roundNum(rectW) : 0;
+      return convertUnit(el, prop, spec, px, "px", targetUnit);
+    }
+    const m = /^([+-]?(?:\d+\.?\d*|\.\d+))(px|rem|em|%)?/i.exec(raw);
+    if (!m) return { ok: true, value: 0 };
+    const val = Number(m[1]);
+    const u = (m[2] || "px").toLowerCase();
+    if (!Number.isFinite(val)) return { ok: true, value: 0 };
+    return convertUnit(el, prop, spec, val, u, targetUnit);
+  }
+  function resolveValue(el, prop, spec, cmd) {
+    const hasValue = cmd.value !== undefined && cmd.value !== null;
+    const hasDelta = cmd.delta !== undefined && cmd.delta !== null;
+    const elTranslate = spec.kind === "translate" ? getTranslateState(el) : null;
+    if (elTranslate?.matrixLocked) {
+      return { ok: false, error: "Cannot nudge element with a matrix3d() transform." };
+    }
+    if (spec.kind === "enum") {
+      if (!hasValue) return { ok: false, error: `Property "${prop}" requires an enum value.` };
+      const safe = checkSafeString(String(cmd.value));
+      if (!safe.ok) return safe;
+      const lower = safe.value.toLowerCase();
+      if (!spec.values.includes(lower)) {
+        return { ok: false, error: `Value "${safe.value}" is not allowed for "${prop}".` };
+      }
+      return { ok: true, formatted: lower };
+    }
+    let unitOverride = null;
+    if (cmd.unit !== undefined && cmd.unit !== null && cmd.unit !== "") {
+      if (typeof cmd.unit !== "string") return { ok: false, error: "Invalid unit." };
+      const u = cmd.unit.trim().toLowerCase();
+      if (DANGEROUS_CSS_RE.test(u) || !spec.units.includes(u)) {
+        return { ok: false, error: `Unit "${cmd.unit}" is not allowed for "${prop}".` };
+      }
+      unitOverride = u;
+    } else if (cmd.unit === "" && spec.units.includes("")) {
+      unitOverride = "";
+    }
+    if (hasValue) {
+      const parsed = parseNumericInput(cmd.value, spec);
+      if (!parsed.ok) return parsed;
+      const unit = parsed.unit !== null ? parsed.unit : (unitOverride !== null ? unitOverride : spec.defaultUnit);
+      if (!spec.units.includes(unit)) return { ok: false, error: `Unit "${unit}" is not allowed for "${prop}".` };
+      if (elTranslate?.matrix2d && unit === "%") {
+        return { ok: false, error: `Cannot apply "%" unit to a matrix() transform for "${prop}".` };
+      }
+      const [min, max] = spec.bounds[unit];
+      const clamped = clamp(spec.integer ? Math.round(parsed.num) : roundNum(parsed.num), min, max);
+      return { ok: true, num: clamped, unit, formatted: `${formatNumber(clamped, spec.integer)}${unit}` };
+    }
+    if (hasDelta) {
+      const parsed = parseNumericInput(cmd.delta, spec);
+      if (!parsed.ok) return parsed;
+      const unit = unitOverride !== null ? unitOverride : (parsed.unit !== null ? parsed.unit : spec.defaultUnit);
+      if (!spec.units.includes(unit)) return { ok: false, error: `Unit "${unit}" is not allowed for "${prop}".` };
+      if (elTranslate?.matrix2d && unit === "%") {
+        return { ok: false, error: `Cannot apply "%" delta to a matrix() transform for "${prop}".` };
+      }
+      const baseRes = readBaseNumeric(el, prop, spec, unit);
+      if (!baseRes.ok) return baseRes;
+      const [min, max] = spec.bounds[unit];
+      const rawNext = baseRes.value + parsed.num;
+      const clamped = clamp(spec.integer ? Math.round(rawNext) : roundNum(rawNext), min, max);
+      return { ok: true, num: clamped, unit, formatted: `${formatNumber(clamped, spec.integer)}${unit}` };
+    }
+    return { ok: false, error: `Missing value or delta for "${prop}".` };
+  }
+  function ensureOriginalCSSFor(el, cssProp, camelProp) {
+    if (!session || !el) return;
+    if (el === session.el) {
+      if (!session.originalCSS.has(cssProp)) {
+        session.originalCSS.set(cssProp, {
+          cssProp,
+          camelProp,
+          ...getInlineStyle(el, cssProp, camelProp),
+        });
+      }
+      return;
+    }
+    let map = session.extraOriginalCSS.get(el);
+    if (!map) {
+      map = new Map();
+      session.extraOriginalCSS.set(el, map);
+    }
+    if (!map.has(cssProp)) {
+      map.set(cssProp, {
+        cssProp,
+        camelProp,
+        ...getInlineStyle(el, cssProp, camelProp),
+      });
+    }
+  }
+  function ensureOriginalCSS(cssProp, camelProp) {
+    ensureOriginalCSSFor(session.el, cssProp, camelProp);
+  }
+  function snapshotCSSFor(el, targets) {
+    return targets.map(({ cssProp, camelProp }) => ({
+      cssProp,
+      camelProp,
+      ...getInlineStyle(el, cssProp, camelProp),
+    }));
+  }
+  function snapshotCSS(targets) {
+    return snapshotCSSFor(session.el, targets);
+  }
+  function hasOriginalInlineEdits() {
+    return Boolean(session && (session.originalCSS.size > 0 || session.extraOriginalCSS.size > 0));
+  }
+  function readBeforeForDiff(prop, spec) {
+    if (session.beforeLogical.has(prop)) return session.beforeLogical.get(prop);
+    if (spec.kind === "translate") {
+      const orig = session.originalTranslate;
+      const val = spec.axis === "x" ? orig.x : orig.y;
+      const unit = spec.axis === "x" ? orig.xUnit : orig.yUnit;
+      return `${formatNumber(val)}${unit}`;
+    }
+    const target = spec.kind === "multiLength" ? spec.targets[0] : spec;
+    const origInline = session.originalCSS.get(target.cssProp)?.value?.trim();
+    if (origInline) return origInline;
+    return session.initialComputed.get(prop) || "";
+  }
+  function getPanelBridge() {
+    const b = globalThis.__floatpromptPanelBridge;
+    return b && typeof b.pick === "function" && typeof b.nudge === "function" ? b : null;
+  }
+  function computeChanges() {
+    if (!session) return [];
+    const changes = [];
+    const seen = new Set();
+    if (session.panelDriven) {
+      try {
+        const panelChanges = getPanelBridge()?.diff?.()?.changes;
+        if (Array.isArray(panelChanges)) {
+          for (const ch of panelChanges) {
+            if (!ch || typeof ch.prop !== "string" || !PROPERTY_SPECS[ch.prop]) continue;
+            if (typeof ch.after !== "string" || !ch.after) continue;
+            seen.add(ch.prop);
+            changes.push({
+              prop: ch.prop,
+              cssProp: typeof ch.cssProp === "string" && ch.cssProp ? ch.cssProp : PROPERTY_SPECS[ch.prop].cssProp,
+              before: typeof ch.before === "string" ? ch.before : "",
+              after: ch.after,
+            });
+          }
+        }
+      } catch {   }
+    }
+    for (const [prop, after] of session.afterLogical.entries()) {
+      if (seen.has(prop)) continue;
+      const spec = PROPERTY_SPECS[prop];
+      if (!spec) continue;
+      const before = readBeforeForDiff(prop, spec);
+      if (before !== after) {
+        changes.push({ prop, cssProp: spec.cssProp, before, after });
+      }
+    }
+    return changes;
+  }
+  function readComputedForProp(el, prop) {
+    if (!isElement(el) || !prop) return null;
+    const spec = PROPERTY_SPECS[prop];
+    if (!spec) return null;
+    let cs = null;
+    try { cs = globalThis.getComputedStyle?.(el) || null; } catch { cs = null; }
+    if (!cs) return null;
+    if (spec.kind === "translate") {
+      return readComputedFrom(cs, "transform", "transform") || null;
+    }
+    if (spec.kind === "multiLength") {
+      return readComputedFrom(cs, spec.targets[0].cssProp, spec.targets[0].camelProp) || null;
+    }
+    return readComputedFrom(cs, spec.cssProp, spec.camelProp) || null;
+  }
+  function buildState(requestId, ok, error = null) {
+    const changes = computeChanges();
+    const computedValue = session && session.lastProp ? readComputedForProp(session.el, session.lastProp) : null;
+    return {
+      requestId: requestId ?? null,
+      ok: Boolean(ok),
+      locked: Boolean(session),
+      panelDriven: session ? Boolean(session.panelDriven) : false,
+      ref: session ? session.ref : null,
+      selector: session ? session.selector : null,
+      tag: session ? session.tag : null,
+      file: session ? session.file : null,
+      line: session ? session.line : null,
+      url: currentURL(),
+      lastProp: session ? session.lastProp : null,
+      lastValue: session ? session.lastValue : null,
+      computedValue,
+      undoDepth: session ? session.undoStack.length : 0,
+      changesCount: changes.length,
+      error: error ? String(error) : null,
+    };
+  }
+  function buildDiff(requestId, ok, error = null) {
+    return {
+      requestId: requestId ?? null,
+      ok: Boolean(ok),
+      ref: session ? session.ref : null,
+      selector: session ? session.selector : null,
+      tag: session ? session.tag : null,
+      file: session ? session.file : null,
+      line: session ? session.line : null,
+      url: currentURL(),
+      changes: session ? computeChanges() : [],
+      error: error ? String(error) : null,
+    };
+  }
+  function restoreOriginalStyles() {
+    if (!session) return;
+    if (session.el && isConnectedNode(session.el)) {
+      for (const entry of session.originalCSS.values()) {
+        setInlineStyle(session.el, entry.cssProp, entry.camelProp, entry.value, entry.priority);
+      }
+    }
+    if (session.extraOriginalCSS) {
+      for (const [el, map] of session.extraOriginalCSS.entries()) {
+        if (!isConnectedNode(el)) continue;
+        for (const entry of map.values()) {
+          setInlineStyle(el, entry.cssProp, entry.camelProp, entry.value, entry.priority);
+        }
+      }
+    }
+  }
+  function lockElement(el, opts = {}) {
+    clearDetachedSession();
+    const openPanel = opts.openPanel !== false;
+    const panelBridge = getPanelBridge();
+    if (session && session.el === el) {
+      if (session.panelDriven && panelBridge) {
+        try { panelBridge.pick(el, { openPanel }); } catch {   }
+      } else {
+        positionRing(el);
+      }
+      return session;
+    }
+    if (session) {
+      if (hasOriginalInlineEdits()) restoreOriginalStyles();
+      removeOverlays();
+    }
+    let panelPick = null;
+    if (panelBridge) {
+      try {
+        const res = panelBridge.pick(el, { openPanel });
+        if (res && res.ok) panelPick = res;
+      } catch {   }
+    }
+    const source = probeSource(el);
+    let cs = null;
+    try { cs = globalThis.getComputedStyle?.(el) || null; } catch { cs = null; }
+    const initialComputed = new Map();
+    for (const [prop, spec] of Object.entries(PROPERTY_SPECS)) {
+      if (spec.kind === "translate") {
+        initialComputed.set(prop, readComputedFrom(cs, "transform", "transform"));
+      } else if (spec.kind === "multiLength") {
+        initialComputed.set(prop, readComputedFrom(cs, spec.targets[0].cssProp, spec.targets[0].camelProp));
+      } else {
+        initialComputed.set(prop, readComputedFrom(cs, spec.cssProp, spec.camelProp));
+      }
+    }
+    const inlineTransform = getInlineStyle(el, "transform", "transform").value;
+    const baseTransform = inlineTransform || readComputedFrom(cs, "transform", "transform");
+    const parsedTranslate = parseTranslateFromTransform(baseTransform);
+    const borderRadius = readComputedFrom(cs, "border-radius", "borderRadius") || "0px";
+    session = {
+      el,
+      panelDriven: Boolean(panelPick),
+      ref: refFor(el),
+      selector: (panelPick && typeof panelPick.selector === "string" && panelPick.selector) ? panelPick.selector : computeSelector(el),
+      tag: (el.tagName || "div").toLowerCase(),
+      file: (panelPick && typeof panelPick.file === "string" && panelPick.file) ? panelPick.file : source.file,
+      line: (panelPick && Number.isInteger(panelPick.line)) ? panelPick.line : source.line,
+      borderRadius,
+      originalCSS: new Map(),
+      extraOriginalCSS: new Map(),
+      extraTranslates: new Map(),
+      initialComputed,
+      originalTranslate: { ...parsedTranslate },
+      translate: { ...parsedTranslate },
+      beforeLogical: new Map(),
+      afterLogical: new Map(),
+      undoStack: [],
+      lastProp: null,
+      lastValue: null,
+    };
+    if (!session.panelDriven) {
+      positionRing(el);
+    }
+    emitPointerSource(el, true);
+    return session;
+  }
+  function lock(cmd = {}) {
+    installTracking();
+    clearDetachedSession();
+    const requestId = cmd.requestId ?? null;
+    const { el, error } = resolveTargetElement(cmd.selector);
+    if (!el) return buildState(requestId, false, error);
+    lockElement(el);
+    return buildState(requestId, true, null);
+  }
+  function splitTopLevelSelectors(raw) {
+    const parts = [];
+    let start = 0;
+    let paren = 0;
+    let bracket = 0;
+    let quote = "";
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (quote) {
+        if (ch === "\\" && i + 1 < raw.length) { i += 1; continue; }
+        if (ch === quote) quote = "";
+        continue;
+      }
+      if (ch === "'" || ch === '"') { quote = ch; continue; }
+      if (ch === "(") paren += 1;
+      else if (ch === ")" && paren > 0) paren -= 1;
+      else if (ch === "[") bracket += 1;
+      else if (ch === "]" && bracket > 0) bracket -= 1;
+      else if (ch === "," && paren === 0 && bracket === 0) {
+        const piece = raw.slice(start, i).trim();
+        if (piece) parts.push(piece);
+        start = i + 1;
+      }
+    }
+    const tail = raw.slice(start).trim();
+    if (tail) parts.push(tail);
+    return parts;
+  }
+  function resolveMultiTargets(cmd) {
+    const doc = globalThis.document;
+    if (!doc?.querySelectorAll) return [];
+    const rawList = [];
+    const hasSelectorsArray = Array.isArray(cmd.selectors) && cmd.selectors.length > 0;
+    if (hasSelectorsArray) {
+      for (const s of cmd.selectors) {
+        if (typeof s === "string" && s.trim()) rawList.push(s.trim());
+      }
+    }
+    if (typeof cmd.selector === "string" && cmd.selector.includes(",")) {
+      const parts = splitTopLevelSelectors(cmd.selector);
+      if (parts.length > 1) {
+        for (const part of parts) rawList.push(part);
+      }
+    }
+    if (rawList.length === 0) return [];
+    if (!hasSelectorsArray && rawList.length <= 1) return [];
+    const seen = new Set();
+    const out = [];
+    for (const sel of rawList.slice(0, 12)) {
+      if (sel.length > MAX_SELECTOR_CHARS * 2) continue;
+      try {
+        for (const el of doc.querySelectorAll(sel)) {
+          if (isLockable(el) && !seen.has(el)) {
+            seen.add(el);
+            out.push({ el, selector: sel });
+          }
+        }
+      } catch {   }
+    }
+    return out;
+  }
+  function buildPanelNudgeSpec(prop, spec, resolved, cmd) {
+    const hasExplicitValue = cmd.value !== undefined && cmd.value !== null && cmd.value !== "";
+    const hasDelta = !hasExplicitValue && cmd.delta !== undefined && cmd.delta !== null && cmd.delta !== "";
+    const panelSpec = { property: prop, unit: resolved.unit };
+    if (hasExplicitValue) {
+      panelSpec.value = spec.kind === "enum" ? resolved.formatted : resolved.num;
+    } else if (hasDelta) {
+      const parsedDelta = parseNumericInput(cmd.delta, spec);
+      if (parsedDelta.ok) panelSpec.delta = parsedDelta.num;
+    }
+    return panelSpec;
+  }
+  function applyStandaloneBatchNudge(multiTargets, prop, spec, cmd, requestId) {
+    if (!session || !multiTargets.some((t) => t.el === session.el)) {
+      lockElement(multiTargets[0].el, { openPanel: false });
+    }
+    const targets = spec.kind === "multiLength"
+      ? spec.targets
+      : [{ cssProp: spec.cssProp, camelProp: spec.camelProp }];
+    const prevBorderRadius = session.borderRadius;
+    const prevAfter = session.afterLogical.has(prop) ? { had: true, value: session.afterLogical.get(prop) } : { had: false };
+    const prevLastProp = session.lastProp;
+    const prevLastValue = session.lastValue;
+    const batchItems = [];
+    let primaryFormatted = null;
+    let lastFormatted = null;
+    for (const item of multiTargets) {
+      const el = item.el;
+      const resolved = resolveValue(el, prop, spec, cmd);
+      if (!resolved.ok) continue;
+      for (const t of targets) {
+        ensureOriginalCSSFor(el, t.cssProp, t.camelProp);
+      }
+      const prevCSS = snapshotCSSFor(el, targets);
+      const prevTranslate = spec.kind === "translate" ? { ...getTranslateState(el) } : null;
+      if (el === session.el && !session.beforeLogical.has(prop)) {
+        session.beforeLogical.set(prop, readBeforeForDiff(prop, spec));
+      }
+      if (spec.kind === "translate") {
+        const curT = getTranslateState(el);
+        if (spec.axis === "x") {
+          curT.x = resolved.num;
+          curT.xUnit = resolved.unit;
+        } else {
+          curT.y = resolved.num;
+          curT.yUnit = resolved.unit;
+        }
+        setInlineStyle(el, "transform", "transform", composeTransform(curT));
+      } else {
+        for (const t of targets) {
+          setInlineStyle(el, t.cssProp, t.camelProp, resolved.formatted);
+        }
+      }
+      if (el === session.el) {
+        if (prop === "borderRadius") session.borderRadius = resolved.formatted;
+        primaryFormatted = resolved.formatted;
+      }
+      lastFormatted = resolved.formatted;
+      batchItems.push({ el, cssSnapshots: prevCSS, prevTranslate });
+    }
+    if (batchItems.length === 0) {
+      return buildState(requestId, false, "Could not apply adjustment to any matched elements.");
+    }
+    const displayFormatted = primaryFormatted ?? lastFormatted;
+    session.afterLogical.set(prop, displayFormatted);
+    session.lastProp = prop;
+    session.lastValue = displayFormatted;
+    session.undoStack.push({
+      kind: "batch",
+      prop,
+      items: batchItems,
+      prevBorderRadius,
+      prevAfter,
+      prevLastProp,
+      prevLastValue,
+    });
+    if (session.undoStack.length > MAX_UNDO) {
+      session.undoStack.shift();
+    }
+    updateOverlaysWithPill(session.el, `${prop}: ${displayFormatted}`, !session.panelDriven);
+    return {
+      ...buildState(requestId, true, null),
+      selector: multiTargets.map((t) => t.selector).join(", "),
+      appliedCount: batchItems.length,
+    };
+  }
+  function applyNudgeToElement(el, prop, spec, cmd, requestId) {
+    if (!session || session.el !== el) {
+      lockElement(el, { openPanel: false });
+    }
+    const resolved = resolveValue(session.el, prop, spec, cmd);
+    if (!resolved.ok) {
+      return buildState(requestId, false, resolved.error);
+    }
+    if (session.panelDriven) {
+      const panelBridge = getPanelBridge();
+      if (panelBridge) {
+        try {
+          if (typeof panelBridge.currentElement === "function" && panelBridge.currentElement() !== session.el) {
+            panelBridge.pick(session.el, { openPanel: false });
+          }
+          const panelRes = panelBridge.nudge(buildPanelNudgeSpec(prop, spec, resolved, cmd));
+          if (panelRes && panelRes.handled) {
+            if (!panelRes.ok) {
+              return buildState(requestId, false, panelRes.error || "Panel could not apply value.");
+            }
+            const prevLastProp = session.lastProp;
+            const prevLastValue = session.lastValue;
+            session.lastProp = prop;
+            session.lastValue = typeof panelRes.value === "string" && panelRes.value ? panelRes.value : resolved.formatted;
+            session.undoStack.push({
+              kind: "panel",
+              prop,
+              prevLastProp,
+              prevLastValue,
+            });
+            if (session.undoStack.length > MAX_UNDO) {
+              session.undoStack.shift();
+            }
+            return buildState(requestId, true, null);
+          }
+        } catch {   }
+      }
+    }
+    const targets = spec.kind === "multiLength"
+      ? spec.targets
+      : [{ cssProp: spec.cssProp, camelProp: spec.camelProp }];
+    for (const t of targets) {
+      ensureOriginalCSS(t.cssProp, t.camelProp);
+    }
+    const prevCSS = snapshotCSS(targets);
+    const prevTranslate = { ...session.translate };
+    const prevBorderRadius = session.borderRadius;
+    const prevAfter = session.afterLogical.has(prop) ? { had: true, value: session.afterLogical.get(prop) } : { had: false };
+    const prevLastProp = session.lastProp;
+    const prevLastValue = session.lastValue;
+    if (!session.beforeLogical.has(prop)) {
+      session.beforeLogical.set(prop, readBeforeForDiff(prop, spec));
+    }
+    if (spec.kind === "translate") {
+      if (spec.axis === "x") {
+        session.translate.x = resolved.num;
+        session.translate.xUnit = resolved.unit;
+      } else {
+        session.translate.y = resolved.num;
+        session.translate.yUnit = resolved.unit;
+      }
+      setInlineStyle(session.el, "transform", "transform", composeTransform(session.translate));
+    } else {
+      for (const t of targets) {
+        setInlineStyle(session.el, t.cssProp, t.camelProp, resolved.formatted);
+      }
+    }
+    if (prop === "borderRadius") {
+      session.borderRadius = resolved.formatted;
+    }
+    session.afterLogical.set(prop, resolved.formatted);
+    session.lastProp = prop;
+    session.lastValue = resolved.formatted;
+    session.undoStack.push({
+      kind: "inline",
+      prop,
+      cssSnapshots: prevCSS,
+      prevTranslate,
+      prevBorderRadius,
+      prevAfter,
+      prevLastProp,
+      prevLastValue,
+    });
+    if (session.undoStack.length > MAX_UNDO) {
+      session.undoStack.shift();
+    }
+    updateOverlaysWithPill(session.el, `${prop}: ${resolved.formatted}`, !session.panelDriven);
+    return buildState(requestId, true, null);
+  }
+  function nudge(cmd = {}) {
+    installTracking();
+    clearDetachedSession();
+    const requestId = cmd.requestId ?? null;
+    const prop = typeof cmd.property === "string" ? cmd.property.trim() : "";
+    if (!Object.prototype.hasOwnProperty.call(PROPERTY_SPECS, prop)) {
+      return buildState(requestId, false, `Property "${prop}" is not allowed.`);
+    }
+    const spec = PROPERTY_SPECS[prop];
+    const multiTargets = resolveMultiTargets(cmd);
+    if (multiTargets.length >= 2) {
+      const panelBridge = getPanelBridge();
+      if (panelBridge) {
+        if (!session || !session.panelDriven) {
+          lockElement(multiTargets[0].el, { openPanel: false });
+        }
+        const targets = spec.kind === "multiLength"
+          ? spec.targets
+          : [{ cssProp: spec.cssProp, camelProp: spec.camelProp }];
+        const prevBorderRadius = session.borderRadius;
+        const prevAfter = session.afterLogical.has(prop) ? { had: true, value: session.afterLogical.get(prop) } : { had: false };
+        const prevLastProp = session.lastProp;
+        const prevLastValue = session.lastValue;
+        let panelApplied = 0;
+        const inlineBatchItems = [];
+        let primaryFormatted = null;
+        let lastFormatted = null;
+        for (const item of multiTargets) {
+          const el = item.el;
+          const resolved = resolveValue(el, prop, spec, cmd);
+          if (!resolved.ok) continue;
+          let handledByPanel = false;
+          if (session.panelDriven) {
+            try {
+              const alreadyPicked = typeof panelBridge.currentElement === "function" && panelBridge.currentElement() === el;
+              const pickRes = alreadyPicked ? { ok: true } : panelBridge.pick(el, { openPanel: false });
+              if (pickRes && pickRes.ok) {
+                const panelRes = panelBridge.nudge(buildPanelNudgeSpec(prop, spec, resolved, cmd));
+                if (panelRes && panelRes.handled) {
+                  handledByPanel = true;
+                  if (panelRes.ok) {
+                    panelApplied += 1;
+                    lastFormatted = typeof panelRes.value === "string" && panelRes.value ? panelRes.value : resolved.formatted;
+                    if (el === session.el) primaryFormatted = lastFormatted;
+                  }
+                }
+              }
+            } catch {   }
+          }
+          if (!handledByPanel) {
+            for (const t of targets) {
+              ensureOriginalCSSFor(el, t.cssProp, t.camelProp);
+            }
+            const prevCSS = snapshotCSSFor(el, targets);
+            const prevTranslate = spec.kind === "translate" ? { ...getTranslateState(el) } : null;
+            if (el === session.el && !session.beforeLogical.has(prop)) {
+              session.beforeLogical.set(prop, readBeforeForDiff(prop, spec));
+            }
+            if (spec.kind === "translate") {
+              const curT = getTranslateState(el);
+              if (spec.axis === "x") {
+                curT.x = resolved.num;
+                curT.xUnit = resolved.unit;
+              } else {
+                curT.y = resolved.num;
+                curT.yUnit = resolved.unit;
+              }
+              setInlineStyle(el, "transform", "transform", composeTransform(curT));
+            } else {
+              for (const t of targets) {
+                setInlineStyle(el, t.cssProp, t.camelProp, resolved.formatted);
+              }
+            }
+            if (el === session.el) {
+              if (prop === "borderRadius") session.borderRadius = resolved.formatted;
+              primaryFormatted = resolved.formatted;
+            }
+            lastFormatted = resolved.formatted;
+            inlineBatchItems.push({ el, cssSnapshots: prevCSS, prevTranslate });
+          }
+        }
+        const totalApplied = panelApplied + inlineBatchItems.length;
+        if (totalApplied === 0) {
+          return buildState(requestId, false, "Could not apply adjustment to any matched elements.");
+        }
+        const displayFormatted = primaryFormatted ?? lastFormatted;
+        if (inlineBatchItems.length > 0) {
+          session.afterLogical.set(prop, displayFormatted);
+        }
+        session.lastProp = prop;
+        session.lastValue = displayFormatted;
+        if (panelApplied > 0 && inlineBatchItems.length > 0) {
+          session.undoStack.push({
+            kind: "mixed-batch",
+            count: panelApplied,
+            prop,
+            items: inlineBatchItems,
+            prevBorderRadius,
+            prevAfter,
+            prevLastProp,
+            prevLastValue,
+          });
+        } else if (panelApplied > 0) {
+          session.undoStack.push({
+            kind: "panel-batch",
+            count: panelApplied,
+            prop,
+            prevLastProp,
+            prevLastValue,
+          });
+        } else {
+          session.undoStack.push({
+            kind: "batch",
+            prop,
+            items: inlineBatchItems,
+            prevBorderRadius,
+            prevAfter,
+            prevLastProp,
+            prevLastValue,
+          });
+        }
+        if (session.undoStack.length > MAX_UNDO) session.undoStack.shift();
+        if (inlineBatchItems.length > 0) {
+          updateOverlaysWithPill(session.el, `${prop}: ${displayFormatted}`, !session.panelDriven);
+        }
+        return {
+          ...buildState(requestId, true, null),
+          selector: multiTargets.map((t) => t.selector).join(", "),
+          appliedCount: totalApplied,
+        };
+      }
+      return applyStandaloneBatchNudge(multiTargets, prop, spec, cmd, requestId);
+    }
+    if (multiTargets.length === 1) {
+      return applyNudgeToElement(multiTargets[0].el, prop, spec, cmd, requestId);
+    }
+    const explicitSelector = typeof cmd.selector === "string" && cmd.selector.trim() ? cmd.selector.trim() : null;
+    if (!session || explicitSelector) {
+      const { el, error } = resolveTargetElement(explicitSelector);
+      if (!el) return buildState(requestId, false, error);
+      return applyNudgeToElement(el, prop, spec, cmd, requestId);
+    }
+    return applyNudgeToElement(session.el, prop, spec, cmd, requestId);
+  }
+  function undo(cmd = {}) {
+    clearDetachedSession();
+    const requestId = cmd.requestId ?? null;
+    if (!session) return buildState(requestId, false, "No element is locked.");
+    if (session.undoStack.length === 0) return buildState(requestId, false, "Nothing to undo.");
+    const entry = session.undoStack.pop();
+    if (entry.kind === "panel") {
+      try { getPanelBridge()?.undo?.(); } catch {   }
+      session.lastProp = entry.prevLastProp;
+      session.lastValue = entry.prevLastValue;
+      return buildState(requestId, true, null);
+    }
+    if (entry.kind === "panel-batch") {
+      const bridge = getPanelBridge();
+      const count = Number.isInteger(entry.count) && entry.count > 0 ? entry.count : 1;
+      for (let i = 0; i < count; i++) {
+        try { bridge?.undo?.(); } catch {   }
+      }
+      session.lastProp = entry.prevLastProp;
+      session.lastValue = entry.prevLastValue;
+      return buildState(requestId, true, null);
+    }
+    if (entry.kind === "batch" || entry.kind === "mixed-batch") {
+      if (entry.kind === "mixed-batch") {
+        const bridge = getPanelBridge();
+        const count = Number.isInteger(entry.count) && entry.count > 0 ? entry.count : 1;
+        for (let i = 0; i < count; i++) {
+          try { bridge?.undo?.(); } catch {   }
+        }
+      }
+      for (const item of entry.items) {
+        if (isConnectedNode(item.el)) {
+          for (const snap of item.cssSnapshots) {
+            setInlineStyle(item.el, snap.cssProp, snap.camelProp, snap.value, snap.priority);
+          }
+        }
+        if (item.prevTranslate) {
+          if (item.el === session.el) session.translate = { ...item.prevTranslate };
+          else session.extraTranslates.set(item.el, { ...item.prevTranslate });
+        }
+      }
+      session.borderRadius = entry.prevBorderRadius;
+      if (entry.prevAfter.had) {
+        session.afterLogical.set(entry.prop, entry.prevAfter.value);
+      } else {
+        session.afterLogical.delete(entry.prop);
+      }
+      session.lastProp = entry.prevLastProp;
+      session.lastValue = entry.prevLastValue;
+    } else {
+      for (const snap of entry.cssSnapshots) {
+        setInlineStyle(session.el, snap.cssProp, snap.camelProp, snap.value, snap.priority);
+      }
+      session.translate = { ...entry.prevTranslate };
+      session.borderRadius = entry.prevBorderRadius;
+      if (entry.prevAfter.had) {
+        session.afterLogical.set(entry.prop, entry.prevAfter.value);
+      } else {
+        session.afterLogical.delete(entry.prop);
+      }
+      session.lastProp = entry.prevLastProp;
+      session.lastValue = entry.prevLastValue;
+    }
+    if (session.lastProp && session.lastValue) {
+      updateOverlaysWithPill(session.el, `${session.lastProp}: ${session.lastValue}`, !session.panelDriven);
+    } else {
+      if (!session.panelDriven) positionRing(session.el);
+      clearPillTimer();
+      if (pillEl?.style) {
+        pillEl.style.opacity = "0";
+        pillEl.style.display = "none";
+      }
+    }
+    return buildState(requestId, true, null);
+  }
+  function reset(cmd = {}) {
+    const requestId = cmd.requestId ?? null;
+    if (session) {
+      restoreOriginalStyles();
+      if (session.panelDriven) {
+        try { getPanelBridge()?.reset?.(); } catch {   }
+      }
+      session = null;
+    }
+    removeOverlays();
+    return buildState(requestId, true, null);
+  }
+  function diff(cmd = {}) {
+    clearDetachedSession();
+    const requestId = cmd.requestId ?? null;
+    if (!session) return buildDiff(requestId, false, "No element is locked.");
+    return buildDiff(requestId, true, null);
+  }
+  function cleanup() {
+    if (session) {
+      if (hasOriginalInlineEdits()) {
+        restoreOriginalStyles();
+      }
+      session = null;
+    }
+    removeOverlays();
+    uninstallTracking();
+    lastPoint = null;
+    lastHoverEl = null;
+    lastContentSelector = null;
+  }
+  function probePointer() {
+    clearDetachedSession();
+    const el = session?.el || (lastPoint ? elementAtPoint(lastPoint.x, lastPoint.y) : null) || lastHoverEl;
+    if (!el || !isConnectedNode(el) || !isLockable(el)) return null;
+    return emitPointerSource(el, true) || describePointerSource(el);
+  }
+  function applySetControlToElement(el, panelBridge, id, cmd, requestId, { recordUndo = true } = {}) {
+    if (el && (!session || session.el !== el)) {
+      lockElement(el, { openPanel: false });
+    } else if (el && session?.panelDriven && typeof panelBridge.currentElement === "function" && panelBridge.currentElement() !== el) {
+      try { panelBridge.pick(el, { openPanel: false }); } catch {   }
+    }
+    let res;
+    try {
+      res = panelBridge.setControl(id, cmd.value);
+    } catch (err) {
+      return buildState(requestId, false, err?.message || "Panel setControl failed.");
+    }
+    if (!res || !res.handled || !res.ok) {
+      return buildState(requestId, false, res?.error || `Control "${id}" could not be updated.`);
+    }
+    const valStr = typeof res.value === "string" ? res.value : String(cmd.value);
+    if (session) {
+      const prevLastProp = session.lastProp;
+      const prevLastValue = session.lastValue;
+      session.lastProp = id;
+      session.lastValue = valStr;
+      if (recordUndo) {
+        session.undoStack.push({
+          kind: "panel",
+          prop: id,
+          prevLastProp,
+          prevLastValue,
+        });
+        if (session.undoStack.length > MAX_UNDO) {
+          session.undoStack.shift();
+        }
+      }
+    }
+    const state = buildState(requestId, true, null);
+    return {
+      ...state,
+      panelDriven: true,
+      lastProp: id,
+      lastValue: valStr,
+      computedValue: state.computedValue || valStr,
+      changesCount: typeof res.changesCount === "number" ? res.changesCount : state.changesCount,
+    };
+  }
+  function setControl(cmd = {}) {
+    installTracking();
+    clearDetachedSession();
+    const requestId = cmd.requestId ?? null;
+    const panelBridge = getPanelBridge();
+    if (!panelBridge || typeof panelBridge.setControl !== "function") {
+      return buildState(requestId, false, "FloatPrompt panel is not mounted on this page.");
+    }
+    const id = typeof cmd.id === "string" ? cmd.id.trim() : (typeof cmd.property === "string" ? cmd.property.trim() : "");
+    if (!id || id.length > 64) {
+      return buildState(requestId, false, "Missing control id.");
+    }
+    if (cmd.value === undefined || cmd.value === null) {
+      return buildState(requestId, false, `Missing value for control "${id}".`);
+    }
+    const multiTargets = resolveMultiTargets(cmd);
+    if (multiTargets.length >= 2) {
+      if (!session || !session.panelDriven) {
+        lockElement(multiTargets[0].el, { openPanel: false });
+      }
+      let lastRes = null;
+      let applied = 0;
+      const prevLastProp = session?.lastProp ?? null;
+      const prevLastValue = session?.lastValue ?? null;
+      for (const item of multiTargets) {
+        try {
+          const alreadyPicked = typeof panelBridge.currentElement === "function" && panelBridge.currentElement() === item.el;
+          if (!alreadyPicked) {
+            const pickRes = panelBridge.pick(item.el, { openPanel: false });
+            if (!pickRes || !pickRes.ok) continue;
+          }
+        } catch { continue; }
+        const single = applySetControlToElement(null, panelBridge, id, cmd, requestId, { recordUndo: false });
+        if (single.ok) {
+          applied += 1;
+          lastRes = single;
+        }
+      }
+      if (applied === 0 || !lastRes) {
+        return buildState(requestId, false, `Could not apply "${id}" to any matched elements.`);
+      }
+      if (session) {
+        session.undoStack.push({
+          kind: "panel-batch",
+          count: applied,
+          prop: id,
+          prevLastProp,
+          prevLastValue,
+        });
+        if (session.undoStack.length > MAX_UNDO) session.undoStack.shift();
+      }
+      return {
+        ...lastRes,
+        undoDepth: session ? session.undoStack.length : lastRes.undoDepth,
+        selector: multiTargets.map((t) => t.selector).join(", "),
+        appliedCount: applied,
+      };
+    }
+    if (multiTargets.length === 1) {
+      return applySetControlToElement(multiTargets[0].el, panelBridge, id, cmd, requestId);
+    }
+    const explicitSelector = typeof cmd.selector === "string" && cmd.selector.trim() ? cmd.selector.trim() : null;
+    if (explicitSelector) {
+      const { el, error } = resolveTargetElement(explicitSelector);
+      if (!el) return buildState(requestId, false, error);
+      return applySetControlToElement(el, panelBridge, id, cmd, requestId);
+    }
+    return applySetControlToElement(null, panelBridge, id, cmd, requestId);
+  }
+  function addControl(cmd = {}) {
+    installTracking();
+    clearDetachedSession();
+    const requestId = cmd.requestId ?? null;
+    const panelBridge = getPanelBridge();
+    if (!panelBridge || typeof panelBridge.addControl !== "function") {
+      return buildState(requestId, false, "FloatPrompt panel is not mounted on this page.");
+    }
+    const controlType = typeof cmd.controlType === "string"
+      ? cmd.controlType.trim()
+      : (typeof cmd.type === "string" ? cmd.type.trim() : "");
+    if (!controlType) {
+      return buildState(requestId, false, "Missing control type.");
+    }
+    const spec = {
+      type: controlType,
+      ...(typeof cmd.id === "string" && cmd.id.trim() ? { id: cmd.id.trim() } : {}),
+      ...(typeof cmd.label === "string" && cmd.label.trim() ? { label: cmd.label.trim() } : {}),
+      ...(typeof cmd.selector === "string" && cmd.selector.trim() ? { selector: cmd.selector.trim() } : {}),
+      ...(typeof cmd.property === "string" && cmd.property.trim() ? { property: cmd.property.trim() } : {}),
+      ...(typeof cmd.group === "string" && cmd.group.trim() ? { group: cmd.group.trim() } : {}),
+      ...(cmd.value !== undefined && cmd.value !== null ? { value: cmd.value } : {}),
+      ...(typeof cmd.min === "number" && Number.isFinite(cmd.min) ? { min: cmd.min } : {}),
+      ...(typeof cmd.max === "number" && Number.isFinite(cmd.max) ? { max: cmd.max } : {}),
+      ...(typeof cmd.step === "number" && Number.isFinite(cmd.step) ? { step: cmd.step } : {}),
+      ...(typeof cmd.unit === "string" ? { unit: cmd.unit.trim() } : {}),
+      ...(Array.isArray(cmd.options) ? { options: cmd.options } : {}),
+    };
+    let res;
+    try {
+      res = panelBridge.addControl(spec);
+    } catch (err) {
+      return buildState(requestId, false, err?.message || "Panel addControl failed.");
+    }
+    if (!res || !res.handled || !res.ok) {
+      return buildState(requestId, false, res?.error || "Could not add control to FloatPrompt panel.");
+    }
+    const id = typeof res.id === "string" && res.id ? res.id : (spec.id || spec.property || controlType);
+    const valStr = typeof res.value === "string" ? res.value : (spec.value !== undefined ? String(spec.value) : "");
+    const state = buildState(requestId, true, null);
+    return {
+      ...state,
+      panelDriven: true,
+      selector: spec.selector || state.selector,
+      lastProp: id,
+      lastValue: valStr,
+      computedValue: valStr || state.computedValue,
+      changesCount: typeof res.changesCount === "number" ? res.changesCount : state.changesCount,
+    };
+  }
+  function panelControl(cmd = {}) {
+    const requestId = cmd.requestId ?? null;
+    const panelBridge = getPanelBridge();
+    if (!panelBridge) return buildState(requestId, false, "FloatPrompt panel is not mounted on this page.");
+    const mode = typeof cmd.mode === "string" ? cmd.mode.trim() : "";
+    let ok = false;
+    try {
+      if (mode === "collapse") ok = Boolean(panelBridge.setOpen?.(false));
+      else if (mode === "expand") ok = Boolean(panelBridge.setOpen?.(true));
+      else if (mode === "exitTarget") {
+        ok = Boolean(panelBridge.setPicking?.(false));
+        if (session) {
+          if (hasOriginalInlineEdits()) restoreOriginalStyles();
+          session = null;
+        }
+        removeOverlays();
+      }
+      else if (mode === "enterTarget") ok = Boolean(panelBridge.setPicking?.(true));
+      else return buildState(requestId, false, `Unknown panel control mode "${mode}".`);
+    } catch (err) {
+      return buildState(requestId, false, err?.message || "Panel control failed.");
+    }
+    return buildState(requestId, ok, ok ? null : "Panel control unavailable.");
+  }
+  globalThis.FloatPromptLiveDial = Object.freeze({
+    lock,
+    nudge,
+    undo,
+    reset,
+    diff,
+    setControl,
+    addControl,
+    panelControl,
+    notePointer,
+    clearPointer,
+    probePointer,
+    startTracking: installTracking,
+    cleanup,
+    ALLOWED_PROPERTIES: Object.freeze(Object.keys(PROPERTY_SPECS)),
+    MAX_UNDO,
+  });
 })();
 (() => {
   if (globalThis.FloatPromptIndicator) return;
@@ -1737,16 +4930,16 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
       fp.classList.toggle("open", open);
     }
     const m = { phase: 0, speed: 0, amp: 0, target: 0 }, reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    const gBob = $(".g-bob"), gBody = $(".g-body");
     let raf = 0, last = 0;
     function tick(now) {
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
       const target = reduce.matches ? 0 : m.target, blend = 1 - Math.exp(-(3 / (target > m.amp ? 0.45 : 0.9)) * dt);
       m.speed += (target - m.speed) * blend; m.amp += (target - m.amp) * blend;
-      const bob = $(".g-bob"), body = $(".g-body");
-      if (target === 0 && m.amp < 0.002) { m.amp = 0; m.speed = 0; bob.removeAttribute("transform"); body.setAttribute("d", MARK); raf = 0; last = 0; return; }
+      if (target === 0 && m.amp < 0.002) { m.amp = 0; m.speed = 0; gBob?.removeAttribute("transform"); gBody?.setAttribute("d", MARK); raf = 0; last = 0; return; }
       m.phase += m.speed * dt;
       const f = frame(m.phase, m.amp);
-      bob.setAttribute("transform", `translate(0 ${f3(f.bob * 6)})`); body.setAttribute("d", f.d);
+      gBob?.setAttribute("transform", `translate(0 ${f3(f.bob * 6)})`); gBody?.setAttribute("d", f.d);
       raf = requestAnimationFrame(tick);
     }
     const setMoving = (on) => { m.target = on ? 1 : 0; if (!raf && (on || m.amp > 0)) raf = requestAnimationFrame(tick); };
@@ -1768,7 +4961,7 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
     fp.addEventListener("pointerdown", (event) => {
       if (event.target.closest("a")) return;
       drag = { id: event.pointerId, start: { x: event.clientX, y: event.clientY }, from: { ...pos }, moved: false, samples: [] };
-      fp.setPointerCapture(event.pointerId);
+      try { fp.setPointerCapture(event.pointerId); } catch {   }
     });
     fp.addEventListener("pointermove", (event) => {
       if (!drag || event.pointerId !== drag.id) return;
@@ -1802,14 +4995,21 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
     fp.addEventListener("pointercancel", finish);
     box.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open = !open; layout(); } });
     const onKey = (event) => { if (event.key === "Escape" && open) { open = false; layout(); } };
-    const onResize = () => { if (state && state !== "hidden") instantly(() => place(cornerPoint())); };
+    let resizeRaf = 0;
+    const onResize = () => {
+      if (!state || state === "hidden" || resizeRaf) return;
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        if (state && state !== "hidden") instantly(() => place(cornerPoint()));
+      });
+    };
     document.addEventListener("keydown", onKey);
     addEventListener("resize", onResize);
     (document.body || document.documentElement).appendChild(host);
     return {
       set,
       get state() { return state; },
-      destroy() { cancelAnimationFrame(raf); document.removeEventListener("keydown", onKey); removeEventListener("resize", onResize); host.remove(); },
+      destroy() { cancelAnimationFrame(raf); if (resizeRaf) cancelAnimationFrame(resizeRaf); document.removeEventListener("keydown", onKey); removeEventListener("resize", onResize); host.remove(); },
     };
   }
   globalThis.FloatPromptIndicator = Object.freeze({ create, STATES: Object.keys(STATES) });
@@ -1858,17 +5058,51 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
     return !ua || (/mac/i.test(ua) && !/iphone|ipad|ipod|android/i.test(ua));
   })();
   const viaPackage = globalThis.__FLOATPROMPT_VIA_PACKAGE__ === true || globalThis.__FLOATPROMPT_PACKAGE__ === true;
+  const viaExtension = globalThis.__FLOATPROMPT_EXTENSION__ === true;
   const httpOrigin = !globalThis.location?.protocol || /^https?:$/.test(globalThis.location.protocol);
   const MAX_UNSEEN_ATTEMPTS = 1;
-  let ws = null, linked = false, everConnected = false, appQuitting = false;
-  let blockedBySecurity = false, unseenAttempts = 0;
+  let ws = null, linked = false, everConnected = false, appQuitting = false, currentPhase = null;
+  let blockedBySecurity = false, unseenAttempts = 0, agentSessionActive = false;
   const pageId = C.uuid();
-  try { everConnected = localStorage.getItem("floatprompt:app-seen") === "1"; } catch {   }
+  if (!viaExtension) {
+    try { everConnected = localStorage.getItem("floatprompt:app-seen") === "1"; } catch {   }
+  }
+  function notifyExtensionStatus(phase = currentPhase) {
+    if (!viaExtension) return;
+    const sendMsg = globalThis.chrome?.runtime?.sendMessage;
+    if (typeof sendMsg !== "function") return;
+    try {
+      const result = sendMsg({
+        type: "floatprompt:bridge-status",
+        linked,
+        state: indicatorState,
+        phase: typeof phase === "string" ? phase : null,
+      });
+      if (result && typeof result.catch === "function") result.catch(() => {});
+    } catch {   }
+  }
   const canConnect = () => isMacOS && httpOrigin && !blockedBySecurity;
   function send(type, payload = {}, sessionId = capture?.sessionId, redacted = false) {
     if (!ws || ws.readyState !== 1) return false;
     try { ws.send(JSON.stringify({ v: 1, type, ...(sessionId ? { sessionId } : {}), payload: redacted ? payload : redactURLs(payload) })); return true; }
     catch { return false; }
+  }
+  function sendBounded(type, payload = {}, sessionId = capture?.sessionId, { alreadyRedacted = false } = {}) {
+    if (!ws || ws.readyState !== 1) return { sent: false, oversized: false };
+    try {
+      const clean = alreadyRedacted ? payload : redactURLs(payload);
+      const raw = JSON.stringify({ v: 1, type, ...(sessionId ? { sessionId } : {}), payload: clean });
+      if (oversized(raw)) return { sent: false, oversized: true };
+      ws.send(raw);
+      return { sent: true, oversized: false };
+    } catch {
+      return { sent: false, oversized: false };
+    }
+  }
+  function startLiveValidationBridge() {
+    globalThis.FloatPromptForms?.watchLiveValidation?.((msg) => {
+      if (linked && msg) send("agent.form.validation", { message: C.max(msg, 160) }, null, true);
+    });
   }
   function hello() {
     send("hello", { capabilities: [], version: BUILD, build: BUILD, page: true, pageId, url: location.href, origin: location.origin,
@@ -1879,32 +5113,53 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
     if (!manual && !everConnected && unseenAttempts >= MAX_UNSEEN_ATTEMPTS) return;
     if (!everConnected) unseenAttempts++;
     appQuitting = false;
-    try { ws = new WebSocket(URL_); } catch (error) {
+    let socket;
+    try { socket = new WebSocket(URL_); } catch (error) {
       if (error?.name === "SecurityError") { blockedBySecurity = true; return; }
       ws = null;
       return;
     }
-    ws.addEventListener("open", () => { linked = true; unseenAttempts = 0; appQuitting = false; hello(); });
-    ws.addEventListener("message", (event) => { let message; try { message = JSON.parse(event.data); } catch { return; } void handle(message); });
-    ws.addEventListener("close", () => {
-      linked = false; ws = null;
-      if (capture) void stopCapture("disconnected", false);
+    ws = socket;
+    socket.addEventListener("open", () => { if (ws !== socket) return; linked = true; unseenAttempts = 0; appQuitting = false; hello(); });
+    socket.addEventListener("message", (event) => { if (ws !== socket) return; let message; try { message = JSON.parse(event.data); } catch { return; } void handle(message); });
+    socket.addEventListener("close", () => {
+      if (ws !== socket) return;
+      linked = false; ws = null; currentPhase = null;
+      agentSessionActive = false;
+      stopPanelStateBridge();
+      globalThis.FloatPromptForms?.stopLiveValidation?.();
+      globalThis.FloatPromptLiveDial?.cleanup?.();
+      if (capture) void enqueueLifecycle(() => stopCapture("disconnected", false));
       setIndicatorState(everConnected ? "off" : "missing");
+      notifyExtensionStatus("disconnected");
     });
-    ws.addEventListener("error", () => {});
+    socket.addEventListener("error", () => {});
   }
   function reconnect() {
     blockedBySecurity = false;
     appQuitting = false;
     unseenAttempts = 0;
+    if (linked && ws && ws.readyState === 1) {
+      hello();
+      notifyExtensionStatus();
+      return;
+    }
     connect({ manual: true });
   }
   const onVisibility = () => {
-    if (!document.hidden && !ws) {
+    if (document.hidden) {
+      globalThis.FloatPromptForms?.stopLiveValidation?.();
+      if (linked) hello();
+      return;
+    }
+    if (!ws) {
       if (everConnected && canConnect()) connect();
       return;
     }
-    if (linked) hello();
+    if (linked) {
+      hello();
+      if (agentSessionActive) startLiveValidationBridge();
+    }
   };
   const onFocus = () => {
     if (!ws) {
@@ -1913,11 +5168,21 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
     }
     if (linked) hello();
   };
+  const onBlur = () => {
+    if (linked) hello();
+  };
   document.addEventListener("visibilitychange", onVisibility);
   globalThis.addEventListener?.("focus", onFocus);
+  globalThis.addEventListener?.("blur", onBlur);
   let capture = null, token = 0, inkView = false;
+  let lifecycleTail = Promise.resolve();
   const pendingShots = new Map();
   const lifecycle = () => ++token;
+  function enqueueLifecycle(fn) {
+    const run = lifecycleTail.then(fn, fn);
+    lifecycleTail = run.catch(() => {});
+    return run;
+  }
   async function contentClock(sessionId) { const r = await toContent({ action: "clock", sessionId }); return Number.isFinite(r?.browserTimeMs) ? r.browserTimeMs : performance.timeOrigin + performance.now(); }
   async function prepare(message) {
     const sessionId = message.sessionId;
@@ -1926,44 +5191,91 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
     const pageErrors = { id: C.uuid(), tokens: Array.from({ length: PAGE_ERROR_TOKENS }, () => C.uuid()) };
     try { globalThis.FloatPromptPageErrors?.(pageErrors.id, pageErrors.tokens); } catch {   }
     const hidden = document.hidden === true;
-    capture = { sessionId, started: false, hidden };
+    const session = { sessionId, started: false, hidden, stopping: false, stopPromise: null };
+    capture = session;
     if (hidden) {
       send("capture.ready", { tabId: null, windowId: null, pageAvailable: false, url: "", title: "",
         browserTimeMs: performance.timeOrigin + performance.now(), nativeSentAtMs: message.payload?.nativeSentAtMs }, sessionId);
       return;
     }
     const reply = await toContent({ action: "prepare", sessionId, lifecycleToken: lifecycle(), pageErrors });
+    if (capture !== session) return;
     if (!Number.isFinite(reply?.browserTimeMs)) throw new Error(C.max(reply?.error || "The page did not provide its prepared capture clock.", 300));
     send("capture.ready", { tabId: null, windowId: null, url: location.href, title: C.max(document.title || location.host, 200),
       browserTimeMs: reply.browserTimeMs, nativeSentAtMs: message.payload?.nativeSentAtMs }, sessionId);
   }
   async function start(message) {
-    if (!capture || capture.sessionId !== message.sessionId) throw new Error("Browser capture was not prepared for this session.");
-    if (capture.started) return;
-    if (capture.hidden || document.hidden === true) { capture.hidden = true; capture.started = true; return; }
+    const session = capture;
+    if (!session || session.sessionId !== message.sessionId) throw new Error("Browser capture was not prepared for this session.");
+    if (session.started) return;
+    if (session.hidden || document.hidden === true) { session.hidden = true; session.started = true; return; }
     const p = message.payload || {}, late = Number.isFinite(p.sessionClockOffsetMs) ? p.sessionClockOffsetMs : null;
-    const reply = await toContent({ action: "start", sessionId: capture.sessionId, audioStartEpochMs: p.audioStartEpochMs,
+    const reply = await toContent({ action: "start", sessionId: session.sessionId, audioStartEpochMs: p.audioStartEpochMs,
       clockUncertaintyMs: p.clockUncertaintyMs, includeImages: p.includeImages === true, lifecycleToken: lifecycle(), ...(late !== null ? { clockOffsetMs: late } : {}),
       ...(p.pointed === false ? { pointed: false } : {}),
       ...(p.quiet === true ? { quiet: true } : {}) });
+    if (capture !== session) return;
     if (reply?.started !== true) throw new Error(C.max(reply?.error || "The page did not start browser capture.", 300));
-    capture.started = true;
+    session.started = true;
   }
   async function clock(message) {
-    if (!capture || capture.sessionId !== message.sessionId) throw new Error("Browser capture was not prepared for this clock check.");
-    send("capture.clock", { browserTimeMs: await contentClock(capture.sessionId), nativeSentAtMs: message.payload?.nativeSentAtMs }, capture.sessionId);
+    const session = capture;
+    if (!session || (message.sessionId && session.sessionId !== message.sessionId)) return;
+    const browserTimeMs = await contentClock(session.sessionId);
+    if (capture !== session) return;
+    send("capture.clock", { browserTimeMs, nativeSentAtMs: message.payload?.nativeSentAtMs }, session.sessionId);
   }
   async function stopCapture(reason = "stop", acknowledge = true) {
     const session = capture;
-    if (!session || session.stopping) return;
+    if (!session) return;
+    if (session.stopPromise) return session.stopPromise;
     session.stopping = true; inkView = false; pendingShots.clear();
-    const at = await contentClock(session.sessionId);
-    await toContent({ action: "stop", sessionId: session.sessionId, lifecycleToken: lifecycle(), terminal: true });
-    if (capture === session) capture = null;
-    if (acknowledge) send("capture.stopped", { reason, browserTimeMs: at }, session.sessionId);
+    const promise = (async () => {
+      const at = await contentClock(session.sessionId);
+      await toContent({ action: "stop", sessionId: session.sessionId, lifecycleToken: lifecycle(), terminal: true });
+      if (capture === session) capture = null;
+      if (!agentSessionActive) {
+        globalThis.FloatPromptLiveDial?.clearPointer?.();
+      }
+      if (acknowledge) send("capture.stopped", { reason, browserTimeMs: at }, session.sessionId);
+    })();
+    session.stopPromise = promise;
+    return promise;
   }
   function captureError(error, sessionId, code = "capture") {
     send("capture.error", { code, message: C.max(error?.message || error, 500) }, sessionId);
+  }
+  let unsubPanelState = null;
+  let onPanelBridgeReady = null;
+  function stopPanelStateBridge() {
+    try { unsubPanelState?.(); } catch {   }
+    unsubPanelState = null;
+    if (onPanelBridgeReady) {
+      try { globalThis.removeEventListener?.("floatprompt:panel-bridge-ready", onPanelBridgeReady); } catch {   }
+      onPanelBridgeReady = null;
+    }
+  }
+  function pushPanelSnapshot(snap) {
+    if (!linked || !snap) return;
+    try {
+      sendBounded("agent.panel.state", snap, null);
+    } catch {   }
+  }
+  function startPanelStateBridge() {
+    stopPanelStateBridge();
+    const attach = () => {
+      try { unsubPanelState?.(); } catch {   }
+      unsubPanelState = null;
+      const pb = globalThis.__floatpromptPanelBridge;
+      if (!pb || typeof pb.snapshot !== "function") return;
+      pushPanelSnapshot(pb.snapshot());
+      if (typeof pb.subscribe === "function") {
+        unsubPanelState = pb.subscribe(pushPanelSnapshot);
+      }
+    };
+    attach();
+    onPanelBridgeReady = () => attach();
+    try { globalThis.addEventListener?.("floatprompt:panel-bridge-ready", onPanelBridgeReady); } catch {   }
   }
   let lastHint = -Infinity;
   async function handle(message) {
@@ -1973,34 +5285,51 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
       const phase = message.payload?.phase;
       if (phase === "quitting") {
         appQuitting = true;
-        if (capture) await stopCapture("disconnected", false);
+        currentPhase = "quitting";
+        agentSessionActive = false;
+        stopPanelStateBridge();
+        globalThis.FloatPromptForms?.stopLiveValidation?.();
+        globalThis.FloatPromptLiveDial?.cleanup?.();
+        if (capture) await enqueueLifecycle(() => stopCapture("disconnected", false));
         setIndicatorState("off");
+        notifyExtensionStatus("quitting");
         return;
       }
       if (typeof phase === "string") {
+        currentPhase = phase;
         if (!everConnected) {
           everConnected = true;
-          try { localStorage.setItem("floatprompt:app-seen", "1"); } catch {   }
+          if (!viaExtension) {
+            try { localStorage.setItem("floatprompt:app-seen", "1"); } catch {   }
+          }
           if (booted && document.body && !delegate && !ownIndicator && shouldMountOwnIndicator()) mountOwnIndicator();
         }
         setIndicatorState(phase === "helper" ? "hidden" : phase === "recording" || phase === "starting" ? "recording" : "connected");
+        notifyExtensionStatus(phase);
       }
       if (capture?.started && phase === "recording" && message.payload?.speech === true && performance.now() - lastHint >= 400) {
         lastHint = performance.now(); void toContent({ action: "speech", sessionId: capture.sessionId });
       }
-      if (["error", "disconnected"].includes(phase) && capture) await stopCapture(phase);
+      if (["error", "disconnected"].includes(phase) && capture) await enqueueLifecycle(() => stopCapture(phase));
       return;
     }
     if (message.type !== "command") return;
     const action = message.payload?.action;
-    if (action !== "prepare" && message.sessionId && capture && message.sessionId !== capture.sessionId) return;
+    const isLifecycleAction = action === "prepare" || action === "start" || action === "clock" || action === "stop" || action === "cancel";
+    if (!isLifecycleAction && message.sessionId && capture && message.sessionId !== capture.sessionId) return;
     try {
       switch (action) {
-        case "prepare": await prepare(message); break;
-        case "clock": await clock(message); break;
-        case "start": await start(message); break;
-        case "stop": await stopCapture("stop"); break;
-        case "cancel": await stopCapture("cancel"); break;
+        case "prepare": await enqueueLifecycle(() => prepare(message)); break;
+        case "clock": await enqueueLifecycle(() => clock(message)); break;
+        case "start": await enqueueLifecycle(() => start(message)); break;
+        case "stop": await enqueueLifecycle(() => {
+          if (message.sessionId && capture && message.sessionId !== capture.sessionId) return;
+          return stopCapture("stop");
+        }); break;
+        case "cancel": await enqueueLifecycle(() => {
+          if (message.sessionId && capture && message.sessionId !== capture.sessionId) return;
+          return stopCapture("cancel");
+        }); break;
         case "getState": hello(); break;
         case "ink-view": {
           inkView = message.payload?.on === true && Boolean(capture?.started);
@@ -2026,11 +5355,92 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
             diskFull: p.diskFull === true });
           break;
         }
+        case "agent.session.start": {
+          agentSessionActive = true;
+          globalThis.FloatPromptLiveDial?.startTracking?.((info) => {
+            if (!linked || !info) return;
+            try {
+              sendBounded("agent.pointer.source", info, null);
+            } catch {   }
+          });
+          globalThis.FloatPromptLiveDial?.probePointer?.();
+          startPanelStateBridge();
+          startLiveValidationBridge();
+          break;
+        }
+        case "agent.session.stop": {
+          agentSessionActive = false;
+          stopPanelStateBridge();
+          globalThis.FloatPromptForms?.stopLiveValidation?.();
+          globalThis.FloatPromptLiveDial?.cleanup?.();
+          break;
+        }
+        case "agent.dial.lock":
+        case "agent.dial.nudge":
+        case "agent.dial.undo":
+        case "agent.dial.reset":
+        case "agent.dial.setControl":
+        case "agent.dial.addControl":
+        case "agent.dial.panelControl":
+        case "agent.dial.diff": {
+          const dial = globalThis.FloatPromptLiveDial;
+          const method = action.slice("agent.dial.".length);
+          const replyType = action === "agent.dial.diff" ? "agent.dial.diff" : "agent.dial.state";
+          const fn = dial?.[method];
+          if (typeof fn !== "function") break;
+          const payload = message.payload || {};
+          const fallbackReqId = payload.requestId ?? null;
+          try {
+            const rawResult = fn(payload);
+            const outcome = sendBounded(replyType, rawResult, message.sessionId || null);
+            if (outcome.oversized) {
+              const compact = action === "agent.dial.diff"
+                ? { requestId: rawResult?.requestId ?? fallbackReqId, ok: false, changes: [], error: "response-too-large" }
+                : { requestId: rawResult?.requestId ?? fallbackReqId, ok: false, error: "response-too-large" };
+              send(replyType, compact, message.sessionId || null, true);
+            }
+          } catch (err) {
+            const errMsg = C.max(err?.message || err || "Live dial error.", 300);
+            const compact = action === "agent.dial.diff"
+              ? { requestId: fallbackReqId, ok: false, changes: [], error: errMsg }
+              : { requestId: fallbackReqId, ok: false, error: errMsg };
+            send(replyType, compact, message.sessionId || null, true);
+          }
+          break;
+        }
+        case "agent.form.scan": {
+          const forms = globalThis.FloatPromptForms;
+          if (!forms?.scan) break;
+          const reqId = message.payload?.requestId ?? null;
+          try {
+            const outcome = sendBounded("agent.form.inventory", forms.scan(), message.sessionId || null);
+            if (outcome.oversized) {
+              send("agent.form.inventory", { requestId: reqId, ok: false, error: "response-too-large" }, message.sessionId || null, true);
+            }
+          } catch (err) {
+            send("agent.form.inventory", { requestId: reqId, ok: false, error: C.max(err?.message || err || "Form scan failed.", 300) }, message.sessionId || null, true);
+          }
+          break;
+        }
+        case "agent.form.act": {
+          const forms = globalThis.FloatPromptForms;
+          if (!forms?.act) break;
+          const reqId = message.payload?.requestId ?? null;
+          try {
+            const outcome = sendBounded("agent.form.receipt", await forms.act(message.payload || {}), message.sessionId || null);
+            if (outcome.oversized) {
+              send("agent.form.receipt", { requestId: reqId, ok: false, error: "response-too-large" }, message.sessionId || null, true);
+            }
+          } catch (err) {
+            send("agent.form.receipt", { requestId: reqId, ok: false, error: C.max(err?.message || err || "Form action failed.", 300) }, message.sessionId || null, true);
+          }
+          break;
+        }
         default: break;
       }
     } catch (error) {
       captureError(error, message.sessionId);
-      await stopCapture("error");
+      await enqueueLifecycle(() => stopCapture("error"));
     }
   }
   const placement = () => ({ devicePixelRatio, visualScale: globalThis.visualViewport?.scale ?? 1 });
@@ -2038,7 +5448,7 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
     if (!message || message.to !== "background" || !capture || message.sessionId !== capture.sessionId) return { received: false };
     if (message.type === "capture.error") {
       captureError(new Error(C.max(message.payload?.message || "Browser capture became unavailable.", 500)), capture.sessionId, C.max(message.payload?.code || "browser-channel", 80));
-      void stopCapture("error");
+      void enqueueLifecycle(() => stopCapture("error"));
       return { received: true };
     }
     if (message.type === "page.view") {
@@ -2053,18 +5463,26 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
     }
     if (message.type === "capture.event" && message.payload && typeof message.payload.kind === "string") {
       let payload = { ...message.payload, frameId: 0, tabId: null };
-      if (Number.isFinite(payload.x) && Number.isFinite(payload.y)) payload = { ...payload, clientX: payload.x, clientY: payload.y, ...placement() };
-      let safe = redactURLs(payload), json = JSON.stringify(safe);
-      if (oversized(json)) {
-        const { visualCandidates, ...rest } = payload;
-        safe = redactURLs(rest.target && typeof rest.target === "object" ? { ...rest, target: { ...rest.target, ancestors: [] } } : rest);
-        if (oversized(JSON.stringify(safe))) {
-          captureError(new Error("Browser capture stopped because an event exceeded its size limit. Some browser evidence may be incomplete."), capture.sessionId, "browser-event-too-large");
-          void stopCapture("error");
-          return { received: false, error: "event-too-large" };
+      if (Number.isFinite(payload.x) && Number.isFinite(payload.y)) {
+        payload = { ...payload, clientX: payload.x, clientY: payload.y, ...placement() };
+        if (payload.kind === "hover" || payload.kind === "pin") {
+          try { globalThis.FloatPromptLiveDial?.notePointer?.(payload.x, payload.y, payload.target?.selector); } catch {   }
         }
       }
-      return { received: send("capture.event", safe, capture.sessionId, true) };
+      const safe = redactURLs(payload);
+      const first = sendBounded("capture.event", safe, capture.sessionId, { alreadyRedacted: true });
+      if (!first.oversized) return { received: first.sent };
+      const { visualCandidates, ...rest } = safe;
+      const trimmed = rest.target && typeof rest.target === "object"
+        ? { ...rest, target: { ...rest.target, ancestors: [] } }
+        : rest;
+      const second = sendBounded("capture.event", trimmed, capture.sessionId, { alreadyRedacted: true });
+      if (second.oversized) {
+        captureError(new Error("Browser capture stopped because an event exceeded its size limit. Some browser evidence may be incomplete."), capture.sessionId, "browser-event-too-large");
+        void enqueueLifecycle(() => stopCapture("error"));
+        return { received: false, error: "event-too-large" };
+      }
+      return { received: second.sent };
     }
     return { received: false };
   }
@@ -2099,10 +5517,22 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
       if (booted && document.body && shouldMountOwnIndicator()) mountOwnIndicator();
     };
   }
+  const HANDOFF_SLOT = Symbol.for("floatprompt.handoff");
+  const handoff = (() => {
+    const slot = globalThis[HANDOFF_SLOT];
+    if (!slot || typeof slot !== "object") return null;
+    try { delete globalThis[HANDOFF_SLOT]; } catch {   }
+    return slot;
+  })();
   function boot() {
     booted = true;
     const pre = globalThis.__floatpromptIndicator;
-    if (!delegate && pre && typeof pre.set === "function") delegate = pre;
+    if (!delegate && pre && typeof pre.set === "function") {
+      delegate = pre;
+      if (handoff?.restoredIndicator) {
+        try { delete globalThis.__floatpromptIndicator; } catch {   }
+      }
+    }
     if (delegate) {
       try { delegate.set(indicatorState); } catch {   }
     } else if (shouldMountOwnIndicator()) {
@@ -2136,19 +5566,10 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
       return null;
     }
   }
-  globalThis.__floatpromptTeardown = () => {
-    document.removeEventListener?.("visibilitychange", onVisibility);
-    globalThis.removeEventListener?.("focus", onFocus);
-    try { ws?.close?.(); } catch {   }
-    ws = null; linked = false;
-    unmountOwnIndicator();
-    delete globalThis.FloatPromptPageBridge;
-    delete globalThis.FloatPromptIndicator;
-    delete globalThis.FloatPromptCore;
-    delete globalThis.__floatpromptClient;
-    delete globalThis.__FLOATPROMPT_VIA_PACKAGE__;
-  };
   const commentToken = (() => {
+    if (typeof handoff?.commentToken === "string" && handoff.commentToken.length > 0) {
+      return handoff.commentToken;
+    }
     try {
       if (globalThis.crypto?.getRandomValues) {
         const bytes = new Uint8Array(16);
@@ -2158,7 +5579,9 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
     } catch {   }
     return `${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
   })();
-  let commentTokenClaimed = false;
+  let commentTokenClaimed = typeof handoff?.commentToken === "string" && handoff.commentToken.length > 0
+    ? Boolean(handoff.commentTokenClaimed)
+    : false;
   function claimCommentToken() {
     if (commentTokenClaimed) return null;
     commentTokenClaimed = true;
@@ -2167,6 +5590,58 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
   function isValidCommentToken(candidate) {
     return typeof candidate === "string" && candidate.length > 0 && candidate === commentToken;
   }
+  globalThis.__floatpromptTeardown = (opts = {}) => {
+    const isHandoff = Boolean(opts && opts.handoff === true);
+    const preservedDelegate = isHandoff && delegate && typeof delegate.set === "function" ? delegate : null;
+    delegate = null;
+    booted = false;
+    document.removeEventListener?.("DOMContentLoaded", boot);
+    document.removeEventListener?.("visibilitychange", onVisibility);
+    globalThis.removeEventListener?.("focus", onFocus);
+    globalThis.removeEventListener?.("blur", onBlur);
+    const activeSocket = ws;
+    ws = null; linked = false; agentSessionActive = false;
+    try { activeSocket?.close?.(); } catch {   }
+    capture = null; inkView = false; pendingShots.clear();
+    listeners.length = 0;
+    try { globalThis.__floatpromptContentTeardown?.(); } catch {   }
+    try { (globalThis.window || globalThis)?.[Symbol.for("floatprompt.pageErrors.uninstall")]?.(); } catch {   }
+    unmountOwnIndicator();
+    stopPanelStateBridge();
+    globalThis.FloatPromptForms?.stopLiveValidation?.();
+    globalThis.FloatPromptLiveDial?.cleanup?.();
+    if (isHandoff) {
+      if (preservedDelegate) {
+        globalThis.__floatpromptIndicator = preservedDelegate;
+      }
+      try {
+        Object.defineProperty(globalThis, HANDOFF_SLOT, {
+          value: {
+            commentToken,
+            commentTokenClaimed,
+            restoredIndicator: Boolean(preservedDelegate),
+          },
+          configurable: true,
+          writable: true,
+          enumerable: false,
+        });
+      } catch {   }
+    } else {
+      try { delete globalThis[HANDOFF_SLOT]; } catch {   }
+    }
+    delete globalThis.FloatPromptPageBridge;
+    delete globalThis.FloatPromptPageInk;
+    delete globalThis.FloatPromptPageErrors;
+    delete globalThis.FloatPromptForms;
+    delete globalThis.FloatPromptLiveDial;
+    delete globalThis.FloatPromptIndicator;
+    delete globalThis.FloatPromptCore;
+    delete globalThis.__floatpromptClient;
+    delete globalThis.__floatPromptCaptureV1;
+    delete globalThis.__floatpromptContentTeardown;
+    delete globalThis.__FLOATPROMPT_VIA_PACKAGE__;
+    delete globalThis.__FLOATPROMPT_EXTENSION__;
+  };
   globalThis.FloatPromptPageBridge = Object.freeze({
     chrome: shim, version: BUILD, build: BUILD, attachIndicator, identify, reconnect,
     claimCommentToken, isValidCommentToken,
@@ -2229,11 +5704,12 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
   let channelFailure = Promise.resolve();
   let forgetOwed = () => {};
   let owedForgotten = new Promise((resolve) => { forgetOwed = resolve; });
-  addEventListener("pageshow", (event) => {
+  const onPageShow = (event) => {
     if (!event.isTrusted || !event.persisted) return;
     pendingMessages.clear(); forgetOwed();
     owedForgotten = new Promise((resolve) => { forgetOwed = resolve; });
-  });
+  };
+  addEventListener("pageshow", onPageShow);
   const now = () => performance.timeOrigin + performance.now() + clockOffsetMs;
   const MIN_TICK_MS = 32;
   const IDLE_TICK_MS = 200;
@@ -2683,6 +6159,7 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
   }
   let glideFrame = null, drawnShape = null;
   function drawShape(shape) {
+    if (!outline || !outlineLine || !outlineFill) return;
     const { outer, inner } = shape;
     Object.assign(outline.style, { display: "block", left: `${outer.x}px`, top: `${outer.y}px`, width: `${outer.w}px`, height: `${outer.h}px` });
     const innerPath = C.outlinePath(inner.x - outer.x, inner.y - outer.y, inner.w, inner.h, inner.r);
@@ -2724,14 +6201,14 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
   }
   function paint(element, deliberate) {
     if (!active) return;
+    if (imageFeedback && now() >= imageFeedback.until) {
+      imageFeedback = imageFeedback.status === "pending" ? { ...imageFeedback, status: null, until: Infinity } : null;
+    }
     makeOutline();
     if (quietCapture || bluePause || pointerGate.held) { if (lastPaint !== null) hideOverlay(); lastPaint = null; return; }
     if (!element) {
       if (lastPaint !== null) hideOverlay();
       lastPaint = null; return;
-    }
-    if (imageFeedback && now() >= imageFeedback.until) {
-      imageFeedback = imageFeedback.status === "pending" ? { ...imageFeedback, status: null, until: Infinity } : null;
     }
     const feedback = imageFeedback && (imageFeedback.targetId === idFor(element) || imageFeedback.overId === idFor(element)) &&
       (!imageFeedback.intervalId || imageFeedback.intervalId === hover?.intervalId) ? imageFeedback.status : null;
@@ -3145,11 +6622,11 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
     commentEditorOpen = false; lastCommentActivityAt = -Infinity;
     streamView(false);
     if (active) switchPageErrors(false);
-    active = false; cancelAnimationFrame(raf); raf = null; clearTimeout(timer); timer = null; scheduledAt = Infinity;
+    active = false; stopGlide(); drawnShape = null; cancelAnimationFrame(raf); raf = null; clearTimeout(timer); timer = null; scheduledAt = Infinity;
     clearTimeout(scrollEmitTimer); scrollEmitTimer = null; clearTimeout(resizeEmitTimer); resizeEmitTimer = null;
     mutations.disconnect(); outline?.remove(); captureTag?.remove(); outline = null; captureTag = null; lastPaint = null;
     outlineFill = outlineLine = outlineShown = null;
-    hover = null; imageFeedback = null; speechUntil = -Infinity; selectorStore.clear();
+    hover = null; press = null; lastDragEnd = null; imageFeedback = null; speechUntil = -Infinity; selectorStore.clear();
     rejectFrameGeometry();
     frameWait.stop();
     listen(false);
@@ -3716,6 +7193,21 @@ globalThis.FloatPromptPageErrors = floatpromptPageErrors;
     })().then(reply, (error) => reply({ error: C.max(error.message || error, 300) }));
     return true;
   });
+  globalThis.__floatpromptContentTeardown = () => {
+    for (const [, burst] of [...valueBursts]) clearTimeout(burst.timer);
+    valueBursts.clear();
+    haltObservation();
+    clearInk();
+    removeEventListener("pageshow", onPageShow);
+    pendingMessages.clear();
+    lifecycles.clear();
+    floatdataSeen.clear();
+    sessionId = null;
+    operationSessionId = null;
+    contextSessionId = null;
+    delete globalThis.__floatPromptCaptureV1;
+    delete globalThis.__floatpromptContentTeardown;
+  };
 })();
 })(globalThis.FloatPromptPageBridge.chrome);
 

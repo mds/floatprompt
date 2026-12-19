@@ -877,7 +877,16 @@ export const move = definePrimitive({
       tell()
       tellSize(true)
     }
-    const onResize = () => {
+    let resizeOn: Window | undefined
+    let resizeFrame = 0
+    const cancelResizeFrame = () => {
+      if (resizeFrame) {
+        ;(resizeOn?.cancelAnimationFrame ?? cancelAnimationFrame)(resizeFrame)
+        resizeFrame = 0
+      }
+    }
+    const runResize = () => {
+      resizeFrame = 0
       if (context.store.get().dragging) return
       if (dockSide) {
         renderDock()
@@ -889,10 +898,16 @@ export const move = definePrimitive({
       if (moved && (pinX || pinY)) origin = undefined
       rest()
     }
-    let resizeOn: Window | undefined
+    const onResize = () => {
+      if (context.store.get().dragging || resizeFrame) return
+      const win = view()
+      if (win?.requestAnimationFrame) resizeFrame = win.requestAnimationFrame(runResize)
+      else runResize()
+    }
     const watchResize = () => {
       const win = view()
       if (!win || resizeOn === win) return
+      cancelResizeFrame()
       resizeOn?.removeEventListener("resize", onResize)
       resizeOn = win
       win.addEventListener("resize", onResize)
@@ -903,6 +918,7 @@ export const move = definePrimitive({
       stopFlying()
       stopDockSprings()
       clearJustClosed()
+      cancelResizeFrame()
       dragCache = null
       const html = dragDocument?.documentElement
       html?.removeAttribute("data-floatprompt-dock-drag")

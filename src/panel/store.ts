@@ -202,6 +202,24 @@ export class FloatStore extends EventTarget {
     return true
   }
 
+  /**
+   * Updates the displayed page value of an untouched control (for example when a declared CSS variable changes the
+   * computed value of a picked element) without altering its original `code` baseline or marking it changed.
+   */
+  syncDisplay(id: string, value: PlainValue): boolean {
+    const entry = this.#values.get(id)
+    if (!entry || entry.changed) return false
+    if (typeof value !== typeof entry.code) return false
+    if (sameValue(value, entry.page)) return false
+    const previous = entry.page
+    entry.page = value
+    this.#committed.set(id, value)
+    this.#revision++
+    const change: StoreChange = { id, value, previous, setBy: "person", committed: true, revision: this.#revision, code: true }
+    for (const listener of [...this.#listeners]) listener(change)
+    return true
+  }
+
   /** Hears every preview and commit. Returns the way to stop. */
   subscribe(listener: StoreListener): () => void {
     this.#listeners.add(listener)
