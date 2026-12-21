@@ -20,15 +20,20 @@ import {
   type FloatPromptPage,
   type FloatPromptPanelAddControlSpec,
   type FloatPromptPanelBridge,
+  type FloatPromptPanelChangeRecord,
   type FloatPromptPanelCommentSnapshot,
   type FloatPromptPanelControlSnapshot,
   type FloatPromptPanelDiffChange,
   type FloatPromptPanelEditedSnapshot,
+  type FloatPromptPanelExportEnvelope,
   type FloatPromptPanelNudgeResult,
+  type FloatPromptPanelRevertResult,
+  type FloatPromptPanelRevertTarget,
   type FloatPromptPanelSnapshot,
+  type FloatPromptPanelToolName,
   type FloatPromptPanelToolsSnapshot,
 } from "./floatprompt.ts"
-import { snapshotComments } from "./comments.ts"
+import { pageComments, snapshotComments } from "./comments.ts"
 import { PANEL_UI_CLASS } from "./gate.ts"
 import { pageStorage } from "./persist.ts"
 import { likeSelector, pickedName, showSelection } from "./pick.ts"
@@ -83,7 +88,18 @@ export {
   identifyFloatPromptElement,
   isFloatPromptState,
 } from "./floatprompt.ts"
-export type { FloatPromptIdentity, FloatPromptIndicator, FloatPromptPage, FloatPromptPageBridge, FloatPromptState } from "./floatprompt.ts"
+export type {
+  FloatPromptIdentity,
+  FloatPromptIndicator,
+  FloatPromptPage,
+  FloatPromptPageBridge,
+  FloatPromptPanelBridge,
+  FloatPromptPanelChangeRecord,
+  FloatPromptPanelRevertResult,
+  FloatPromptPanelRevertTarget,
+  FloatPromptPanelSnapshot,
+  FloatPromptState,
+} from "./floatprompt.ts"
 export { countWords, setAsDefaultWords, STATUS_WORDS } from "./render/header.ts"
 export { checkDeclaration, explainProblems } from "./validate.ts"
 export { healDeclaration } from "./heal.ts"
@@ -287,6 +303,44 @@ export function floatPrompt(name: string, declaration: Declaration | Record<stri
 
 const isStylableElement = (el: unknown): el is HTMLElement =>
   Boolean(el && typeof el === "object" && (el as Node).nodeType === 1 && "style" in el)
+
+// Live mounted-bridge stack per window so non-LIFO unmounts never restore a destroyed panel bridge.
+const mountedPanelBridges = new WeakMap<Window, FloatPromptPanelBridge[]>()
+
+function registerPanelBridge(host: Window & FloatPromptPage, bridge: FloatPromptPanelBridge): void {
+  let stack = mountedPanelBridges.get(host)
+  if (!stack) {
+    stack = []
+    mountedPanelBridges.set(host, stack)
+  }
+  const idx = stack.indexOf(bridge)
+  if (idx >= 0) stack.splice(idx, 1)
+  stack.push(bridge)
+  // Expose the topmost mounted panel bridge for FloatPrompt's page bridge extension.
+  host.__floatpromptPanelBridge = bridge
+  try {
+    host.dispatchEvent?.(new CustomEvent("floatprompt:panel-bridge-ready"))
+  } catch { /* ignore */ }
+}
+
+function unregisterPanelBridge(host: Window & FloatPromptPage, bridge: FloatPromptPanelBridge): void {
+  const stack = mountedPanelBridges.get(host)
+  if (stack) {
+    const idx = stack.indexOf(bridge)
+    if (idx >= 0) stack.splice(idx, 1)
+    if (stack.length > 0) {
+      host.__floatpromptPanelBridge = stack[stack.length - 1]
+      try {
+        host.dispatchEvent?.(new CustomEvent("floatprompt:panel-bridge-ready"))
+      } catch { /* ignore */ }
+      return
+    }
+    mountedPanelBridges.delete(host)
+  }
+  if (host.__floatpromptPanelBridge === bridge) {
+    delete host.__floatpromptPanelBridge
+  }
+}
 
 function createSinglePanel(
   name: string,
@@ -506,6 +560,8 @@ function createSinglePanel(
   }
 
   // Live panel state snapshot subscribers (debounced 50 ms so Agent Mode's context compiler always has real live FloatData).
+  /** Controls dynamically added at runtime via `panelBridge.addControl`. */
+  const addedControlIds = new Set<string>()
   const panelStateListeners = new Set<(snap: FloatPromptPanelSnapshot) => void>()
   let panelStateTimer: ReturnType<typeof setTimeout> | undefined
   let emitPanelStateNow: (() => void) | undefined
@@ -631,7 +687,7 @@ function createSinglePanel(
    * together on one element, so stepping back takes that step's changes back and stepping forward puts the next
    * entry's on again. Typing keeps its own undo.
    */
-  type Change = { id: string; before: PlainValue; after: PlainValue }
+  type Change = { id: string; before: PlainValue; after: PlainValue; setBy: SetBy }
   type HideAction = { el: HTMLElement; sel: string; label: string; source?: string }
   type Step = { changes: Change[]; el: Element | undefined; same: boolean; hide?: HideAction }
   type Entry = { step: Step | undefined }
@@ -659,9 +715,9 @@ function createSinglePanel(
       }
       const was = before.has(change.id) ? (before.get(change.id) as PlainValue) : change.previous
       before.delete(change.id)
-      if (change.setBy !== "person" || sameValue(was, change.value)) return
+      if (sameValue(was, change.value)) return
       const v = heardStore.get(change.id)
-      if (scopeNow && v?.property && ledger.replaceOverlapping(scopeNow, v.property, v.target)) view?.recount()
+      if (scopeNow && v?.property && ledger.replaceOverlapping(scopeNow, v.property, v.target, change.setBy)) view?.recount()
       if (!batch) {
         const opened = { step: { changes: [], el: chosen, same: sameOn } as Step, group: `step-${++batches}` }
         batch = opened
@@ -671,7 +727,7 @@ function createSinglePanel(
           history.seal()
         })
       }
-      batch.step.changes.push({ id: change.id, before: was, after: change.value })
+      batch.step.changes.push({ id: change.id, before: was, after: change.value, setBy: change.setBy })
       now = { step: batch.step }
       history.record(now, { group: batch.group })
       schedulePanelStatePush()
@@ -707,12 +763,14 @@ function createSinglePanel(
     const ids = new Set(changes.map((c) => c.id))
     const leads = new Set(changes.map((c) => SIDE.exec(c.id)?.[1]).filter((id): id is string => !!id && ids.has(id)))
     replaying = true
+    ledger.setReplaying(true)
     try {
       for (const c of [...ordered.filter((c) => leads.has(c.id)), ...ordered.filter((c) => !leads.has(c.id))]) {
         const value = back ? c.before : c.after
-        if (!view?.applyValue(c.id, value)) store.set(c.id, value, "person")
+        if (!view?.applyValue(c.id, value, { setBy: c.setBy })) store.set(c.id, value, c.setBy)
       }
     } finally {
+      ledger.setReplaying(false)
       replaying = false
     }
     return true
@@ -1121,32 +1179,32 @@ function createSinglePanel(
     })
   }
 
-  const setValue = (id: string, value: PlainValue): boolean => {
+  const setValue = (id: string, value: PlainValue, setBy: SetBy = "person"): boolean => {
     if (store.has(id)) {
       // An all-around value set from outside (the page's code, an agent) sets its sides unless it's token-backed
       // (a token like --card-pad already drives every side without writing inline overrides).
       if (typeof value === "number" && SIDED.has(id) && !store.get(id)?.token) {
-        for (const side of ["top", "right", "bottom", "left"]) if (store.has(`${id}-${side}`) && !view?.applyValue(`${id}-${side}`, value)) store.set(`${id}-${side}`, value, "person")
+        for (const side of ["top", "right", "bottom", "left"]) if (store.has(`${id}-${side}`) && !view?.applyValue(`${id}-${side}`, value, { setBy })) store.set(`${id}-${side}`, value, setBy)
       }
-      if (view?.applyValue(id, value, { linkCorners: true })) return true
-      return store.set(id, value, "person")
+      if (view?.applyValue(id, value, { linkCorners: true, setBy })) return true
+      return store.set(id, value, setBy)
     }
     // While a picked element is open, a declared control can still be updated by id from code.
     if (ledger.activeScope !== DECLARED_SCOPE && ledger.declaredStore.has(id)) {
       const pid = proxyId(id)
-      if (store.has(pid) && view?.applyValue(pid, value)) return true
-      const moved = ledger.setDeclaredValue(id, value)
+      if (store.has(pid) && view?.applyValue(pid, value, { setBy })) return true
+      const moved = ledger.setDeclaredValue(id, value, setBy)
       view?.recount()
       return moved
     }
     return false
   }
-  const setDeclaredValue = (id: string, value: PlainValue): boolean => {
-    if (ledger.activeScope === DECLARED_SCOPE) return setValue(id, value)
+  const setDeclaredValue = (id: string, value: PlainValue, setBy: SetBy = "person"): boolean => {
+    if (ledger.activeScope === DECLARED_SCOPE) return setValue(id, value, setBy)
     if (!ledger.declaredStore.has(id)) return false
     const pid = proxyId(id)
-    if (store.has(pid) && view?.applyValue(pid, value)) return true
-    const moved = ledger.setDeclaredValue(id, value)
+    if (store.has(pid) && view?.applyValue(pid, value, { setBy })) return true
+    const moved = ledger.setDeclaredValue(id, value, setBy)
     view?.recount()
     return moved
   }
@@ -1360,6 +1418,8 @@ function createSinglePanel(
       const min = spec && (spec.type === "slider" || spec.type === "number") && typeof spec.min === "number" ? spec.min : undefined
       const max = spec && (spec.type === "slider" || spec.type === "number") && typeof spec.max === "number" ? spec.max : undefined
       const step = spec && (spec.type === "slider" || spec.type === "number") && typeof spec.step === "number" ? spec.step : undefined
+      const controlScope = declared ? DECLARED_SCOPE : ledger.activeScope
+      const controlManualRev = ledger.manualRevisionFor(controlScope, v.id)
       controls.push({
         id: v.id,
         label: v.label,
@@ -1369,6 +1429,8 @@ function createSinglePanel(
         code: formatPanelValue(v.code, v.unit),
         ...(v.unit ? { unit: v.unit } : {}),
         changed: v.changed,
+        ...(v.setBy ? { setBy: v.setBy } : {}),
+        ...(controlManualRev > 0 ? { manualRevision: controlManualRev } : {}),
         ...(v.token ? { token: v.token } : {}),
         ...(opts ? { options: opts } : {}),
         ...(min !== undefined ? { min } : {}),
@@ -1416,23 +1478,41 @@ function createSinglePanel(
       ...(c.target.source ? { source: c.target.source } : {}),
     }))
 
-    const gridOn = Boolean(doc.querySelector('[data-floatprompt="grid-overlay"]'))
-    const xrayOn = Boolean(doc.documentElement?.hasAttribute("data-floatprompt-xray") || doc.body?.hasAttribute("data-floatprompt-xray"))
-    const presetNames = expanded.presets && typeof expanded.presets === "object" ? Object.keys(expanded.presets).slice(0, 12) : []
+    const gridOn = view ? view.isGridOn() : false
+    const xrayOn = view ? view.isXrayOn() : Boolean(doc.documentElement?.hasAttribute("data-floatprompt-xray") || doc.body?.hasAttribute("data-floatprompt-xray"))
+    const liveVersions = view?.versions?.list()
+    const presetNames = liveVersions && liveVersions.items.length
+      ? liveVersions.items.map((it) => it.name).slice(0, 12)
+      : (expanded.presets && typeof expanded.presets === "object" ? Object.keys(expanded.presets).slice(0, 12) : [])
+    const activeVersionName = liveVersions?.items.find((it) => it.id === liveVersions.activeId)?.name
     const tools: FloatPromptPanelToolsSnapshot = {
       ...(sameOn ? { editAll: true } : {}),
       ...(gridOn ? { grid: true } : {}),
       ...(xrayOn ? { xray: true } : {}),
       ...(ledger.compareHiddenAll ? { compareHidden: true } : {}),
+      ...(activeVersionName ? { activeVersion: activeVersionName } : {}),
       ...(presetNames.length ? { versions: presetNames } : {}),
     }
+
+    const activeEl = doc.activeElement as HTMLElement | null
+    const isTypingNode = Boolean(
+      activeEl &&
+        !insidePanel(activeEl) &&
+        (activeEl.tagName === "INPUT" ||
+          activeEl.tagName === "TEXTAREA" ||
+          activeEl.tagName === "SELECT" ||
+          activeEl.isContentEditable),
+    )
 
     return {
       url: doc.defaultView?.location?.href ?? "",
       open: view?.isOpen() ?? true,
       picking: isTargetModeActive(),
+      ...(isTypingNode ? { isTypingNode: true } : {}),
       ...(scopeNow ? { pickedSelector: scopeNow } : {}),
       ...(current?.picked ? { pickedTitle: current.picked } : {}),
+      ledgerRevision: ledger.revision,
+      manualRevision: ledger.manualRevision,
       changesCount: edited.length,
       ...(groups.length ? { groups } : {}),
       ...(Object.keys(tools).length ? { tools } : {}),
@@ -1495,13 +1575,60 @@ function createSinglePanel(
       if (!ids.length || !ids.every((id) => store.has(id))) {
         return { handled: false, ok: false }
       }
+      const activeScopeKey = ledger.activeScope
+      if (typeof spec.expectedManualRevision === "number") {
+        for (const id of ids) {
+          const curRev = ledger.manualRevisionFor(activeScopeKey, id)
+          if (curRev !== spec.expectedManualRevision && ledger.manualRevision !== spec.expectedManualRevision) {
+            return {
+              handled: true,
+              ok: false,
+              conflict: true,
+              id,
+              scope: activeScopeKey,
+              manualRevision: Math.max(curRev, ledger.manualRevision),
+              error: `Manual edit superseded agent write on "${id}".`,
+            }
+          }
+        }
+      }
       const firstRec = store.get(ids[0]!)
       if (!firstRec) return { handled: false, ok: false }
       if (firstRec.type === "choice") {
         if (spec.value === undefined) return { handled: true, ok: false, error: "Choice requires an explicit value." }
         const strVal = String(spec.value)
-        const moved = setValue(ids[0]!, strVal)
-        return { handled: true, ok: moved, value: strVal, changesCount: activePanelChangesCount() }
+        const beforeFormatted = formatPanelValue(firstRec.page, firstRec.unit)
+        if (sameValue(firstRec.page, strVal)) {
+          return {
+            handled: true,
+            ok: true,
+            unchanged: true,
+            id: ids[0]!,
+            scope: activeScopeKey,
+            beforeValue: beforeFormatted,
+            value: beforeFormatted,
+            manualRevision: ledger.manualRevisionFor(activeScopeKey, ids[0]!),
+            changesCount: activePanelChangesCount(),
+            changes: [],
+          }
+        }
+        const moved = setValue(ids[0]!, strVal, "agent")
+        if (moved && scopeNow && firstRec.property && ledger.replaceOverlapping(scopeNow, firstRec.property, firstRec.target, "agent")) {
+          view.recount()
+        }
+        const rev = ledger.manualRevisionFor(activeScopeKey, ids[0]!)
+        schedulePanelStatePush()
+        return {
+          handled: true,
+          ok: moved,
+          id: ids[0]!,
+          scope: activeScopeKey,
+          beforeValue: beforeFormatted,
+          value: strVal,
+          manualRevision: rev,
+          changesCount: activePanelChangesCount(),
+          changes: moved ? [{ controlId: ids[0]!, scope: activeScopeKey, beforeValue: beforeFormatted, afterValue: strVal, manualRevision: rev }] : [],
+        }
       }
       if (typeof firstRec.page !== "number") {
         return { handled: false, ok: false }
@@ -1515,7 +1642,10 @@ function createSinglePanel(
         return amount
       }
       let lastFormatted = ""
+      let lastBefore = ""
       let anyMoved = false
+      let allUnchanged = true
+      const changes: FloatPromptPanelChangeRecord[] = []
       for (const id of ids) {
         const rec = store.get(id)
         if (!rec || typeof rec.page !== "number") continue
@@ -1535,17 +1665,36 @@ function createSinglePanel(
           const factor = targetUnit === "rem" || targetUnit === "em" ? 100 : Math.pow(10, bounds.decimals)
           nextVal = Math.round(nextVal * factor) / factor
         }
+        const beforeFormatted = formatPanelValue(rec.page, targetUnit)
+        lastBefore = beforeFormatted
+        if (sameValue(rec.page, nextVal)) {
+          lastFormatted = beforeFormatted
+          continue
+        }
+        allUnchanged = false
         if (uniform && SIDED.has(id) && !rec.token) {
           for (const side of ["top", "right", "bottom", "left"]) {
             if (store.has(`${id}-${side}`)) {
-              if (!view.applyValue(`${id}-${side}`, nextVal)) store.set(`${id}-${side}`, nextVal, "person")
+              if (!view.applyValue(`${id}-${side}`, nextVal, { setBy: "agent" })) store.set(`${id}-${side}`, nextVal, "agent")
             }
           }
         }
-        const moved = view.applyValue(id, nextVal, { linkCorners: uniform }) || store.set(id, nextVal, "person")
+        const moved = view.applyValue(id, nextVal, { linkCorners: uniform, setBy: "agent" }) || store.set(id, nextVal, "agent")
         anyMoved = anyMoved || moved
+        if (moved && scopeNow && rec.property && ledger.replaceOverlapping(scopeNow, rec.property, rec.target, "agent")) {
+          view.recount()
+        }
         const updated = store.get(id)
         lastFormatted = formatPanelValue(updated?.page ?? nextVal, updated?.unit ?? targetUnit)
+        if (moved) {
+          changes.push({
+            controlId: id,
+            scope: activeScopeKey,
+            beforeValue: beforeFormatted,
+            afterValue: lastFormatted,
+            manualRevision: ledger.manualRevisionFor(activeScopeKey, id),
+          })
+        }
       }
       if (anyMoved) {
         view.recount()
@@ -1563,15 +1712,22 @@ function createSinglePanel(
             if (!destroyed) clearSpacingPreview()
           }, 800)
         }
+        schedulePanelStatePush()
       }
       return {
         handled: true,
-        ok: anyMoved,
+        ok: anyMoved || allUnchanged,
+        ...(allUnchanged && !anyMoved ? { unchanged: true } : {}),
+        id: ids[0]!,
+        scope: activeScopeKey,
+        beforeValue: lastBefore,
         value: lastFormatted,
+        manualRevision: ledger.manualRevision,
         changesCount: activePanelChangesCount(),
+        changes,
       }
     },
-    setControl: (rawId, rawValue): FloatPromptPanelNudgeResult => {
+    setControl: (rawId, rawValue, setOptions): FloatPromptPanelNudgeResult => {
       if (destroyed || !view) {
         return { handled: false, ok: false, error: "FloatPrompt panel is unavailable." }
       }
@@ -1579,9 +1735,27 @@ function createSinglePanel(
       if (!id || id.length > 64) {
         return { handled: false, ok: false, error: "Invalid control id." }
       }
-      const rec = store.get(id) ?? (ledger.activeScope !== DECLARED_SCOPE ? ledger.declaredStore.get(id) : undefined)
+      const inActive = store.has(id)
+      const rec = inActive ? store.get(id) : (ledger.activeScope !== DECLARED_SCOPE ? ledger.declaredStore.get(id) : undefined)
       if (!rec) {
         return { handled: false, ok: false, error: `Control "${id}" is not present in the active panel.` }
+      }
+      const targetScope = inActive ? ledger.activeScope : DECLARED_SCOPE
+      const curManualRev = ledger.manualRevisionFor(targetScope, id)
+      if (
+        typeof setOptions?.expectedManualRevision === "number" &&
+        curManualRev !== setOptions.expectedManualRevision &&
+        ledger.manualRevision !== setOptions.expectedManualRevision
+      ) {
+        return {
+          handled: true,
+          ok: false,
+          conflict: true,
+          id,
+          scope: targetScope,
+          manualRevision: Math.max(curManualRev, ledger.manualRevision),
+          error: `Manual edit superseded agent write on "${id}".`,
+        }
       }
       let coerced: PlainValue
       switch (rec.type) {
@@ -1645,8 +1819,26 @@ function createSinglePanel(
         default:
           return { handled: false, ok: false, error: `Control type "${rec.type}" is not supported via setControl.` }
       }
-      const moved = setValue(id, coerced)
+      const beforeFormatted = formatPanelValue(rec.page, rec.unit)
+      if (sameValue(rec.page, coerced)) {
+        return {
+          handled: true,
+          ok: true,
+          unchanged: true,
+          id,
+          scope: targetScope,
+          beforeValue: beforeFormatted,
+          value: beforeFormatted,
+          manualRevision: curManualRev,
+          changesCount: activePanelChangesCount(),
+          changes: [],
+        }
+      }
+      const moved = setValue(id, coerced, "agent")
       if (moved) {
+        if (targetScope !== DECLARED_SCOPE && rec.property && ledger.replaceOverlapping(targetScope, rec.property, rec.target, "agent")) {
+          view.recount()
+        }
         view.recount()
         try {
           const row = view.root.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
@@ -1654,13 +1846,19 @@ function createSinglePanel(
         } catch { /* ignore */ }
         schedulePanelStatePush()
       }
-      const updated = store.get(id) ?? ledger.declaredStore.get(id) ?? rec
+      const updated = (inActive ? store.get(id) : ledger.declaredStore.get(id)) ?? rec
+      const afterFormatted = formatPanelValue(updated.page, updated.unit)
+      const rev = ledger.manualRevisionFor(targetScope, id)
       return {
         handled: true,
         ok: moved,
         id,
-        value: formatPanelValue(updated.page, updated.unit),
+        scope: targetScope,
+        beforeValue: beforeFormatted,
+        value: afterFormatted,
+        manualRevision: rev,
         changesCount: activePanelChangesCount(),
+        changes: moved ? [{ controlId: id, scope: targetScope, beforeValue: beforeFormatted, afterValue: afterFormatted, manualRevision: rev }] : [],
       }
     },
     addControl: (spec: FloatPromptPanelAddControlSpec): FloatPromptPanelNudgeResult => {
@@ -1971,6 +2169,7 @@ function createSinglePanel(
         group.controls = [control]
       }
 
+      addedControlIds.add(id)
       redrawNow()
       if (spec.openPanel !== false) view?.setOpen(true)
 
@@ -1989,22 +2188,122 @@ function createSinglePanel(
         handled: true,
         ok: true,
         id,
+        scope: DECLARED_SCOPE,
         value: mounted ? formatPanelValue(mounted.page, mounted.unit) : String(spec.value ?? ""),
+        manualRevision: ledger.manualRevision,
         changesCount: activePanelChangesCount(),
+      }
+    },
+    revertEffect: (targets: FloatPromptPanelRevertTarget[]): FloatPromptPanelRevertResult => {
+      if (destroyed || !view) {
+        return {
+          ok: false,
+          reverted: [],
+          skipped: targets.map((t) => ({ controlId: t.controlId, reason: "panel-unavailable" })),
+          changesCount: 0,
+          manualRevision: ledger.manualRevision,
+        }
+      }
+      const reverted: string[] = []
+      const skipped: Array<{ controlId: string; reason: string }> = []
+      const parseForRec = (rec: FloatValue, raw: string | number | boolean): PlainValue | undefined => {
+        if (rec.type === "slider" || rec.type === "number") {
+          if (typeof raw === "number") return Number.isFinite(raw) ? raw : undefined
+          const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))/.exec(String(raw ?? ""))
+          return m ? Number.parseFloat(m[1]!) : undefined
+        }
+        if (rec.type === "switch") {
+          if (typeof raw === "boolean") return raw
+          const lower = String(raw ?? "").trim().toLowerCase()
+          if (["true", "on", "yes", "1", "enabled"].includes(lower)) return true
+          if (["false", "off", "no", "0", "disabled"].includes(lower)) return false
+          return undefined
+        }
+        return String(raw ?? "")
+      }
+      ledger.setReplaying(true)
+      replaying = true
+      try {
+        for (const item of targets) {
+          const targetScope = item.scope ?? ledger.activeScope
+          const cur = targetScope === ledger.activeScope ? store.get(item.controlId) : ledger.getScopeValue(targetScope, item.controlId)
+          if (!cur) {
+            skipped.push({ controlId: item.controlId, reason: "control-not-found" })
+            continue
+          }
+          const curManualRev = ledger.manualRevisionFor(targetScope, item.controlId)
+          if (typeof item.expectedManualRevision === "number" && curManualRev !== item.expectedManualRevision) {
+            skipped.push({ controlId: item.controlId, reason: "manual-edit-conflict" })
+            continue
+          }
+          if (cur.changed && cur.setBy === "person") {
+            skipped.push({ controlId: item.controlId, reason: "owned-by-person" })
+            continue
+          }
+          if (item.afterValue !== undefined) {
+            const expectedAfter = parseForRec(cur, item.afterValue)
+            const curFormatted = formatPanelValue(cur.page, cur.unit)
+            if (expectedAfter !== undefined && !sameValue(cur.page, expectedAfter) && curFormatted !== String(item.afterValue)) {
+              skipped.push({ controlId: item.controlId, reason: "value-drifted" })
+              continue
+            }
+          }
+          const nextVal = parseForRec(cur, item.beforeValue)
+          if (nextVal === undefined) {
+            skipped.push({ controlId: item.controlId, reason: "invalid-before-value" })
+            continue
+          }
+          let ok = false
+          if (sameValue(cur.page, nextVal)) {
+            ok = true
+          } else if (targetScope === ledger.activeScope) {
+            ok = setValue(item.controlId, nextVal, "agent")
+          } else if (targetScope === DECLARED_SCOPE) {
+            ok = ledger.setDeclaredValue(item.controlId, nextVal, "agent")
+          } else {
+            ok = ledger.setPickedValue(targetScope, item.controlId, nextVal, "agent")
+          }
+          if (ok) reverted.push(item.controlId)
+          else skipped.push({ controlId: item.controlId, reason: "apply-failed" })
+        }
+      } finally {
+        replaying = false
+        ledger.setReplaying(false)
+      }
+      if (reverted.length > 0) {
+        view.recount()
+        schedulePanelStatePush()
+      }
+      return {
+        ok: reverted.length > 0 && skipped.length === 0,
+        reverted,
+        skipped,
+        changesCount: activePanelChangesCount(),
+        manualRevision: ledger.manualRevision,
       }
     },
     undo: () => {
       if (destroyed) return { ok: false, changesCount: 0 }
       const undone = replay(false)
       view?.recount()
+      if (undone) schedulePanelStatePush()
       return { ok: undone, changesCount: activePanelChangesCount() }
     },
-    reset: () => {
+    reset: (resetOptions) => {
       if (destroyed) return { ok: false, changesCount: 0 }
+      if (typeof resetOptions?.expectedManualRevision === "number" && ledger.manualRevision !== resetOptions.expectedManualRevision) {
+        return {
+          ok: false,
+          conflict: true,
+          manualRevision: ledger.manualRevision,
+          changesCount: activePanelChangesCount(),
+          error: "Manual edit superseded agent reset.",
+        }
+      }
       clearVoiceSpacingTimer()
       clearSpacingPreview()
       if (scopeNow) {
-        ledger.resetScope(scopeNow)
+        ledger.resetScope(scopeNow, "agent")
         unpick(true)
       } else {
         const hadPromoted = Boolean(view?.root.querySelector("[data-promoted]"))
@@ -2012,9 +2311,9 @@ function createSinglePanel(
         view?.clearCompare()
         for (const { id } of store.all()) {
           const cur = store.get(id)
-          if (cur?.changed) setValue(id, cur.code)
+          if (cur?.changed) setValue(id, cur.code, "agent")
         }
-        ledger.resetOtherScopes()
+        ledger.resetOtherScopes("agent")
         if (hadPromoted) redrawNow()
         else view?.recount()
       }
@@ -2034,12 +2333,13 @@ function createSinglePanel(
     },
     setOpen: (open) => {
       if (destroyed || !view) return false
+      if (expanded.header === false) return open === true
       view.setOpen(open)
       schedulePanelStatePush()
-      return true
+      return view.isOpen() === open
     },
     setPicking: (on) => {
-      if (destroyed || !view) return false
+      if (destroyed || !view || expanded.pick !== true) return false
       const toggle = view.root.querySelector<HTMLElement>('floatprompt-toggle.floatprompt-modebox[data-mode="target"]') as
         | (HTMLElement & { api?: { getPressed?: () => boolean; setPressed?: (v: boolean) => void } })
         | null
@@ -2060,6 +2360,124 @@ function createSinglePanel(
       schedulePanelStatePush()
       return true
     },
+    setTool: (tool: FloatPromptPanelToolName, on: boolean) => {
+      if (destroyed || !view) {
+        return { ok: false, tool, active: false, error: "FloatPrompt panel is unavailable." }
+      }
+      switch (tool) {
+        case "editAll": {
+          sameOn = Boolean(on)
+          cancelSameFrame()
+          if (chosen?.isConnected && current) {
+            pick(current, chosen, current.pick === true && Boolean(stopGripsActive()))
+          }
+          schedulePanelStatePush()
+          return { ok: true, tool, active: sameOn }
+        }
+        case "grid": {
+          const ok = view.setGrid(Boolean(on))
+          schedulePanelStatePush()
+          return { ok, tool, active: view.isGridOn(), ...(ok ? {} : { error: "Grid tool is unavailable on this panel." }) }
+        }
+        case "xray": {
+          const ok = view.setXray(Boolean(on))
+          schedulePanelStatePush()
+          return { ok, tool, active: view.isXrayOn(), ...(ok ? {} : { error: "X-Ray tool is unavailable on this panel." }) }
+        }
+        case "compareHidden": {
+          const ok = view.setCompareHidden(Boolean(on))
+          schedulePanelStatePush()
+          return { ok, tool, active: ledger.compareHiddenAll }
+        }
+      }
+    },
+    versions: {
+      list: () => view?.versions?.list() ?? { activeId: "", items: [] },
+      select: (idOrName) => {
+        if (destroyed || !view?.versions) return { ok: false, activeId: "" }
+        const res = view.versions.select(idOrName, "agent")
+        if (res.ok) {
+          view.recount()
+          schedulePanelStatePush()
+        }
+        return res
+      },
+      save: (verName) => {
+        if (destroyed || !view?.versions) return { ok: false }
+        const res = view.versions.save(verName)
+        if (res.ok) schedulePanelStatePush()
+        return res
+      },
+      rename: (idOrName, verName) => {
+        if (destroyed || !view?.versions) return false
+        const ok = view.versions.rename(idOrName, verName)
+        if (ok) schedulePanelStatePush()
+        return ok
+      },
+      remove: (idOrName) => {
+        if (destroyed || !view?.versions) return false
+        const ok = view.versions.remove(idOrName, "agent")
+        if (ok) {
+          view.recount()
+          schedulePanelStatePush()
+        }
+        return ok
+      },
+    },
+    comments: {
+      list: () => snapshotComments(doc, false),
+      add: (spec) => {
+        if (destroyed) return { ok: false, error: "FloatPrompt panel is unavailable." }
+        const targetEl = spec.selector ? doc.querySelector(spec.selector) : (chosen?.isConnected ? chosen : null)
+        if (!targetEl) return { ok: false, error: "No target element available for comment." }
+        const created = pageComments(doc).addProgrammatic(targetEl, spec.text, spec.selectedText ? { selectedText: spec.selectedText } : undefined)
+        if (!created) return { ok: false, error: "Could not create comment." }
+        schedulePanelStatePush()
+        return { ok: true, comment: created }
+      },
+      remove: (id) => {
+        if (destroyed) return false
+        const review = pageComments(doc)
+        const before = review.snapshot(false).length
+        review.remove(id)
+        const removed = review.snapshot(false).length < before
+        if (removed) schedulePanelStatePush()
+        return removed
+      },
+      clear: () => {
+        if (destroyed) return 0
+        const review = pageComments(doc)
+        const count = review.snapshot(false).length
+        review.clear()
+        if (count > 0) schedulePanelStatePush()
+        return count
+      },
+      setMode: (on) => {
+        if (destroyed) return false
+        pageComments(doc).mode(Boolean(on))
+        schedulePanelStatePush()
+        return true
+      },
+      setPinsHidden: (hidden) => {
+        if (destroyed) return false
+        pageComments(doc).setPinsHidden(Boolean(hidden))
+        schedulePanelStatePush()
+        return true
+      },
+    },
+    exportFloatData: (exportOpts): FloatPromptPanelExportEnvelope => {
+      const full = ledger.floatData()
+      const floatData = exportOpts?.changedOnly
+        ? { ...full, values: full.values.filter((v) => v.changed || addedControlIds.has(v.id)) }
+        : full
+      const comments = snapshotComments(doc, true)
+      const added = [...addedControlIds]
+      return {
+        floatData,
+        comments,
+        ...(added.length ? { addedControlIds: added } : {}),
+      }
+    },
     snapshot: buildPanelSnapshot,
     subscribe: (listener) => {
       panelStateListeners.add(listener)
@@ -2069,14 +2487,11 @@ function createSinglePanel(
     },
     currentElement: () => (chosen?.isConnected ? chosen : null),
     changesCount: activePanelChangesCount,
+    manualRevision: () => ledger.manualRevision,
   }
   const bridgeHost = doc.defaultView as (Window & FloatPromptPage) | null
-  const prevPanelBridge = bridgeHost?.__floatpromptPanelBridge
-  if (bridgeHost && expanded.pick === true && !problems.length) {
-    bridgeHost.__floatpromptPanelBridge = panelBridge
-    try {
-      bridgeHost.dispatchEvent?.(new CustomEvent("floatprompt:panel-bridge-ready"))
-    } catch { /* ignore */ }
+  if (bridgeHost && !problems.length) {
+    registerPanelBridge(bridgeHost, panelBridge)
   }
 
   return {
@@ -2109,8 +2524,8 @@ function createSinglePanel(
         listeners.delete(listener)
       }
     },
-    setValue,
-    setDeclaredValue,
+    setValue: (id, value) => setValue(id, value, "person"),
+    setDeclaredValue: (id, value) => setDeclaredValue(id, value, "person"),
     setValues: (values) => {
       for (const [id, value] of Object.entries(values)) setValue(id, value)
     },
@@ -2145,9 +2560,8 @@ function createSinglePanel(
       clearVoiceSpacingTimer()
       clearPanelStateTimer()
       panelStateListeners.clear()
-      if (bridgeHost && bridgeHost.__floatpromptPanelBridge === panelBridge) {
-        if (prevPanelBridge) bridgeHost.__floatpromptPanelBridge = prevPanelBridge
-        else delete bridgeHost.__floatpromptPanelBridge
+      if (bridgeHost) {
+        unregisterPanelBridge(bridgeHost, panelBridge)
       }
       clearPendingGetApp()
       cancelSameFrame()

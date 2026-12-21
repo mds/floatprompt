@@ -59,6 +59,12 @@ export interface SettingsBinding {
   setOpen: (open: boolean) => void
   /** Turns the viewport grid overlay on or off (and clears CSS grids when turned off). */
   setGridOn: (on: boolean) => void
+  /** Turns X-Ray wireframe overlay on or off (enabling grid overlay when turning on). */
+  setXrayOn: (on: boolean) => void
+  /** True when the regular or page CSS grid overlay is active (excluding X-Ray-only state). */
+  isGridOverlayOn: () => boolean
+  /** True when X-Ray wireframe overlay is actively rendered. */
+  isXrayOn: () => boolean
   /** Lazily detects the page grid and reveals/syncs the Page switch when the Grid section opens. */
   syncPageGrid: () => void
 }
@@ -786,5 +792,13 @@ export function bindSettings(opts: BindSettingsOptions): SettingsBinding {
     restamp()
   }
 
-  return { syncIncrements, setOpen, setGridOn, syncPageGrid }
+  return {
+    syncIncrements,
+    setOpen,
+    setGridOn,
+    setXrayOn: (on: boolean) => setXrayOn(on, false),
+    isGridOverlayOn: () => Boolean((grid.on && !grid.xray) || grid.pageGrids),
+    isXrayOn: () => Boolean(grid.xray && (grid.on || grid.pageGrids)),
+    syncPageGrid,
+  }
 }

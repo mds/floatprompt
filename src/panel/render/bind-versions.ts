@@ -54,13 +54,18 @@ export interface BindVersionsOptions {
   defaults: Record<string, PlainValue>
   presets?: Record<string, Record<string, PlainValue>>
   getSnapshot: () => Record<string, PlainValue>
-  applySnapshot: (values: Record<string, PlainValue>) => void
+  applySnapshot: (values: Record<string, PlainValue>, setBy?: "person" | "agent") => void
   listen: Listen
   restamp: () => void
 }
 
 export interface VersionsBinding {
   syncFromStore: () => void
+  list: () => { activeId: string; items: Array<{ id: string; name: string; locked?: boolean }> }
+  select: (idOrName: string, setBy?: "person" | "agent") => { ok: boolean; activeId: string; name?: string }
+  save: (name?: string) => { ok: boolean; id: string; name: string; activeId: string }
+  rename: (idOrName: string, name: string) => boolean
+  remove: (idOrName: string, setBy?: "person" | "agent") => boolean
 }
 
 export function bindVersions(opts: BindVersionsOptions): VersionsBinding {
@@ -81,19 +86,29 @@ export function bindVersions(opts: BindVersionsOptions): VersionsBinding {
     }
   }
 
-  const selectVersion = (id: string) => {
-    const entry = book.items.find((it) => it.id === id)
-    if (!entry) return
+  const resolveEntry = (idOrName: string) => {
+    const trimmed = idOrName.trim()
+    if (!trimmed) return undefined
+    const exact = book.items.find((it) => it.id === trimmed)
+    if (exact) return exact
+    const lower = trimmed.toLowerCase()
+    return book.items.find((it) => it.name.trim().toLowerCase() === lower)
+  }
+
+  const selectVersion = (id: string, setBy: "person" | "agent" = "person"): { ok: boolean; activeId: string; name?: string } => {
+    const entry = resolveEntry(id)
+    if (!entry) return { ok: false, activeId: book.activeId }
     const changed = book.activeId !== entry.id
     book.activeId = entry.id
     if (changed) persist()
     switching = true
     try {
-      applySnapshot(entry.values)
+      applySnapshot(entry.values, setBy)
     } finally {
       switching = false
     }
     syncActiveAttr()
+    return { ok: true, activeId: book.activeId, name: entry.name }
   }
 
   const startRename = (row: HTMLElement, id: string) => {
@@ -206,6 +221,48 @@ export function bindVersions(opts: BindVersionsOptions): VersionsBinding {
     syncFromStore: () => {
       if (switching) return
       if (updateActiveVersion(book, getSnapshot())) persist()
+    },
+    list: () => ({
+      activeId: book.activeId,
+      items: book.items.map((it) => ({ id: it.id, name: it.name, ...(it.locked ? { locked: true } : {}) })),
+    }),
+    select: (idOrName, setBy = "agent") => selectVersion(idOrName, setBy),
+    save: (name) => {
+      const created = addVersion(book, getSnapshot())
+      if (name && name.trim()) renameVersion(book, created.id, name.trim())
+      persist()
+      if (!coll.api?.isOpen?.()) coll.api?.setOpen?.(true)
+      renderList()
+      restamp()
+      return { ok: true, id: created.id, name: created.name, activeId: book.activeId }
+    },
+    rename: (idOrName, name) => {
+      const entry = resolveEntry(idOrName)
+      if (!entry || !renameVersion(book, entry.id, name)) return false
+      persist()
+      renderList()
+      return true
+    },
+    remove: (idOrName, setBy = "agent") => {
+      const entry = resolveEntry(idOrName)
+      if (!entry) return false
+      const wasActive = book.activeId === entry.id
+      if (!removeVersion(book, entry.id)) return false
+      persist()
+      if (wasActive) {
+        const next = book.items.find((it) => it.id === book.activeId)
+        if (next) {
+          switching = true
+          try {
+            applySnapshot(next.values, setBy)
+          } finally {
+            switching = false
+          }
+        }
+      }
+      renderList()
+      restamp()
+      return true
     },
   }
 }

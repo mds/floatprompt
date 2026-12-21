@@ -43,15 +43,15 @@ Total indexed source files: **103**
 | `src/panel/css-shorthands.ts` | 97 | Which CSS properties set which: one shared table for the token probe, the rule finder and the source lookup. |
 | `src/panel/declare-from.ts` | 1265 | declareFrom(element): builds a panel declaration for a picked element from its computed styles, grouped like a design inspector (Content, Layout,... |
 | `src/panel/floatdata.ts` | 271 | FloatData: the structured record FloatPrompt writes for coding agents and captures, the FloatDefault record saved by Set as default, and the... |
-| `src/panel/floatprompt.ts` | 323 | FloatPrompt page-client bridge: a panel with a header acts as FloatPrompt's corner ghost, taking over the page client's indicator and reflecting... |
+| `src/panel/floatprompt.ts` | 405 | FloatPrompt page-client bridge: a panel with a header acts as FloatPrompt's corner ghost, taking over the page client's indicator and reflecting... |
 | `src/panel/gate.ts` | 298 | On-and-off gating for FloatPrompt design tools (DialKit model): - On by default in development on local addresses (localhost, 0.0.0.0, 127.x.x.x,... |
 | `src/panel/global.ts` | 6 | Browser IIFE entry (dist/floatprompt.global.js): exposes the full engine on window.FloatPrompt with floatPrompt() enabled by default on local... |
 | `src/panel/heal.ts` | 394 | Runtime auto-healing for declarations: keeps FloatPrompt resilient without giving up its opinionated control rules. Common authoring slips (3+... |
 | `src/panel/host.ts` | 592 | Automatic multi-panel aggregation: when multiple floating panels mount on the same page without an explicit `root` (or `standalone: true`), they... |
 | `src/panel/increments.ts` | 129 | Increments: the step spacing moves by, locked at 4px by default unless unlocked. Panel state kept per origin, never a FloatValue: a slider's drag,... |
-| `src/panel/index.ts` | 2180 | FloatPrompt panel engine: accepts a declaration, renders UI SDK controls backed by a unified page ledger, and returns a live controller. Also... |
+| `src/panel/index.ts` | 2594 | FloatPrompt panel engine: accepts a declaration, renders UI SDK controls backed by a unified page ledger, and returns a live controller. Also... |
 | `src/panel/inert.ts` | 59 | A panel that draws nothing: what floatPrompt() returns without `?float` (gate.ts) and in a production build (production.ts). It touches no page... |
-| `src/panel/ledger.ts` | 1683 | One unified page ledger for FloatPrompt: holds the declared panel's values and every picked element's values together, backed by one layered... |
+| `src/panel/ledger.ts` | 1732 | One unified page ledger for FloatPrompt: holds the declared panel's values and every picked element's values together, backed by one layered... |
 | `src/panel/lengths.ts` | 27 | Lengths as FloatPrompt reads them, in one place (handling uppercase units like `16PX` and scientific notation like `1e1px` consistently across... |
 | `src/panel/pad.ts` | 90 | Pure 2D Pad value & axis helpers (zero DOM / UI SDK imports so production.ts stays tiny). |
 | `src/panel/persist.ts` | 91 | Persistence across page reloads: stores FloatValues and Set as default records per page in localStorage. Only values are stored here; panel layout... |
@@ -82,7 +82,7 @@ Total indexed source files: **103**
 | --- | ---: | --- |
 | `src/panel/comment-anchors.ts` | 202 | Anchoring, persistence, and DOM re-attachment for page comments (selectors, text quotes, and area boxes). |
 | `src/panel/comment-data.ts` | 86 | Schema types, validation, and copy formatting for page review comments (floatprompt-review/1). |
-| `src/panel/comments.ts` | 1172 | Interactive Comment mode overlay: pin placement, text/area dragging, popovers, and SPA route sync. |
+| `src/panel/comments.ts` | 1194 | Interactive Comment mode overlay: pin placement, text/area dragging, popovers, and SPA route sync. |
 | `src/panel/grid.ts` | 995 | Page layout guide overlay (top-level Grid section): draws a uniform viewport pixel grid ("grid"), Figma-style vertical column bands ("columns"),... |
 | `src/panel/grips.ts` | 607 | On-page spacing grips for padding, margin, and flex/grid gaps. With Target on, hovering an element shows its padding and margin as interactive... |
 | `src/panel/motion.ts` | 452 | Non-invasive page motion detection and playback control. Watches CSS @keyframes animations, WAAPI el.animate(), playing <video> elements, and... |
@@ -98,8 +98,8 @@ Total indexed source files: **103**
 | `src/panel/render/bind-groups.ts` | 286 | Groups, long-list sizer, playback, slider typing, and label column sizing. |
 | `src/panel/render/bind-launcher.ts` | 449 | Header status, Get the app, Appearance theme, and launcher wiring. |
 | `src/panel/render/bind-picking.ts` | 299 | Edit / Pick mode, waiting state, Spacing mode, Units/Increments, Edit all instances, and spacing band lighting. |
-| `src/panel/render/bind-settings.ts` | 791 | Built-in Settings wiring: Snapping (lock, step, scope), Targeting (grips, padding, margin, element tag, outline), and page Grid overlay (regular... |
-| `src/panel/render/bind-versions.ts` | 212 | Built-in collapsible Versions section: Heading "Versions" with + icon beside the chevron, borderless version list (active row filled, zero hover... |
+| `src/panel/render/bind-settings.ts` | 805 | Built-in Settings wiring: Snapping (lock, step, scope), Targeting (grips, padding, margin, element tag, outline), and page Grid overlay (regular... |
+| `src/panel/render/bind-versions.ts` | 269 | Built-in collapsible Versions section: Heading "Versions" with + icon beside the chevron, borderless version list (active row filled, zero hover... |
 | `src/panel/render/color-picker.ts` | 1155 | Color picker popover: WCAG contrast header with auto-fix + boundary curve canvas, 2D HSB area, existing eyedropper beside stacked Hue & Opacity... |
 | `src/panel/render/controls.ts` | 716 | Each control's markup: UI SDK's parts, named, with FloatPrompt's own classes and state attributes for the stylesheet. Composable markup helpers... |
 | `src/panel/render/ghost.ts` | 203 | The real ghost: FloatPrompt's own moving ghost (src/vendor/ghost-live.js, from FloatPrompt's brand assets), drawn into every [data-ghost-live]... |
@@ -109,8 +109,8 @@ Total indexed source files: **103**
 | `src/panel/render/launcher.ts` | 285 | The floating launcher: hosts a panel with a header as FloatPrompt's corner ghost using UI SDK's popover: floatprompt-move... |
 | `src/panel/render/model.ts` | 211 | The declaration, made ready to draw: short forms expanded, every value control given its id and label, and the panel's sections listed in the... |
 | `src/panel/render/pad.ts` | 213 | Interactive 2D Slider Pad wiring. |
-| `src/panel/render/panel.ts` | 2042 | renderPanel: a declaration goes in, UI SDK parts come out, and every value goes into one store. State moves one way: a UI SDK change event carries... |
-| `src/panel/render/registry.ts` | 596 | Control Registry: one descriptor per value control type holding its FloatValue type, storage validity check (`fits`), read fallback, DOM event... |
+| `src/panel/render/panel.ts` | 2078 | renderPanel: a declaration goes in, UI SDK parts come out, and every value goes into one store. State moves one way: a UI SDK change event carries... |
+| `src/panel/render/registry.ts` | 614 | Control Registry: one descriptor per value control type holding its FloatValue type, storage validity check (`fits`), read fallback, DOM event... |
 | `src/panel/render/rich-controls.ts` | 1227 | Four rich design-tool controls composed 100% from FloatPrompt UI SDK parts (floatprompt-*): 1. Figma-style Gradient editor (Linear / Radial... |
 | `src/panel/render/room.ts` | 28 | Expands a slider's range dynamically when a value is set past its bounds (via spacing grip, typed number, or undo). UI SDK's slider clamps to its... |
 | `src/panel/render/spring.ts` | 537 | Interactive Spring & Cubic-Bezier Curve Control wiring. Supports Time mode (visualDuration, bounce), Physics mode (stiffness, damping, mass), and... |

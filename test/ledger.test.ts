@@ -470,4 +470,81 @@ describe("FloatLedger helpers", () => {
     expect(groups).toHaveLength(1)
     expect(styleSheetsRead).toBe(0)
   })
+
+  it("tracks monotonic manualRevision on FloatLedger across agent edits, HMR recodes, replays, and scope detach", () => {
+    const fakeDoc = {
+      defaultView: null,
+      documentElement: {},
+      body: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: () => ({
+        dataset: {},
+        setAttribute: () => {},
+        remove: () => {},
+        textContent: "",
+      }),
+    } as unknown as Document
+    const fakeRoot = {
+      append: () => {},
+      appendChild: () => {},
+      querySelector: () => null,
+    } as unknown as HTMLElement
+
+    const ledger = new FloatLedger(
+      "ownership-test",
+      {
+        panel: "Ownership",
+        controls: {
+          gap: { type: "slider", label: "Gap", min: 0, max: 64, value: 8 },
+          radius: { type: "slider", label: "Radius", min: 0, max: 32, value: 4 },
+        },
+      },
+      fakeDoc,
+    )
+    const store = new FloatStore()
+    store.add({ id: "gap", label: "Gap", type: "slider", code: 8, page: 8 })
+    store.add({ id: "radius", label: "Radius", type: "slider", code: 4, page: 4 })
+    ledger.attachView(DECLARED_SCOPE, fakeRoot, store)
+
+    expect(ledger.manualRevision).toBe(0)
+
+    // Agent edit does not bump manualRevision.
+    store.set("gap", 16, "agent")
+    expect(ledger.manualRevision).toBe(0)
+    expect(ledger.manualRevisionFor(DECLARED_SCOPE, "gap")).toBe(0)
+    expect(ledger.getScopeValue(DECLARED_SCOPE, "gap")?.setBy).toBe("agent")
+
+    // HMR/recode (code: true) does not bump manualRevision.
+    store.recode("radius", 6)
+    expect(ledger.manualRevision).toBe(0)
+    expect(ledger.manualRevisionFor(DECLARED_SCOPE, "radius")).toBe(0)
+
+    // Human edit bumps both global and per-control manualRevision.
+    store.set("gap", 31, "person")
+    expect(ledger.manualRevision).toBe(1)
+    expect(ledger.manualRevisionFor(DECLARED_SCOPE, "gap")).toBe(1)
+    expect(ledger.manualRevisionFor(DECLARED_SCOPE, "radius")).toBe(0)
+
+    // Replay does not bump manualRevision.
+    ledger.setReplaying(true)
+    store.set("radius", 12, "person")
+    ledger.setReplaying(false)
+    expect(ledger.manualRevision).toBe(1)
+
+    // Detaching view (which creates a fresh FloatStore) preserves ledger.manualRevision.
+    ledger.detachView()
+    expect(ledger.manualRevision).toBe(1)
+    expect(ledger.manualRevisionFor(DECLARED_SCOPE, "gap")).toBe(1)
+    expect(ledger.getScopeValue(DECLARED_SCOPE, "gap")?.page).toBe(31)
+
+    // Background declared edits respect setBy too.
+    ledger.setDeclaredValue("radius", 20, "agent")
+    expect(ledger.manualRevision).toBe(1)
+    ledger.setDeclaredValue("radius", 24, "person")
+    expect(ledger.manualRevision).toBe(2)
+    expect(ledger.manualRevisionFor(DECLARED_SCOPE, "radius")).toBe(2)
+  })
 })

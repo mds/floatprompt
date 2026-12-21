@@ -106,7 +106,7 @@ export interface BindFootOptions {
 
 export interface FootBinding {
   recount: () => void
-  setFootEye: (hidden: boolean) => void
+  setFootEye: (hidden: boolean, notify?: boolean) => void
 }
 
 /** Wires the minimal foot bar: changed count, compare eye, Reset, Copy, notices, Set as default, and inline Undo. */

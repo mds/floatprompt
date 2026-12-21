@@ -10,6 +10,9 @@
 // One indicator per page, however many panels have a header: each one follows the same hub, and the hub lets go of
 // the client when the last one goes.
 
+import type { FloatData } from "./floatdata.ts"
+import type { ReviewComment } from "./comment-data.ts"
+
 /** What the page client says. Connected and Recording mean the app answered; Hidden means its helper is up. */
 export const FLOATPROMPT_STATES = ["missing", "off", "connected", "recording", "update", "hidden"] as const
 export type FloatPromptState = (typeof FLOATPROMPT_STATES)[number]
@@ -55,14 +58,48 @@ export interface FloatPromptPageBridge {
 /** Strict `file:line` (or `file:line:col`) format expected by `FloatDataValue.source` and `cli.ts`. */
 export const SOURCE_LOCATION = /^(.+?):(\d+)(?::\d+)?$/
 
-/** Result of routing a Live Voice Dial nudge through the mounted FloatPrompt UI panel. */
+/** One verified control delta recorded by a panel bridge write so Agent Mode can construct an exact inverse. */
+export interface FloatPromptPanelChangeRecord {
+  controlId: string
+  scope: string
+  beforeValue: string
+  afterValue: string
+  manualRevision: number
+}
+
+/** Result of routing a Live Voice Dial nudge or control edit through the mounted FloatPrompt UI panel. */
 export interface FloatPromptPanelNudgeResult {
   handled: boolean
   ok: boolean
   id?: string
+  scope?: string
   value?: string
+  beforeValue?: string
+  unchanged?: boolean
+  conflict?: boolean
+  manualRevision?: number
   changesCount?: number
+  changes?: FloatPromptPanelChangeRecord[]
   error?: string
+}
+
+/** One targeted inverse entry sent by Agent Mode to reverse an agent-owned panel edit without touching human history. */
+export interface FloatPromptPanelRevertTarget {
+  controlId: string
+  scope?: string
+  beforeValue: string | number | boolean
+  afterValue?: string | number | boolean
+  expectedManualRevision?: number
+  addedControlId?: string
+}
+
+/** Result of reversing one or more agent-owned panel edits via `revertEffect`. */
+export interface FloatPromptPanelRevertResult {
+  ok: boolean
+  reverted: string[]
+  skipped: Array<{ controlId: string; reason: string }>
+  changesCount: number
+  manualRevision: number
 }
 
 /** Specification for adding a live FloatPrompt UI control into a mounted panel at runtime. */
@@ -100,6 +137,8 @@ export interface FloatPromptPanelControlSnapshot {
   code: string
   unit?: string
   changed: boolean
+  setBy?: "person" | "agent"
+  manualRevision?: number
   token?: string
   options?: string[]
   min?: number
@@ -130,12 +169,23 @@ export interface FloatPromptPanelCommentSnapshot {
   source?: string
 }
 
+/** Built-in FloatPrompt panel tools controllable over the live panel bridge. */
+export type FloatPromptPanelToolName = "editAll" | "grid" | "xray" | "compareHidden"
+
+/** Schema-pure bridge export envelope carrying `floatdata/1` alongside page comments and added control IDs. */
+export interface FloatPromptPanelExportEnvelope {
+  floatData: FloatData
+  comments: ReviewComment[]
+  addedControlIds?: string[]
+}
+
 /** Currently active built-in FloatPrompt tools (omitted when idle). */
 export interface FloatPromptPanelToolsSnapshot {
   editAll?: boolean
   grid?: boolean
   xray?: boolean
   compareHidden?: boolean
+  activeVersion?: string
   versions?: string[]
 }
 
@@ -144,8 +194,11 @@ export interface FloatPromptPanelSnapshot {
   url: string
   open: boolean
   picking: boolean
+  isTypingNode?: boolean
   pickedSelector?: string
   pickedTitle?: string
+  ledgerRevision?: number
+  manualRevision?: number
   changesCount: number
   groups?: string[]
   tools?: FloatPromptPanelToolsSnapshot
@@ -160,18 +213,47 @@ export interface FloatPromptPanelBridge {
     element: Element,
     options?: { openPanel?: boolean },
   ) => { ok: boolean; selector?: string; title?: string; file?: string; line?: number; error?: string }
-  nudge: (spec: { property: string; delta?: number; unit?: string; value?: number | string }) => FloatPromptPanelNudgeResult
-  setControl: (id: string, value: string | number | boolean) => FloatPromptPanelNudgeResult
+  nudge: (spec: {
+    property: string
+    delta?: number
+    unit?: string
+    value?: number | string
+    expectedManualRevision?: number
+  }) => FloatPromptPanelNudgeResult
+  setControl: (
+    id: string,
+    value: string | number | boolean,
+    options?: { expectedManualRevision?: number },
+  ) => FloatPromptPanelNudgeResult
   addControl: (spec: FloatPromptPanelAddControlSpec) => FloatPromptPanelNudgeResult
+  revertEffect: (targets: FloatPromptPanelRevertTarget[]) => FloatPromptPanelRevertResult
   undo: () => { ok: boolean; changesCount: number }
-  reset: () => { ok: boolean; changesCount: number }
+  reset: (options?: { expectedManualRevision?: number }) => { ok: boolean; changesCount: number; conflict?: boolean; manualRevision?: number; error?: string }
   diff: () => { selector?: string; file?: string; line?: number; changes: FloatPromptPanelDiffChange[] }
   setOpen: (open: boolean) => boolean
   setPicking: (on: boolean) => boolean
+  setTool: (tool: FloatPromptPanelToolName, on: boolean) => { ok: boolean; tool: FloatPromptPanelToolName; active: boolean; error?: string }
+  versions: {
+    list: () => { activeId: string; items: Array<{ id: string; name: string; locked?: boolean }> }
+    select: (idOrName: string) => { ok: boolean; activeId: string; name?: string }
+    save: (name?: string) => { ok: boolean; id?: string; name?: string; activeId?: string }
+    rename: (idOrName: string, name: string) => boolean
+    remove: (idOrName: string) => boolean
+  }
+  comments: {
+    list: () => ReviewComment[]
+    add: (spec: { selector?: string; text: string; selectedText?: string }) => { ok: boolean; comment?: ReviewComment; error?: string }
+    remove: (id: string) => boolean
+    clear: () => number
+    setMode: (on: boolean) => boolean
+    setPinsHidden: (hidden: boolean) => boolean
+  }
+  exportFloatData: (options?: { changedOnly?: boolean }) => FloatPromptPanelExportEnvelope
   snapshot: () => FloatPromptPanelSnapshot
   subscribe: (listener: (snapshot: FloatPromptPanelSnapshot) => void) => () => void
   currentElement: () => Element | null
   changesCount: () => number
+  manualRevision: () => number
 }
 
 /** Where the page client looks: its global, the indicator left before it starts, and the live panel bridge. */

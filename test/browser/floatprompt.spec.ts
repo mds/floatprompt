@@ -945,3 +945,285 @@ test("rich controls commit setValue/reset/step-key, preview inline colors, keep 
     expect(errors).toEqual([])
   })
 })
+
+test("panelBridge enforces setBy agent, manualRevision conflicts, targeted revertEffect, pick:false mounting, and non-LIFO bridge stack", async () => {
+    await withPage(async (page, errors) => {
+      const result = await page.evaluate(() => {
+        localStorage.clear()
+      const api = (window as unknown as {
+        FloatPrompt: {
+          floatPrompt: (n: string, d: unknown, o?: unknown) => {
+            values: Record<string, unknown>
+            setValue: (id: string, value: unknown) => boolean
+            destroy: () => void
+          }
+        }
+      }).FloatPrompt
+
+      type Bridge = {
+        setControl: (id: string, value: unknown, opts?: { expectedManualRevision?: number }) => {
+          ok: boolean
+          unchanged?: boolean
+          conflict?: boolean
+          manualRevision?: number
+          changes?: Array<{ controlId: string; scope: string; beforeValue: string; afterValue: string; manualRevision: number }>
+        }
+        revertEffect: (targets: Array<{ controlId: string; scope?: string; beforeValue: unknown; afterValue?: unknown; expectedManualRevision?: number }>) => {
+          ok: boolean
+          reverted: string[]
+          skipped: Array<{ controlId: string; reason: string }>
+        }
+        setPicking: (on: boolean) => boolean
+        setOpen: (open: boolean) => boolean
+        snapshot: () => {
+          manualRevision?: number
+          controls: Array<{ id: string; setBy?: string; manualRevision?: number; page: string }>
+        }
+        manualRevision: () => number
+      }
+
+      // 1. Declared-only panel with pick: false still mounts __floatpromptPanelBridge and guards setPicking/setOpen.
+      const inlineRoot = document.createElement("div")
+      document.body.appendChild(inlineRoot)
+      const panelA = api.floatPrompt(
+        "agent-ownership-a",
+        {
+          panel: "DeclaredOnly",
+          header: false,
+          pick: false,
+          controls: {
+            gap: { type: "slider", label: "Gap", min: 0, max: 64, value: 8, unit: "px" },
+            radius: { type: "slider", label: "Radius", min: 0, max: 32, value: 4, unit: "px" },
+          },
+        },
+        { root: inlineRoot, status: "connected" },
+      )
+      const bridgeA = (window as unknown as { __floatpromptPanelBridge?: Bridge }).__floatpromptPanelBridge
+      const hasBridgePickFalse = Boolean(bridgeA)
+      const setPickingOnPickFalse = bridgeA!.setPicking(true)
+      const setOpenFalseOnInline = bridgeA!.setOpen(false)
+
+      // 2. Agent write sets setBy="agent" and does NOT bump manualRevision; idempotent write returns ok:true, unchanged:true.
+      const agentGap = bridgeA!.setControl("gap", 16)
+      const idempotentGap = bridgeA!.setControl("gap", 16)
+      const agentRadius = bridgeA!.setControl("radius", 12)
+      const snapAfterAgent = bridgeA!.snapshot()
+
+      // 3. Human edit bumps manualRevision and blocks stale agent write + blocks revertEffect on human-owned control.
+      const revBeforeHuman = bridgeA!.manualRevision()
+      panelA.setValue("gap", 31)
+      const revAfterHuman = bridgeA!.manualRevision()
+      const staleAgentWrite = bridgeA!.setControl("gap", 22, { expectedManualRevision: revBeforeHuman })
+      const gapAfterStaleWrite = panelA.values.gap
+
+      // 4. Targeted revertEffect reverts agent-owned radius (12 -> 4) while skipping human-owned gap (31).
+      const gapRec = agentGap.changes![0]!
+      const radiusRec = agentRadius.changes![0]!
+      const revertRes = bridgeA!.revertEffect([
+        { controlId: gapRec.controlId, scope: gapRec.scope, beforeValue: gapRec.beforeValue, afterValue: gapRec.afterValue, expectedManualRevision: gapRec.manualRevision },
+        { controlId: radiusRec.controlId, scope: radiusRec.scope, beforeValue: radiusRec.beforeValue, afterValue: radiusRec.afterValue, expectedManualRevision: radiusRec.manualRevision },
+      ])
+      const valuesAfterRevert = { gap: panelA.values.gap, radius: panelA.values.radius }
+
+      // 5. Non-LIFO multi-panel unmount restores live panelA, never destroyed panelB.
+      const rootB = document.createElement("div")
+      const rootC = document.createElement("div")
+      document.body.append(rootB, rootC)
+      const panelB = api.floatPrompt("agent-ownership-b", { panel: "B", header: false, pick: false, controls: { x: { type: "slider", label: "X", min: 0, max: 10, value: 1 } } }, { root: rootB, status: "connected" })
+      const panelC = api.floatPrompt("agent-ownership-c", { panel: "C", header: false, pick: false, controls: { y: { type: "slider", label: "Y", min: 0, max: 10, value: 2 } } }, { root: rootC, status: "connected" })
+      panelB.destroy()
+      panelC.destroy()
+      const restoredBridgeIsA = (window as unknown as { __floatpromptPanelBridge?: Bridge }).__floatpromptPanelBridge === bridgeA
+      panelA.destroy()
+      const bridgeClearedAfterAllDestroyed = (window as unknown as { __floatpromptPanelBridge?: Bridge }).__floatpromptPanelBridge === undefined
+      inlineRoot.remove()
+      rootB.remove()
+      rootC.remove()
+
+      return {
+        hasBridgePickFalse,
+        setPickingOnPickFalse,
+        setOpenFalseOnInline,
+        agentGap,
+        idempotentGap,
+        agentRadius,
+        snapGap: snapAfterAgent.controls.find((c) => c.id === "gap"),
+        revBeforeHuman,
+        revAfterHuman,
+        staleAgentWrite,
+        gapAfterStaleWrite,
+        revertRes,
+        valuesAfterRevert,
+        restoredBridgeIsA,
+        bridgeClearedAfterAllDestroyed,
+      }
+    })
+
+    expect(result.hasBridgePickFalse).toBe(true)
+    expect(result.setPickingOnPickFalse).toBe(false)
+    expect(result.setOpenFalseOnInline).toBe(false)
+    expect(result.agentGap.ok).toBe(true)
+    expect(result.idempotentGap.ok).toBe(true)
+    expect(result.idempotentGap.unchanged).toBe(true)
+    expect(result.agentRadius.ok).toBe(true)
+    expect(result.snapGap?.setBy).toBe("agent")
+    expect(result.revBeforeHuman).toBe(0)
+    expect(result.revAfterHuman).toBe(1)
+    expect(result.staleAgentWrite.ok).toBe(false)
+    expect(result.staleAgentWrite.conflict).toBe(true)
+    expect(result.gapAfterStaleWrite).toBe(31)
+    expect(result.revertRes.reverted).toEqual(["radius"])
+    expect(result.revertRes.skipped.map((s) => s.controlId)).toEqual(["gap"])
+    expect(result.valuesAfterRevert).toEqual({ gap: 31, radius: 4 })
+      expect(result.restoredBridgeIsA).toBe(true)
+      expect(result.bridgeClearedAfterAllDestroyed).toBe(true)
+      expect(errors).toEqual([])
+    })
+  })
+
+test("panelBridge drives built-in tools (grid, xray, editAll, compareHidden), VersionsBook, programmatic comments, and schema-pure exportFloatData", async () => {
+  await withPage(async (page, errors) => {
+    const result = await page.evaluate(() => {
+      localStorage.clear()
+      const card = document.createElement("div")
+      card.className = "step2-card"
+      card.textContent = "Step 2 card"
+      card.style.padding = "12px"
+      document.body.appendChild(card)
+
+      const api = (window as unknown as {
+        FloatPrompt: {
+          floatPrompt: (n: string, d: unknown, o?: unknown) => {
+            values: Record<string, unknown>
+            destroy: () => void
+          }
+        }
+      }).FloatPrompt
+
+      const panel = api.floatPrompt(
+        "step2-tools",
+        {
+          panel: "Step2",
+          header: true,
+          pick: true,
+          controls: {
+            gap: { type: "slider", label: "Gap", min: 0, max: 64, value: 8, unit: "px" },
+            accent: { type: "color", label: "Accent", value: "#3D5AFE" },
+            dense: { type: "switch", label: "Dense", value: false },
+          },
+          presets: { Compact: { gap: 4, dense: true } },
+          foot: { count: 0 },
+        },
+        { status: "connected" },
+      )
+
+      type Bridge = {
+        setControl: (id: string, value: unknown) => { ok: boolean }
+        addControl: (spec: Record<string, unknown>) => { ok: boolean; id?: string }
+        setTool: (tool: string, on: boolean) => { ok: boolean; active: boolean }
+        versions: {
+          list: () => { activeId: string; items: Array<{ id: string; name: string }> }
+          save: (name?: string) => { ok: boolean; id?: string; name?: string }
+          select: (idOrName: string) => { ok: boolean; name?: string }
+        }
+        comments: {
+          add: (spec: { selector?: string; text: string }) => { ok: boolean; comment?: { id: string; text: string } }
+          list: () => Array<{ id: string; text: string }>
+          clear: () => number
+        }
+        exportFloatData: (opts?: { changedOnly?: boolean }) => {
+          floatData: { schema: string; values: Array<{ id: string; page: unknown; changed: boolean; setBy?: string }> }
+          comments: Array<{ text: string }>
+          addedControlIds?: string[]
+        }
+        snapshot: () => { tools?: { grid?: boolean; xray?: boolean; editAll?: boolean; compareHidden?: boolean; activeVersion?: string; versions?: string[] } }
+      }
+
+      const bridge = (window as unknown as { __floatpromptPanelBridge?: Bridge }).__floatpromptPanelBridge!
+
+      // 1. Built-in tools
+      const gridOn = bridge.setTool("grid", true)
+      const snapGrid = bridge.snapshot().tools
+      const xrayOn = bridge.setTool("xray", true)
+      const snapXray = bridge.snapshot().tools
+      const editAllOff = bridge.setTool("editAll", false)
+      const compareOn = bridge.setTool("compareHidden", true)
+      const snapCompare = bridge.snapshot().tools
+      bridge.setTool("compareHidden", false)
+      bridge.setTool("xray", false)
+      bridge.setTool("grid", false)
+
+      // 2. VersionsBook save & switch (writes with setBy: "agent")
+      bridge.setControl("gap", 24)
+      bridge.setControl("accent", "#FF24BD")
+      bridge.setControl("dense", true)
+      const savedV = bridge.versions.save("Spacious")
+      const switchedCompact = bridge.versions.select("Compact")
+      const gapAfterCompact = panel.values.gap
+      const switchedSpacious = bridge.versions.select("Spacious")
+      const gapAfterSpacious = panel.values.gap
+
+      // 3. Programmatic comment + dynamic addControl + lossless exportFloatData
+      const addedComment = bridge.comments.add({ selector: ".step2-card", text: "Tighten card rhythm" })
+      const addedCtrl = bridge.addControl({
+        id: "cardLetterSpacing",
+        label: "Letter Spacing",
+        type: "slider",
+        selector: ".step2-card",
+        property: "letter-spacing",
+        min: -2,
+        max: 8,
+        step: 0.5,
+        unit: "px",
+        value: 2,
+      })
+      const exported = bridge.exportFloatData({ changedOnly: true })
+      const clearedCount = bridge.comments.clear()
+      panel.destroy()
+      card.remove()
+
+      return {
+        gridOn,
+        snapGrid,
+        xrayOn,
+        snapXray,
+        editAllOff,
+        compareOn,
+        snapCompare,
+        savedV,
+        switchedCompact,
+        gapAfterCompact,
+        switchedSpacious,
+        gapAfterSpacious,
+        addedComment,
+        addedCtrl,
+        exportedSchema: exported.floatData.schema,
+        exportedIds: exported.floatData.values.map((v) => v.id),
+        exportedCommentCount: exported.comments.length,
+        exportedAddedIds: exported.addedControlIds,
+        clearedCount,
+      }
+    })
+
+    expect(result.gridOn).toMatchObject({ ok: true, active: true })
+    expect(result.snapGrid?.grid).toBe(true)
+    expect(result.xrayOn).toMatchObject({ ok: true, active: true })
+    expect(result.snapXray?.xray).toBe(true)
+    expect(result.editAllOff).toMatchObject({ ok: true, active: false })
+    expect(result.compareOn).toMatchObject({ ok: true, active: true })
+    expect(result.snapCompare?.compareHidden).toBe(true)
+    expect(result.savedV).toMatchObject({ ok: true, name: "Spacious" })
+    expect(result.switchedCompact).toMatchObject({ ok: true, name: "Compact" })
+    expect(result.gapAfterCompact).toBe(4)
+    expect(result.switchedSpacious).toMatchObject({ ok: true, name: "Spacious" })
+    expect(result.gapAfterSpacious).toBe(24)
+    expect(result.addedComment.ok).toBe(true)
+    expect(result.addedCtrl.ok).toBe(true)
+    expect(result.exportedSchema).toBe("floatdata/1")
+    expect(result.exportedIds).toEqual(expect.arrayContaining(["gap", "accent", "dense", "cardLetterSpacing"]))
+    expect(result.exportedCommentCount).toBe(1)
+    expect(result.exportedAddedIds).toContain("cardLetterSpacing")
+    expect(result.clearedCount).toBe(1)
+    expect(errors).toEqual([])
+  })
+})

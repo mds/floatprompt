@@ -243,6 +243,9 @@ export class FloatLedger {
   #defaults: StoredDefault[] = []
   #defaultsLoaded = false
   #revision = 0
+  #manualRevision = 0
+  #manualControlRevisions = new Map<string, number>()
+  #replaying = false
   #touchSeq = 0
   #root: HTMLElement | undefined
   #node: HTMLScriptElement | undefined
@@ -263,6 +266,36 @@ export class FloatLedger {
 
   get activeScope(): string {
     return this.#active
+  }
+
+  /** Monotonic ledger revision bumped on every committed change across all scopes. */
+  get revision(): number {
+    return this.#revision
+  }
+
+  /** Monotonic manual-edit revision bumped only on committed human (`setBy === "person"`) non-HMR, non-replay writes. */
+  get manualRevision(): number {
+    return this.#manualRevision
+  }
+
+  /** Returns the latest manual-edit revision recorded for `(scope, id)`, or 0 when never manually edited. */
+  manualRevisionFor(scope: string, id: string): number {
+    return this.#manualControlRevisions.get(`${scope}\0${id}`) ?? 0
+  }
+
+  /** Marks an active undo/redo or agent-revert replay so manualRevision never spuriously advances. */
+  setReplaying(on: boolean): void {
+    this.#replaying = on
+  }
+
+  /** Returns the current FloatValue for `(scope, id)` across declared or picked scopes without switching views. */
+  getScopeValue(scope: string, id: string): FloatValue | undefined {
+    return this.#scopes.get(scope)?.store.get(id)
+  }
+
+  #noteManualEdit(scope: string, id: string): void {
+    this.#manualRevision++
+    this.#manualControlRevisions.set(`${scope}\0${id}`, this.#manualRevision)
   }
 
   get storageKey(): string {
@@ -910,8 +943,12 @@ export class FloatLedger {
       }),
     )
     const onCommit = (e: Event) => {
-      const id = (e as CustomEvent<StoreChange>).detail?.id
+      const detail = (e as CustomEvent<StoreChange>).detail
+      const id = detail?.id
       if (isProxyId(id)) return
+      if (detail && !detail.code && !this.#replaying && detail.setBy === "person") {
+        this.#noteManualEdit(scope, detail.id)
+      }
       this.#onScopeCommit(scope)
     }
     store.addEventListener("floatchange", onCommit)
@@ -960,7 +997,7 @@ export class FloatLedger {
    * The latest change wins: when a picked scope changes `property` on elements that another narrower picked
    * scope also changed (for that property or its sides), clear the older narrower override on the page and in storage.
    */
-  replaceOverlapping(scope: string, property: string, target?: string): boolean {
+  replaceOverlapping(scope: string, property: string, target?: string, setBy: SetBy = "person"): boolean {
     if (scope === DECLARED_SCOPE || !property) return false
     const found = findTargets(this.#doc, target ?? scope)
     if ("error" in found) return false
@@ -977,7 +1014,7 @@ export class FloatLedger {
         // Only a scope covering every element of `other` replaces it: a single-element override sits on top of a
         // shared scope without deleting the shared scope for sibling elements.
         if (!otherEls.length || otherEls.length > els.size || !otherEls.every((el) => els.has(el))) continue
-        other.store.set(v.id, v.code, "person")
+        other.store.set(v.id, v.code, setBy)
         this.#writer.write(bindingKey(other.scope, v.id), v.code)
         touched = true
       }
@@ -1028,6 +1065,7 @@ export class FloatLedger {
     }
     this.#writeBinding(DECLARED_SCOPE, id, value)
     if (moved) {
+      if (!this.#replaying && setBy === "person") this.#noteManualEdit(DECLARED_SCOPE, id)
       this.#revision++
       this.#saveScope(entry)
       this.#writeNode()
@@ -1070,6 +1108,15 @@ export class FloatLedger {
       }
     }
     if (moved) {
+      if (!this.#replaying && setBy === "person") {
+        this.#noteManualEdit(scope, id)
+        if (typeof value === "number" && SIDED_PROPS.has(id) && !v?.token) {
+          for (const side of SIDE_NAMES) {
+            const sid = `${id}-${side}`
+            if (entry.store.has(sid)) this.#noteManualEdit(scope, sid)
+          }
+        }
+      }
       this.#revision++
       this.#saveScope(entry)
       this.#writeNode()
@@ -1078,14 +1125,15 @@ export class FloatLedger {
   }
 
   /** Resets one picked scope back to code, clears its storage, and drops it from the ledger. */
-  resetScope(scope: string): boolean {
+  resetScope(scope: string, setBy: SetBy = "person"): boolean {
     if (scope === DECLARED_SCOPE) return false
     const entry = this.#scopes.get(scope)
     if (!entry) return false
     let any = false
     for (const v of entry.store.all()) {
       if (!v.changed) continue
-      entry.store.set(v.id, v.code, "person")
+      entry.store.set(v.id, v.code, setBy)
+      if (!this.#replaying && setBy === "person") this.#noteManualEdit(scope, v.id)
       this.#writeBinding(scope, v.id, v.code)
       any = true
     }
@@ -1200,7 +1248,7 @@ export class FloatLedger {
   }
 
   /** Resets every scope other than the currently displayed one, notifying subscribers for any declared resets. */
-  resetOtherScopes(): void {
+  resetOtherScopes(setBy: SetBy = "person"): void {
     let any = false
     const declaredChanges: StoreChange[] = []
     for (const entry of [...this.#scopes.values()]) {
@@ -1209,7 +1257,8 @@ export class FloatLedger {
       try {
         for (const v of entry.store.all()) {
           if (!v.changed) continue
-          entry.store.set(v.id, v.code, "person")
+          entry.store.set(v.id, v.code, setBy)
+          if (!this.#replaying && setBy === "person") this.#noteManualEdit(entry.scope, v.id)
           this.#writeBinding(entry.scope, v.id, v.code)
           any = true
         }

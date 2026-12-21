@@ -3,6 +3,7 @@
 // `@ui-sdk/web/*` side-effect imports so Node unit tests (`session.ts`, `ledger.ts`) can import `fits`, `fallback`,
 // and `valueType` cleanly.
 
+import { withSource } from "@ui-sdk/core/observe"
 import { snapAt } from "../bind.ts"
 import { optionValue } from "../code-values.ts"
 import { isSpacing, lockedStep, nextKeyboardValue, onIncrement, type IncrementSettings } from "../increments.ts"
@@ -67,8 +68,25 @@ export interface ControlDescriptor {
 type Detail = { value: unknown; reason?: string; source?: string }
 export const detailOf = (e: Event): Detail => (e as CustomEvent<Detail>).detail
 
+let activeApplySetBy: SetBy | undefined
+
+/** Returns the active programmatic `setBy` override during a synchronous `withApplySetBy` scope, if any. */
+export const currentApplySetBy = (): SetBy | undefined => activeApplySetBy
+
+/** Scopes a programmatic write so UI SDK and custom control handlers observe the caller's `setBy`. */
+export function withApplySetBy<T>(setBy: SetBy | undefined, fn: () => T): T {
+  if (!setBy) return fn()
+  const prev = activeApplySetBy
+  activeApplySetBy = setBy
+  try {
+    return setBy === "agent" ? withSource("agent", fn) : fn()
+  } finally {
+    activeApplySetBy = prev
+  }
+}
+
 /** UI SDK's change source as FloatData's: only the agent bridge is an agent. A typed value is the person's. */
-export const setByOf = (source: unknown): SetBy => (source === "agent" ? "agent" : "person")
+export const setByOf = (source: unknown): SetBy => activeApplySetBy ?? (source === "agent" ? "agent" : "person")
 
 /** Reasons that are a step of an interaction still going (a drag); everything else lands at once. */
 export const PREVIEW_REASONS = new Set(["drag", "track-press"])

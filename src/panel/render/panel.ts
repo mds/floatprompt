@@ -33,7 +33,7 @@ import {
 } from "../settings.ts"
 import { pageStorage } from "../persist.ts"
 import { versionsKey } from "../versions.ts"
-import { FloatStore, sameValue } from "../store.ts"
+import { FloatStore, sameValue, type SetBy } from "../store.ts"
 import { PANEL_UI_CLASS } from "../gate.ts"
 import { adoptStyles } from "../styles/adopt.ts"
 import type { Control, Declaration, PlainValue, SidesMode } from "../types.ts"
@@ -43,7 +43,7 @@ import { applyKeptGroups, bindGroups, bindLabels, bindLists, bindPlayback, bindT
 import { bindLauncher, COMMENTS_TOOL_KEY, FILTER_KEY, GET_THE_APP_KEY, GRID_SECTION_KEY, GRID_TOOL_KEY, isDevHost, keptCommentsTool, keptDevGetApp, keptFilter, keptGridSection, keptGridTool, keptTheme, keptVersions, resolveTheme, THEME_KEY, VERSIONS_KEY } from "./bind-launcher.ts"
 import { bindPicking } from "./bind-picking.ts"
 import { bindSettings } from "./bind-settings.ts"
-import { bindVersions, versionsSectionMarkup } from "./bind-versions.ts"
+import { bindVersions, versionsSectionMarkup, type VersionsBinding } from "./bind-versions.ts"
 import { control, groupMarkup, notice, plainLabel, type Place } from "./controls.ts"
 import {
   appearanceMarkup,
@@ -70,10 +70,12 @@ import {
   bindControlValues,
   contrastLine,
   CONTROL_REGISTRY,
+  currentApplySetBy,
   detailOf,
   PREVIEW_REASONS,
   pullTo,
   valueType,
+  withApplySetBy,
   type Listen,
   type ValueControlType,
 } from "./registry.ts"
@@ -158,8 +160,8 @@ export interface PanelView {
   root: HTMLElement
   /** The launcher (floatprompt-move), for a panel with a header. */
   launcher?: HTMLElement
-  /** Moves a value through its part's own api, as a person would, so the store hears it like any change. */
-  applyValue: (id: string, value: PlainValue, options?: { linkCorners: boolean }) => boolean
+  /** Moves a value through its part's own api, as a person or agent, so the store hears it with the right owner. */
+  applyValue: (id: string, value: PlainValue, options?: { linkCorners?: boolean; emit?: boolean; setBy?: SetBy }) => boolean
   /** Moves a slider as a step of a drag: the part and the page follow, nothing is committed yet. */
   previewValue: (id: string, value: number) => boolean
   /** The linked value id(s) a side moves with in All or X/Y mode, or undefined in Each side mode. */
@@ -183,6 +185,18 @@ export interface PanelView {
   recount: () => void
   /** Clears footer and section compare-eye toggles without firing compare diffs. */
   clearCompare: () => void
+  /** Turns viewport Grid overlay on or off. */
+  setGrid: (on: boolean) => boolean
+  /** Turns X-Ray wireframe overlay on or off. */
+  setXray: (on: boolean) => boolean
+  /** True when the regular or page CSS grid overlay is active. */
+  isGridOn: () => boolean
+  /** True when X-Ray wireframe overlay is actively rendered. */
+  isXrayOn: () => boolean
+  /** Toggles footer Compare-eye (temporarily hiding all edits on the page). */
+  setCompareHidden: (hidden: boolean) => boolean
+  /** Programmatic access to the root panel's Versions book when mounted. */
+  versions?: VersionsBinding
   destroy: (keepMotion?: boolean) => void
 }
 
@@ -376,19 +390,21 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
   listen(root.ownerDocument, "keydown", () => root.removeAttribute("data-pointer"), true)
 
   let syncingFromStore = false
-  const applyValue = (id: string, value: PlainValue, options?: { linkCorners?: boolean; emit?: boolean }): boolean => {
-    const moved = applyControlValue(surface, id, value, typeById, options?.emit ?? true)
-    // An explicit controller set unifies corners like typed input. History and reset replay each value separately.
-    const control = controlById.get(id)
-    if (options?.linkCorners && typeof value === "number" && control?.type === "slider" && control.sides) {
-      const slider = surface.querySelector<HTMLElement>(`floatprompt-slider[data-id="${CSS.escape(id)}"]`)
-      const commit = slider && commitCorners.get(slider)
-      if (commit && (moved || slider.hasAttribute("data-mixed"))) {
-        commit(Number(store.get(id)?.page ?? value))
-        return true
+  const applyValue = (id: string, value: PlainValue, options?: { linkCorners?: boolean; emit?: boolean; setBy?: SetBy }): boolean => {
+    return withApplySetBy(options?.setBy, () => {
+      const moved = applyControlValue(surface, id, value, typeById, options?.emit ?? true)
+      // An explicit controller set unifies corners like typed input. History and reset replay each value separately.
+      const control = controlById.get(id)
+      if (options?.linkCorners && typeof value === "number" && control?.type === "slider" && control.sides) {
+        const slider = surface.querySelector<HTMLElement>(`floatprompt-slider[data-id="${CSS.escape(id)}"]`)
+        const commit = slider && commitCorners.get(slider)
+        if (commit && (moved || slider.hasAttribute("data-mixed"))) {
+          commit(Number(store.get(id)?.page ?? value))
+          return true
+        }
       }
-    }
-    return moved
+      return moved
+    })
   }
   const previewValue = (id: string, value: number): boolean => {
     const el = surface.querySelector<HTMLElement>(`floatprompt-slider[data-id="${CSS.escape(id)}"]`)
@@ -609,7 +625,7 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
             linking = true
             try {
               if (commit) {
-                if (!applyValue(base, radius)) store.set(base, radius)
+                if (!applyValue(base, radius)) store.set(base, radius, currentApplySetBy() ?? "person")
               } else previewValue(base, radius)
             } finally {
               linking = false
@@ -641,7 +657,7 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
                 else applyValue(id, nextVal)
               }
             } else if (dragging) previewValue(id, nextVal)
-            else if (!applyValue(id, nextVal) && inlineToggle) store.set(id, nextVal)
+            else if (!applyValue(id, nextVal) && inlineToggle) store.set(id, nextVal, currentApplySetBy() ?? "person")
           }
           if (inlineToggle) showMixed(false)
           syncAxisSliders(set)
@@ -1190,6 +1206,7 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
   }
   const versionScope = target.dataset.floatowner || declaration.panel || "panel"
   const versionsBand = hasVersionsSection ? surface.querySelector<HTMLElement>(":scope > [data-versions-section]") : null
+  let rootVersionsApi: VersionsBinding | undefined
   if (versionsBand) {
     const defaults: Record<string, PlainValue> = {}
     for (const r of store.all()) defaults[r.id] = r.code
@@ -1200,14 +1217,15 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
       defaults,
       ...(declaration.presets ? { presets: declaration.presets } : {}),
       getSnapshot: () => store.values(),
-      applySnapshot: (values) => {
+      applySnapshot: (values, setBy = "person") => {
         for (const [id, val] of Object.entries(values)) {
-          if (!applyValue(id, val) && store.has(id)) store.set(id, val, "person")
+          if (!applyValue(id, val, { setBy }) && store.has(id)) store.set(id, val, setBy)
         }
       },
       listen,
       restamp,
     })
+    rootVersionsApi = verApi
     cleanups.push(
       store.subscribe((change) => {
         if (change.committed && !change.code) verApi.syncFromStore()
@@ -1823,6 +1841,24 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
       syncSectionResets()
     },
     clearCompare,
+    setGrid: (on) => {
+      if (!hasGridSection) return false
+      setGridSection(on, on)
+      return true
+    },
+    setXray: (on) => {
+      if (!hasGridSection) return false
+      if (on && !gridSectionVisible) setGridSection(true, false)
+      settingsApi.setXrayOn(on)
+      return true
+    },
+    isGridOn: () => settingsApi.isGridOverlayOn(),
+    isXrayOn: () => settingsApi.isXrayOn(),
+    setCompareHidden: (hidden) => {
+      footApi.setFootEye(hidden, true)
+      return true
+    },
+    ...(rootVersionsApi ? { versions: rootVersionsApi } : {}),
     destroy: (keepMotion = false) => {
       destroying = true
       keepingMotion = keepMotion

@@ -708,6 +708,28 @@ export class Comments {
     return this.records.map((r) => this.export(r))
   }
 
+  /** Programmatically creates and persists a comment anchored to `el` without opening an interactive textarea. */
+  addProgrammatic(el: Element, text: string, extra?: { selectedText?: string }): ReviewComment | null {
+    const trimmed = text.trim()
+    if (!trimmed || !el || !el.isConnected || isOwn(el)) return null
+    this.route()
+    const rect = el.getBoundingClientRect()
+    const x = rect.left + rect.width / 2
+    const y = rect.top + rect.height / 2
+    const id = this.nextId()
+    const record: StoredComment = {
+      id,
+      page: this.page,
+      text: trimmed.slice(0, 600),
+      updated: new Date().toISOString(),
+      ...anchorAt(el, x, y),
+      ...(extra?.selectedText?.trim() ? { selectedText: extra.selectedText.trim().slice(0, 200) } : {}),
+    }
+    this.targets.set(id, el)
+    this.write("save", record)
+    return this.export(record)
+  }
+
   remove(id: string) {
     this.cancelMorph(id)
     if (this.draft?.record.id === id) {
