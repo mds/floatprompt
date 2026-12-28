@@ -388,7 +388,9 @@ html[data-floatprompt-xray] body :is(img, video)[data-floatprompt-xray-media]:no
 }
 [data-floatprompt="comments"][data-size="13"] { --fp-comment-pin-size: var(--fp-comment-pin-size-md); }
 [data-floatprompt="comments"][data-size="15"] { --fp-comment-pin-size: var(--fp-comment-pin-size-lg); }
-[data-floatprompt="comments"] > * {
+/* Pins and the editor sit inside display: contents wrappers, so position the part itself too. */
+[data-floatprompt="comments"] > *,
+[data-floatprompt="comments"] > :is(floatprompt-button, floatprompt-textarea) > * {
   position: absolute;
   top: 0;
   left: 0;

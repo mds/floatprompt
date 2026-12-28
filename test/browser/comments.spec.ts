@@ -115,6 +115,32 @@ test("drag, lose a target, review and clear it without resetting values", async 
   await expect(pins(page)).toHaveCount(0)
 })
 
+test("every pin and the editor sit at their own point, however many pins came first", async ({ page }) => {
+  await page.evaluate(() => {
+    const board = document.createElement("div")
+    board.id = "board"
+    board.style.cssText = "position:fixed;left:40px;top:120px;width:300px;height:300px;background:#eee"
+    document.body.append(board)
+  })
+  const points = [{ x: 80, y: 160 }, { x: 80, y: 240 }, { x: 80, y: 320 }]
+  const editors = []
+  for (const [i, point] of points.entries()) {
+    if ((await toggle(page).getAttribute("aria-pressed")) !== "true") await toggle(page).click()
+    await page.mouse.click(point.x, point.y)
+    await expect(field(page)).toBeFocused()
+    editors.push((await field(page).boundingBox())!.x)
+    await field(page).fill("Note " + i)
+    await field(page).press("Enter")
+    await expect(pins(page)).toHaveCount(i + 1)
+  }
+  for (const [i, point] of points.entries()) {
+    const box = (await pins(page).nth(i).boundingBox())!
+    expect(Math.abs(box.x + box.width / 2 - point.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(box.y + box.height / 2 - point.y)).toBeLessThanOrEqual(1)
+  }
+  for (const x of editors) expect(Math.abs(x - editors[0]!)).toBeLessThanOrEqual(1)
+})
+
 test("comment and target modes take turns and closing the launcher releases page clicks", async ({ page }) => {
   await page.getByRole("button", { name: "Target", exact: true }).click()
   await toggle(page).click()
