@@ -136,7 +136,7 @@ npx floatprompt choose <value> [flags]     # Pick the right control type for a v
 
 The `floatprompt` package works completely standalone (free, MIT) with any editor or coding agent.
 
-FloatPrompt is a Mac app for talking to your coding agent while you point. Free dictation, voice captures, and voice plus visual captures during private beta. With it running, your captures of the page include the component and file you pointed at. [floatprompt.com](https://floatprompt.com)
+FloatPrompt is a Mac app for talking to your coding agent while you point. With it running, your captures of the page include the component and file you pointed at. [floatprompt.com](https://floatprompt.com)
 
 **What the local connection does:** the dev-page bridge (`src/floatprompt.js`, generated from a closed repo and shipped here as readable MIT code) talks only to `127.0.0.1` so the Mac app can read the live element, component, and tweaked values during a capture. On a Mac, the browser may report a refused local connection if the app is closed. The tools work independently.
 

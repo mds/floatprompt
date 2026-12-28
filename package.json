@@ -1,6 +1,6 @@
 {
   "name": "floatprompt",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Visually adjust your live development pages. Copy exact file changes for any coding agent, in your own classes and tokens. Free, MIT, dev builds only. Also connects to the FloatPrompt Mac app for lightning fast parameter reading, copying and pasting for your agent.",
   "license": "MIT",
   "author": "MDS (https://x.com/mds)",

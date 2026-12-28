@@ -2,6 +2,13 @@
 
 All notable changes to the `floatprompt` npm package are documented in this file.
 
+## 2.1.0
+
+### Highlights
+- **Agent ownership & live panel bridge:** added `PageBridge` live panel bridge, `setControl` and `addControl` APIs, `manualRevision` guards so user tweaks win over agent updates, `revertEffect`, tool & version metadata, comment updates, and lossless `FloatData` export.
+- **FloatPrompt UI skill & controls:** renamed the canonical skill to `skills/floatprompt-ui/SKILL.md` (keeping `./skills/floatprompt-panel/SKILL.md` as a compatibility export) and expanded shared UI controls.
+- **Smaller Mac bridge client & faster UI:** synced the Layer 2 dev-page client (`d3ed6e9ae67a`, 133 KB smaller), sped up page grid detection on pages with many panels, and fixed Target mode `exitTarget` unpick and panel rendering performance.
+
 ## 2.0.0
 
 First release of the FloatPrompt visual design panel and dev-page bridge. Versions <=1.2.0 were an unrelated tool, now at [github.com/mds/floatdoc](https://github.com/mds/floatdoc).
