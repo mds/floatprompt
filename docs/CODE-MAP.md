@@ -4,7 +4,7 @@ Auto-generated from top-of-file purpose comments across `src/` (excluding genera
 Do not edit by hand. Run `node scripts/code-map.mjs` to refresh, or `node scripts/code-map.mjs --check` to verify.
 For pipeline flows and runtime invariants, read [ARCHITECTURE.md](ARCHITECTURE.md).
 
-Total indexed source files: **103**
+Total indexed source files: **104**
 
 ## Entries & Framework Adapters (12)
 
@@ -83,7 +83,7 @@ Total indexed source files: **103**
 | `src/panel/comment-anchors.ts` | 202 | Anchoring, persistence, and DOM re-attachment for page comments (selectors, text quotes, and area boxes). |
 | `src/panel/comment-data.ts` | 86 | Schema types, validation, and copy formatting for page review comments (floatprompt-review/1). |
 | `src/panel/comments.ts` | 1194 | Interactive Comment mode overlay: pin placement, text/area dragging, popovers, and SPA route sync. |
-| `src/panel/grid.ts` | 995 | Page layout guide overlay (top-level Grid section): draws a uniform viewport pixel grid ("grid"), Figma-style vertical column bands ("columns"),... |
+| `src/panel/grid.ts` | 1003 | Page layout guide overlay (top-level Grid section): draws a uniform viewport pixel grid ("grid"), Figma-style vertical column bands ("columns"),... |
 | `src/panel/grips.ts` | 607 | On-page spacing grips for padding, margin, and flex/grid gaps. With Target on, hovering an element shows its padding and margin as interactive... |
 | `src/panel/motion.ts` | 452 | Non-invasive page motion detection and playback control. Watches CSS @keyframes animations, WAAPI el.animate(), playing <video> elements, and... |
 | `src/panel/pick.ts` | 584 | Element picking overlay on the page: while picking, the element under the pointer gets an aria-hidden overlay box marked data-floatprompt-overlay... |
@@ -109,7 +109,7 @@ Total indexed source files: **103**
 | `src/panel/render/launcher.ts` | 285 | The floating launcher: hosts a panel with a header as FloatPrompt's corner ghost using UI SDK's popover: floatprompt-move... |
 | `src/panel/render/model.ts` | 211 | The declaration, made ready to draw: short forms expanded, every value control given its id and label, and the panel's sections listed in the... |
 | `src/panel/render/pad.ts` | 213 | Interactive 2D Slider Pad wiring. |
-| `src/panel/render/panel.ts` | 2078 | renderPanel: a declaration goes in, UI SDK parts come out, and every value goes into one store. State moves one way: a UI SDK change event carries... |
+| `src/panel/render/panel.ts` | 2081 | renderPanel: a declaration goes in, UI SDK parts come out, and every value goes into one store. State moves one way: a UI SDK change event carries... |
 | `src/panel/render/registry.ts` | 614 | Control Registry: one descriptor per value control type holding its FloatValue type, storage validity check (`fits`), read fallback, DOM event... |
 | `src/panel/render/rich-controls.ts` | 1227 | Four rich design-tool controls composed 100% from FloatPrompt UI SDK parts (floatprompt-*): 1. Figma-style Gradient editor (Linear / Radial... |
 | `src/panel/render/room.ts` | 28 | Expands a slider's range dynamically when a value is set past its bounds (via spacing grip, typed number, or undo). UI SDK's slider clamps to its... |
@@ -133,11 +133,12 @@ Total indexed source files: **103**
 | `src/panel/primitives/token-pill.ts` | 22 | Bound design token stadium pill primitive: compact pill with optional 8x8 circular color swatch. |
 | `src/panel/primitives/tooltip.ts` | 23 | Reusable tooltip primitive wrapping any trigger element in FloatPrompt's UI SDK tooltip parts. |
 
-## Panel UI SDK Parts (3)
+## Panel UI SDK Parts (4)
 
 | File | LOC | Purpose |
 | --- | ---: | --- |
-| `src/panel/parts/move.ts` | 1794 | floatprompt-move: moving, resizing, throwing, and docking the floating launcher. UI SDK's createMove places keyed objects inside fixed `bounds`,... |
+| `src/panel/parts/move.ts` | 1807 | floatprompt-move: moving, resizing, throwing, and docking the floating launcher. UI SDK's createMove places keyed objects inside fixed `bounds`,... |
+| `src/panel/parts/page-room.ts` | 65 | Room for a docked panel: the page's <html> is padded by the panel's width, so the page lays out beside it. The padding lives in its own... |
 | `src/panel/parts/sizer.ts` | 150 | floatprompt-sizer: the edge under a long list that sets the list's height (choice.md, "Long lists: compact rows"). UI SDK ships no part that grows... |
 | `src/panel/parts/ui.ts` | 787 | FloatPrompt's prefixed UI SDK custom elements (`floatprompt-*`): Registers every UI SDK primitive FloatPrompt uses under `floatprompt-*` tags via... |
 

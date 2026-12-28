@@ -213,7 +213,7 @@ test("once the panel goes, the page is watched no more", async () => {
   })
 })
 
-test("docked panel leaves host padding intact through :root token reads and hide toggles", async () => {
+test("docked panel keeps its room beside the page through :root token reads and hide toggles, then gives it back", async () => {
   const page = `<!doctype html><html><head><style>:root { --card-pad: 16px; } .card { padding: var(--card-pad); }</style></head><body><div class="card"></div>
 <script src="/dist/floatprompt.global.js"></script></body></html>`
   await withLocal(
@@ -242,16 +242,21 @@ test("docked panel leaves host padding intact through :root token reads and hide
         token: document.documentElement.style.getPropertyValue("--card-pad").trim(),
       }))
       expect(afterReread.dock).toBe("left")
-      expect(afterReread.padL).toBe(0)
+      expect(afterReread.padL).toBe(236)
       expect(afterReread.token).toBe("32px")
-      // Hiding style edits must lift --card-pad without introducing page padding.
+      // Hiding style edits must lift --card-pad without moving the page.
       await p.locator('[data-kind="foot"] button.floatprompt-eyebtn').click()
       const afterHide = await p.evaluate(() => ({
         padL: parseFloat(getComputedStyle(document.documentElement).paddingLeft),
         token: document.documentElement.style.getPropertyValue("--card-pad").trim(),
       }))
-      expect(afterHide.padL).toBe(0)
+      expect(afterHide.padL).toBe(236)
       expect(afterHide.token).toBe("")
+      const gone = await p.evaluate(() => {
+        ;(window as unknown as Win).panel.destroy()
+        return { padL: getComputedStyle(document.documentElement).paddingLeft, style: document.documentElement.getAttribute("style") || null }
+      })
+      expect(gone).toEqual({ padL: "0px", style: null })
     },
     { [`${ORIGIN}/dock-root/page.html`]: { body: page } },
   )

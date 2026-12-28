@@ -19,6 +19,7 @@
 import { announce, bindDrag, css, definePrimitive, dragThreshold, keepFocus, live } from "@ui-sdk/core"
 import { createVelocityTracker } from "@ui-sdk/core/gesture"
 import { createParts } from "@ui-sdk/web"
+import { clearRoom, makeRoom } from "./page-room.ts"
 
 /** The tag, registered once. */
 export const MOVE_TAG = "floatprompt-move"
@@ -320,8 +321,15 @@ export const move = definePrimitive({
       justClosedFrame2 = 0
       root()?.removeAttribute("data-just-closed")
     }
-    // The dock covers the page. Only the vertical ruler needs to clear its
-    // left edge. Keep animation frames off the host's layout and styles.
+    let roomOwner: HTMLElement | undefined
+    /** The page lays out beside the docked panel (page-room.ts), following it as it docks, resizes and floats. */
+    const setRoom = (px: number) => {
+      roomOwner = root() ?? roomOwner
+      if (!roomOwner) return
+      if (px > 0) makeRoom(roomOwner, dockVisualSide, px)
+      else clearRoom(roomOwner)
+    }
+    // Rulers and guides measure from the window. Only the vertical ruler clears the panel's left edge.
     const setLeftInset = (px: number) => {
       if (leftInset === px) return
       leftInset = px
@@ -722,6 +730,7 @@ export const move = definePrimitive({
     }
     const clearDockVisuals = () => {
       setLeftInset(0)
+      setRoom(0)
       context.store.set({
         dockVisual: "",
         dockSettled: false,
@@ -829,6 +838,7 @@ export const move = definePrimitive({
         pinY = "top"
       }
       setLeftInset(dockVisualSide === "left" ? w * q : 0)
+      setRoom(w * q)
       context.store.set({
         x,
         y,
@@ -920,6 +930,9 @@ export const move = definePrimitive({
       clearJustClosed()
       cancelResizeFrame()
       dragCache = null
+      // A redraw (picking an element) mounts the next launcher right away, and it takes over the room.
+      const owner = roomOwner
+      if (owner) setTimeout(() => clearRoom(owner))
       const html = dragDocument?.documentElement
       html?.removeAttribute("data-floatprompt-dock-drag")
       html?.removeAttribute("data-floatprompt-dock-resize")

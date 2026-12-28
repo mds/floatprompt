@@ -383,7 +383,7 @@ export function bindLauncher(opts: BindLauncherOptions): LauncherBinding {
 
     const kept = storedPlace(win)
     const keptDock = storedDock(win)
-    // Observe the launcher element early so move.ts captures pushDoc/pushEl even if destroyed before applyDock runs.
+    // Observe the launcher element early so move.ts knows it even if destroyed before applyDock runs.
     if (keptDock) launcher.getDock()
     const applyDock = () => {
       if (!keptDock || dead || !launcher.element.isConnected) return

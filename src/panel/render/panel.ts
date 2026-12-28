@@ -2,6 +2,7 @@
 // way: a UI SDK change event carries it into the store. Anything outside the panel (a controller, a reset) moves a
 // value by calling the part's own api, which fires the same events, so the store hears every change the same way.
 
+import { clearRoom } from "../parts/page-room.ts"
 import { sidesModeOf } from "../declare-from.ts"
 import { copyReview } from "../comment-data.ts"
 import { pageComments, snapshotComments } from "../comments.ts"
@@ -1862,6 +1863,8 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
     destroy: (keepMotion = false) => {
       destroying = true
       keepingMotion = keepMotion
+      // Taken down for good: the page gets its full width back now. A redraw hands the room to the next launcher.
+      if (!keepMotion && launcher) clearRoom(launcher.element)
       for (const fn of cleanups.splice(0)) fn()
       for (const v of store.all()) if (surface.querySelector(`[data-id="${CSS.escape(v.id)}"]`)) store.remove(v.id)
       root.replaceChildren()

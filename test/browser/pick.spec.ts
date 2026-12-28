@@ -1754,7 +1754,7 @@ test("Grid auto-detects a page's existing CSS grid and centered container, and M
       }),
     ).toEqual({ mode: "columns", count: 3, firstLeftDiff: 0, width: 232, matchChecked: true, matchLabel: "Page" })
 
-    // The grid continues behind the right dock without rescaling #site-grid.
+    // The page moves beside the right dock, and the matched columns follow #site-grid.
     await page.evaluate(() => {
       const move = document.querySelector<HTMLElement & { api?: { setDock?: (s: string, o?: object) => void } }>('[data-floatprompt="launcher"]')
       move?.api?.setDock?.("right", { instant: true })
@@ -3514,7 +3514,7 @@ test("Settings layout: no Position/Grid rows, Units hidden under Global scope, a
   })
 })
 
-test("Grid Rulers draw 100px-only ticks, magnetically snap to edges/baselines/midpoints, and keep vertical guides aligned across docking", async () => {
+test("Grid Rulers draw 100px-only ticks, magnetically snap to edges/baselines/midpoints, and stay at their window position while docking narrows the page", async () => {
   await withLocal(async (open) => {
     const page = await open(PAGE)
     // A centered container makes a change in the host page width immediately visible.
@@ -3596,17 +3596,69 @@ test("Grid Rulers draw 100px-only ticks, magnetically snap to edges/baselines/mi
       { axis: "y", at: boxes.c1Bottom },
     ])
 
-    // 3. Both the page and its guides keep their viewport coordinates.
+    // 3. The page centers beside the docked panel. Guides keep their window coordinates.
     const geometry = () => page.evaluate(() => ({
-      cards: [...document.querySelectorAll(".card")].map((card) => card.getBoundingClientRect().left),
+      center: ((box) => box.left + box.width / 2)(document.querySelector(".pricing")!.getBoundingClientRect()),
       guides: [...document.querySelectorAll(".floatprompt-guide-line")].map((line) => line.getBoundingClientRect().left),
       styles: document.documentElement.style.cssText,
     }))
     const original = await geometry()
     for (const side of ["left", "right", null] as const) {
       await dockPanel(page, side)
-      expect(await geometry()).toEqual(original)
+      const panel = (await page.locator('[data-floatprompt="launcher"]').boundingBox())!.width
+      const shift = side === "left" ? panel / 2 : side === "right" ? -panel / 2 : 0
+      const now = await geometry()
+      expect(now.center).toBeCloseTo(original.center + shift, 0)
+      expect({ ...now, center: 0 }).toEqual({ ...original, center: 0 })
     }
+  })
+})
+
+test("Docking narrows the page: selection follows, picking never moves it, and page padding is kept", async () => {
+  await withLocal(async (open) => {
+    const page = await open(PAGE)
+    await page.addStyleTag({ content: "html { padding: 0 10px; }" })
+    await drawPicker(page)
+    const read = () => page.evaluate(() => {
+      const cs = getComputedStyle(document.documentElement)
+      return { left: cs.paddingLeft, right: cs.paddingRight, var: cs.getPropertyValue("--fp-dock-left"), wide: document.documentElement.scrollWidth > innerWidth }
+    })
+    const panel = async () => (await page.locator('[data-floatprompt="launcher"]').boundingBox())!.width
+    // Docked with its animation, as a drag does.
+    await page.locator('[data-floatprompt="launcher"]').evaluate((el) => (el as HTMLElement & { api: { setDock(s: string): void } }).api.setDock("left"))
+    await expect.poll(async () => (await read()).left).toBe(`${(await panel()) + 10}px`)
+    expect(await read()).toEqual({ left: `${(await panel()) + 10}px`, right: "10px", var: `${await panel()}px`, wide: false })
+
+    // Picking redraws the panel. The page never gets its full width back in between.
+    await page.locator('[data-floatprompt] .floatprompt-modebox[data-mode="target"] button').click()
+    await page.evaluate(() => {
+      const w = window as unknown as { widths: Set<number> }
+      w.widths = new Set()
+      new ResizeObserver(() => w.widths.add(document.body.getBoundingClientRect().left)).observe(document.body)
+    })
+    const card = (await page.locator(".card").first().boundingBox())!
+    await page.mouse.click(card.x + 40, card.y + 6)
+    await frames(page)
+    await page.waitForTimeout(100)
+    expect(await page.evaluate(() => (window as unknown as { widths: Set<number> }).widths.size)).toBe(1)
+
+    // The selection outline stays on the element while the page moves.
+    const gap = () => page.evaluate(() => {
+      const outline = document.querySelector('[data-floatprompt="pick-selection"]')!.getBoundingClientRect()
+      return Math.round(outline.left - document.querySelector(".card")!.getBoundingClientRect().left)
+    })
+    const before = await gap()
+    for (const side of ["right", "left", null] as const) {
+      await dockPanel(page, side)
+      await frames(page)
+      expect(await gap()).toBe(before)
+    }
+    expect(await read()).toEqual({ left: "10px", right: "10px", var: "", wide: false })
+
+    // Closing a docked panel gives the room back.
+    await dockPanel(page, "left")
+    await page.evaluate(() => (window as unknown as { panel: { setOpen(open: boolean): void } }).panel.setOpen(false))
+    await expect.poll(async () => (await read()).left).toBe("10px")
   })
 })
 

@@ -895,6 +895,8 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
   }
 
   let areaDirty = false
+  const areaKey = () => (win ? `${viewportWidth(doc)}x${win.innerHeight}` : "")
+  let drawnArea = areaKey()
   const scheduleRedraw = (areaChanged = false) => {
     if (areaChanged) areaDirty = true
     if (!win || frame) return
@@ -905,6 +907,12 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
       if (checkArea) options.onAreaChange?.()
       const s = options.settings()
       if ((!s.on && !s.pageGrids) || !root?.isConnected) return
+      // A docked panel moves the page inside the same window. Rulers, bands and guides measure from the window, so
+      // only layers drawn from the page's own elements need to be drawn again.
+      const area = areaKey()
+      const followsPage = s.pageGrids || s.xray || s.guides.some((g) => g.ref === "content")
+      if (checkArea && area === drawnArea && !followsPage) return
+      drawnArea = area
       renderLayers(root, s)
     })
   }

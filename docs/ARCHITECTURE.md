@@ -32,7 +32,7 @@ For a complete index of all source files and their responsibilities, see [CODE-M
 
 - **Picked elements (`src/panel/pick.ts`, `src/panel/declare-from.ts`):** Hovering and clicking (mouse or touch) pierces open Shadow DOM roots, reads computed styles and CSS custom properties (`src/panel/token-probe.ts`, `src/panel/rule-find.ts`), and synthesizes a live declaration for the picked node.
 - **Overlays:** Spacing grips (`src/panel/grips.ts`), grid/X-Ray (`src/panel/grid.ts`), rulers and guides (`src/panel/grid.ts`), motion playback (`src/panel/motion.ts`), and page comments (`src/panel/comments.ts`, `src/panel/comment-anchors.ts`) all stamp `data-floatprompt` so picking and host freeze rules ignore them.
-- **Launcher & docking (`src/panel/parts/move.ts`):** Handles dragging, corner settling, mobile viewport clamping, and left/right docking over the page. Docking leaves the page layout untouched. The vertical ruler clears the left dock while the grid and guides stay in viewport coordinates.
+- **Launcher & docking (`src/panel/parts/move.ts`):** Handles dragging, corner settling, mobile viewport clamping, and left/right docking. Docking always narrows the page: `page-room.ts` pads `<html>` by the panel's width from its own stylesheet, never the page's inline styles, and removes it when the panel floats or closes. In windows under 520px the panel covers the page. Elements fixed to the window don't move by themselves; they can read `--fp-dock-left` and `--fp-dock-right`. The vertical ruler clears the left dock while the grid and guides stay in viewport coordinates.
 
 ## 5. Critical Runtime Invariants (Do Not Break)
 
