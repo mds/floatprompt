@@ -393,7 +393,7 @@
 [data-floatprompt] [data-layout="compact"] .floatprompt-option[data-thumb-option] { padding: 0 var(--fp-field-pad-x); }
 [data-floatprompt] [data-layout="compact"] .floatprompt-thumb { width: var(--fp-thumb-small-width); height: var(--fp-thumb-small-height); border-radius: var(--fp-thumb-small-corner); }
 [data-floatprompt] [data-layout="compact"] .floatprompt-optiontext small { display: none; }
-[data-floatprompt] [data-layout="strip"] { flex-direction: row; }
+[data-floatprompt] .floatprompt-row [data-slot="radio-group"][data-layout="strip"] { flex-direction: row; }
 /* Icon-only choice tile grid: compact icon squares with tooltips. */
 [data-floatprompt] .floatprompt-row [data-slot="radio-group"][data-layout="icons"] {
   display: grid;

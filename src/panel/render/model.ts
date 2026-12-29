@@ -55,6 +55,10 @@ export function expandShortForms(declaration: unknown, problems: string[]): unkn
   const walkControl = (c: unknown, path: string, key: string | undefined): unknown => {
     if (isPlainObject(c) && c.type === "easing") {
       const next: Record<string, unknown> = { ...c, type: "spring", mode: c.mode ?? "cubic" }
+      if (Array.isArray(next.value) && next.value.length === 4 && next.value.every((n) => typeof n === "number")) {
+        if (next.curve === undefined) next.curve = next.value
+        delete next.value
+      }
       if (key !== undefined && next.label === undefined) next.label = key
       return next
     }

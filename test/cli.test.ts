@@ -1276,5 +1276,21 @@ describe("unified CLI init and build check", () => {
     expect(Array.isArray(disk.groups?.[0]?.controls.weight?.snaps)).toBe(true)
     expect(disk.groups?.[0]?.controls.variantWell).toMatchObject({ type: "group", label: "Variant", open: true })
   })
+
+  it("does not warn about unwrapped choice inside a picked Target-mode declaration", () => {
+    const warns = checkRules({
+      picked: "PricingCard",
+      groups: [
+        {
+          label: "Stroke",
+          controls: {
+            width: { type: "slider", label: "Width", value: 1, min: 0, max: 12, unit: "px" },
+            style: { type: "choice", label: "Style", value: "solid", options: ["Solid", "Dashed", "Dotted"] },
+          },
+        },
+      ],
+    })
+    expect(warns).toEqual([])
+  })
 })
 

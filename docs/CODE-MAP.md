@@ -46,7 +46,7 @@ Total indexed source files: **105**
 | `src/panel/floatprompt.ts` | 405 | FloatPrompt page-client bridge: a panel with a header acts as FloatPrompt's corner ghost, taking over the page client's indicator and reflecting... |
 | `src/panel/gate.ts` | 298 | On-and-off gating for FloatPrompt design tools (DialKit model): - On by default in development on local addresses (localhost, 0.0.0.0, 127.x.x.x,... |
 | `src/panel/global.ts` | 6 | Browser IIFE entry (dist/floatprompt.global.js): exposes the full engine on window.FloatPrompt with floatPrompt() enabled by default on local... |
-| `src/panel/heal.ts` | 779 | Runtime auto-healing for declarations: keeps FloatPrompt resilient without giving up its opinionated control rules. Common authoring slips (3+... |
+| `src/panel/heal.ts` | 825 | Runtime auto-healing for declarations: keeps FloatPrompt resilient without giving up its opinionated control rules. Common authoring slips (3+... |
 | `src/panel/host.ts` | 592 | Automatic multi-panel aggregation: when multiple floating panels mount on the same page without an explicit `root` (or `standalone: true`), they... |
 | `src/panel/increments.ts` | 129 | Increments: the step spacing moves by, locked at 4px by default unless unlocked. Panel state kept per origin, never a FloatValue: a slider's drag,... |
 | `src/panel/index.ts` | 2598 | FloatPrompt panel engine: accepts a declaration, renders UI SDK controls backed by a unified page ledger, and returns a live controller. Also... |
@@ -108,7 +108,7 @@ Total indexed source files: **105**
 | `src/panel/render/html.ts` | 20 | Markup helpers. Every string from a declaration is page content: escaped before it reaches the markup, never run. |
 | `src/panel/render/icons.ts` | 431 | Every icon the panel draws. Icons are drawn, never typed: Lucide's own drawings at the sizes the component files name, and FloatPrompt's small... |
 | `src/panel/render/launcher.ts` | 285 | The floating launcher: hosts a panel with a header as FloatPrompt's corner ghost using UI SDK's popover: floatprompt-move... |
-| `src/panel/render/model.ts` | 211 | The declaration, made ready to draw: short forms expanded, every value control given its id and label, and the panel's sections listed in the... |
+| `src/panel/render/model.ts` | 215 | The declaration, made ready to draw: short forms expanded, every value control given its id and label, and the panel's sections listed in the... |
 | `src/panel/render/pad.ts` | 213 | Interactive 2D Slider Pad wiring. |
 | `src/panel/render/panel.ts` | 2081 | renderPanel: a declaration goes in, UI SDK parts come out, and every value goes into one store. State moves one way: a UI SDK change event carries... |
 | `src/panel/render/registry.ts` | 614 | Control Registry: one descriptor per value control type holding its FloatValue type, storage validity check (`fits`), read fallback, DOM event... |

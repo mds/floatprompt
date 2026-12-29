@@ -387,4 +387,27 @@ describe("deterministic runtime normalization", () => {
     expect(mediaControls.icon?.type).toBe("choice")
     expect(mediaControls.cover?.type).toBe("choice")
   })
+
+  it("heals legacy easing array value -> cubic curve, boolean slider sides: true -> 4 side sliders, and Time spring duration -> visualDuration", () => {
+    const res = healDeclaration({
+      groups: [
+        {
+          label: "Recovered",
+          controls: {
+            curve: { type: "easing", label: "Easing", value: [0.22, 1, 0.36, 1] },
+            padding: { type: "slider", label: "Padding", value: 16, unit: "px", sides: true },
+            pop: { type: "spring", label: "Pop", duration: 0.45, bounce: 1.8 },
+          },
+        },
+      ],
+    })
+    expect(res.problems).toEqual([])
+    const controls = res.declaration.groups?.[0]?.controls as unknown as Record<string, Record<string, unknown>>
+    expect(controls.curve).toMatchObject({ type: "spring", mode: "cubic", curve: [0.22, 1, 0.36, 1] })
+    expect(controls.curve?.value).toBeUndefined()
+    expect(Array.isArray(controls.padding?.sides)).toBe(true)
+    expect((controls.padding?.sides as unknown[]).length).toBe(4)
+    expect(controls.pop).toMatchObject({ type: "spring", visualDuration: 0.45, bounce: 0.95 })
+    expect(controls.pop?.duration).toBeUndefined()
+  })
 })

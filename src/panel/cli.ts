@@ -461,7 +461,7 @@ export function checkRules(declaration: unknown): RuleWarning[] {
           if (fitsTabs) warn(path, 'A 2-option choice with short labels should use type: "tabs" instead of a vertical list.')
           else if (opts.length > CHOICE_MAX_OPTIONS && !anyRich) {
             warn(path, `A ${opts.length}-option choice should use type: "select" (dropdown) for ${CHOICE_MAX_OPTIONS + 1}+ options.`)
-          } else if (opts.length >= 3 && depth === 1 && items.length > 1 && node.layout !== "strip") {
+          } else if (opts.length >= 3 && depth === 1 && items.length > 1 && node.layout !== "strip" && !d.picked) {
             warn(
               path,
               `Every vertical choice list alongside sibling controls should live in its own collapsible chevron well (type: "group") so it collapses independently.`,

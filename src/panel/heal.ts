@@ -158,10 +158,14 @@ function healControl(raw: unknown, path: string, key: string | undefined, heals:
     else delete c.label
   }
 
-  // Expand legacy `type: "easing"` directly in healDeclaration too.
+  // Expand legacy `type: "easing"` directly in healDeclaration too (migrating array cubic value -> curve).
   if (c.type === "easing") {
     c.type = "spring"
     if (c.mode === undefined) c.mode = "cubic"
+    if (Array.isArray(c.value) && c.value.length === 4 && c.value.every((n) => typeof n === "number")) {
+      if (c.curve === undefined) c.curve = c.value
+      delete c.value
+    }
     heals.push(`${path}: mapped "easing" to cubic spring.`)
   }
 
@@ -262,6 +266,37 @@ function healControl(raw: unknown, path: string, key: string | undefined, heals:
     }
     if (Array.isArray(c.sides)) {
       c.sides = c.sides.map((side, idx) => healControl(side, `${path}/sides/${idx}`, undefined, heals, false))
+    } else if (c.sides === true) {
+      const baseId = typeof c.id === "string" && c.id ? c.id : (key ?? slug(typeof c.label === "string" ? c.label : "side"))
+      const prop = typeof c.property === "string" ? c.property.trim().toLowerCase() : ""
+      const isCorner = prop === "border-radius" || (typeof c.label === "string" && /radius|corner/i.test(c.label))
+      const defs = isCorner
+        ? [
+            ["top-left", "Top left"],
+            ["top-right", "Top right"],
+            ["bottom-right", "Bottom right"],
+            ["bottom-left", "Bottom left"],
+          ]
+        : [
+            ["top", "Top"],
+            ["right", "Right"],
+            ["bottom", "Bottom"],
+            ["left", "Left"],
+          ]
+      c.sides = defs.map(([suffix, sideLabel]) => ({
+        id: `${baseId}-${suffix}`,
+        type: "slider",
+        label: sideLabel,
+        value: typeof c.value === "number" ? c.value : 0,
+        min: typeof c.min === "number" ? c.min : 0,
+        max: typeof c.max === "number" ? c.max : 64,
+        ...(typeof c.step === "number" ? { step: c.step } : {}),
+        ...(typeof c.unit === "string" ? { unit: c.unit } : {}),
+      }))
+      heals.push(`${path}: expanded boolean sides: true into 4 side sliders.`)
+    } else if (c.sides !== undefined) {
+      delete c.sides
+      heals.push(`${path}: removed invalid non-array sides.`)
     }
   }
 
@@ -292,8 +327,19 @@ function healControl(raw: unknown, path: string, key: string | undefined, heals:
     }
   }
 
-  // Heal spring shorthand slips (e.g. numeric `value: 0.3` or bounce >= 1).
+  // Heal spring shorthand slips (e.g. numeric `value: 0.3`, array cubic `value`, `duration` in Time mode, or bounce >= 1).
   if (c.type === "spring") {
+    if (Array.isArray(c.value) && c.value.length === 4 && c.value.every((n) => typeof n === "number")) {
+      if (c.mode === undefined) c.mode = "cubic"
+      if (c.curve === undefined) c.curve = c.value
+      delete c.value
+      heals.push(`${path}: moved 4-number spring value into cubic curve.`)
+    }
+    if (c.mode !== "cubic" && typeof c.duration === "number" && c.duration > 0 && c.visualDuration === undefined) {
+      c.visualDuration = c.duration
+      delete c.duration
+      heals.push(`${path}: mapped spring duration to visualDuration.`)
+    }
     if (typeof c.value === "number" && Number.isFinite(c.value) && c.value > 0) {
       c.value = { type: "spring", visualDuration: c.value, bounce: typeof c.bounce === "number" ? Math.min(0.95, Math.max(-0.95, c.bounce)) : 0.2 }
       heals.push(`${path}: converted numeric spring value to Time spring object.`)
