@@ -3,6 +3,8 @@
 //
 //   floatprompt check <declaration.json> [--root <dir>]
 //   floatprompt choose <value> [--property <p>] [--options <a,b,c>] [--unit <u>] [--label <words>] [--exact]
+//   floatprompt section [name] [--json]
+//   floatprompt catalog [--json]
 //   floatprompt read <floatdata.json | capture folder>
 //
 // Exit codes, the same for every command: 0 done (a check with warnings is still 0), 1 the input is wrong (a
@@ -11,9 +13,10 @@
 //
 // Everything a command reads is data: a declaration, a value or a record is read and reported, never run.
 
-import { existsSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { dirname, isAbsolute, join, resolve } from "node:path"
 import {
+  CHOICE_MAX_OPTIONS,
   chooseControl,
   ChooseControlError,
   TABS_FULL_MAX_LABEL_CHARS,
@@ -22,10 +25,13 @@ import {
 } from "./choose-control.ts"
 import { isReviewComment, REVIEW_SCHEMA, type ReviewComment } from "./comment-data.ts"
 import { COPY_HEADER, FLOATDATA_SCHEMA, type FloatData } from "./floatdata.ts"
+import { healDeclaration, normalizeDeclaration } from "./heal.ts"
+import { COMPONENT_PATTERNS, formatCatalogText, KNOWN_OPTION_ICONS, listSectionIds, resolveSection, SECTION_ARCHETYPES, THRESHOLDS } from "./patterns.ts"
 import { recordWords } from "./report.ts"
 
 export { recordWords, valueWords } from "./report.ts"
 import { expandShortForms } from "./render/model.ts"
+import type { Declaration } from "./types.ts"
 import { checkDeclaration } from "./validate.ts"
 import schema from "./declaration.schema.json" with { type: "json" }
 
@@ -40,13 +46,22 @@ export const EXIT = { done: 0, wrong: 1, usage: 2 } as const
 
 export const USAGE = `floatprompt: FloatPrompt's commands for agents. Plain Node, no network.
 
-  floatprompt check <declaration.json> [--root <dir>]
+  floatprompt check <declaration.json> [--root <dir>] [--fix]
       Checks a declaration against FloatPrompt's schema, says plainly what's wrong, and checks that every
-      source "file:line" is in this repo (a missing file or line is a warning, not a failure).
+      source "file:line" is in this repo (a missing file or line is a warning, not a failure). Pass --fix
+      to auto-heal and normalize the file in place into canonical groups, chevron wells, and control types.
 
   floatprompt choose <value> [--property <p>] [--options <a,b,c>] [--unit <u>] [--label <words>] [--exact]
       Prints the control chooseControl picks for a value, as JSON. A value that reads as JSON is JSON
       (24, true, [24, 0, 64]); anything else is words (16px, #3d5afe, ease-out).
+
+  floatprompt section [name] [--json]
+      Prints the canonical TopGroup JSON blueprint for a section (typography, spacing, layout, auto-layout,
+      corners, fill, stroke, effects, transform, focal-point, motion, tokens, view, navigation, variants,
+      content). Omit name to list all canonical sections.
+
+  floatprompt catalog [--json]
+      Prints the deterministic Need -> Component -> Section routing table and thresholds.
 
   floatprompt read <floatdata.json | capture folder>
       Prints the values set as default (what an agent may write into source) and, apart from them, the
@@ -61,13 +76,17 @@ export function run(argv: readonly string[], io: CliIo): number {
     io.out(USAGE)
     return command ? EXIT.done : EXIT.usage
   }
-  const args = parseArgs(rest)
+  const args = parseArgs(rest, command === "choose")
   if ("error" in args) return usage(io, args.error)
   switch (command) {
     case "check":
       return check(args, io)
     case "choose":
       return choose(args, io)
+    case "section":
+      return sectionCmd(args, io)
+    case "catalog":
+      return catalogCmd(args, io)
     case "read":
       return read(args, io)
     default:
@@ -86,13 +105,22 @@ interface Args {
 }
 
 const FLAGS_WITH_VALUES = new Set(["root", "property", "options", "unit", "label"])
-const FLAGS_ALONE = new Set(["exact"])
+const FLAGS_ALONE = new Set(["exact", "json", "fix"])
 
-function parseArgs(argv: readonly string[]): Args | { error: string } {
+function parseArgs(argv: readonly string[], allowCssToken = false): Args | { error: string } {
   const out: Args = { positional: [], flags: {} }
+  let afterDashDash = false
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? ""
-    if (!arg.startsWith("--") || arg === "--") {
+    if (afterDashDash) {
+      out.positional.push(arg)
+      continue
+    }
+    if (arg === "--") {
+      afterDashDash = true
+      continue
+    }
+    if (!arg.startsWith("--")) {
       out.positional.push(arg)
       continue
     }
@@ -102,6 +130,9 @@ function parseArgs(argv: readonly string[]): Args | { error: string } {
       const value = inline ?? argv[++i]
       if (value === undefined) return { error: `--${name} needs a value.` }
       out.flags[name] = value
+    } else if (allowCssToken && inline === undefined && out.positional.length === 0 && /^--[A-Za-z0-9_-]+$/.test(arg)) {
+      // Allow bare CSS custom property tokens like `floatprompt choose --space-4 --options --space-2,--space-4`.
+      out.positional.push(arg)
     } else return { error: `There's no option --${name}.` }
   }
   return out
@@ -224,7 +255,7 @@ export function checkRules(declaration: unknown): RuleWarning[] {
   let leafControls = 0
   let topGroups = 0
   let initialOpenRows = 0
-  let hasFilter = d.filter === true
+  let hasFilter = false
 
   const entriesOf = (controls: unknown, basePath: string): Array<{ key: string; path: string; node: Record<string, unknown> }> => {
     if (Array.isArray(controls)) {
@@ -259,7 +290,7 @@ export function checkRules(declaration: unknown): RuleWarning[] {
 
   const BUILTIN_LABELS = new Set(["reset", "theme", "appearance", "settings", "set as default"])
 
-  const walk = (controls: unknown, basePath: string, depth: number, ancestorOpen: boolean) => {
+  const walk = (controls: unknown, basePath: string, depth: number, ancestorOpen: boolean, parentWellLabel?: string) => {
     const items = entriesOf(controls, basePath)
     const nonGroupItems = items.filter((i) => i.node.type !== "group")
     const hasMixedFull = nonGroupItems.length > 1 && nonGroupItems.some((i) => (i.node.type === "text" || i.node.type === "textarea") && i.node.full === true)
@@ -311,15 +342,71 @@ export function checkRules(declaration: unknown): RuleWarning[] {
         if (depth >= 2) warn(path, "No well inside a well: keep groups at most two levels deep (top group -> well -> rows).")
         const open = node.open !== false
         if (ancestorOpen) initialOpenRows++
-        walk(node.controls, `${path}/controls`, depth + 1, ancestorOpen && open)
+        const childItems = entriesOf(node.controls, `${path}/controls`)
+        if (depth === 1 && childItems.length === 1) {
+          const only = childItems[0]!.node
+          const onlyType = String(only.type ?? "")
+          const isAllowedSingle =
+            onlyType === "switchgroup" ||
+            (onlyType === "slider" && Array.isArray(only.sides) && only.sides.length > 0) ||
+            (onlyType === "choice" && Array.isArray(only.options) && only.options.length >= 2)
+          if (!isAllowedSingle) {
+            warn(path, "Single-row chevron well: remove the well wrapper and move the row up into its parent group.")
+          }
+        }
+        walk(node.controls, `${path}/controls`, depth + 1, ancestorOpen && open, label)
         continue
       }
 
       if (type === "switchgroup") {
+        if (depth >= 2) warn(path, "No well inside a well: keep groups and switchgroups at most two levels deep (top group -> well -> rows).")
+        const lowerSw = label.trim().toLowerCase()
+        if (lowerSw === "shadow" || lowerSw === "shadows" || lowerSw === "box shadow") {
+          warn(path, 'Use built-in type: "shadows" for CSS box-shadow instead of a switchgroup with manual sliders.')
+        } else if (lowerSw === "border" || lowerSw === "stroke") {
+          warn(path, 'Use built-in type: "border" for CSS borders instead of a switchgroup.')
+        }
         leafControls++
         if (ancestorOpen) initialOpenRows++
-        walk(node.controls, `${path}/controls`, depth + 1, ancestorOpen && node.value === true)
+        walk(node.controls, `${path}/controls`, depth + 1, ancestorOpen && node.value === true, label)
         continue
+      }
+
+      if (parentWellLabel && label) {
+        const wellWord = parentWellLabel.trim().toLowerCase()
+        const lowerLabel = label.trim().toLowerCase()
+        if (wellWord.length >= 3 && lowerLabel.startsWith(`${wellWord} `) && lowerLabel.length > wellWord.length + 1) {
+          warn(path, `Drop repeated group or well name "${parentWellLabel}" from child label "${label}".`)
+        }
+      }
+
+      if (parentWellLabel && parentWellLabel.trim().toLowerCase() === "typography" && (type === "text" || type === "textarea")) {
+        warn(path, "Keep copy fields (text/textarea) in their own Content group or well separate from Typography styling.")
+      }
+
+      if (type === "text" && typeof node.value === "string") {
+        const v = node.value.trim()
+        if (/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v) || /^(?:rgba?|hsla?|oklch)\(/i.test(v)) {
+          warn(path, 'Never use type: "text" for a color value; use type: "color".')
+        } else if (/^(?:linear|radial)-gradient\(/i.test(v)) {
+          warn(path, 'Never use type: "text" for a gradient; use type: "gradient".')
+        } else if (/^-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em|deg|ms|s|%)$/i.test(v)) {
+          warn(path, 'Never use type: "text" for a length or numeric value; use type: "slider" or "number".')
+        }
+      }
+
+      const checkIconName = (iconName: unknown) => {
+        if (typeof iconName !== "string") return
+        const t = iconName.trim()
+        if (!t || t.startsWith("<svg")) return
+        if (!KNOWN_OPTION_ICONS.has(t)) {
+          warn(path, `Unknown built-in icon "${t}". Use a verified OPTION_ICONS name or inline <svg>.`)
+        }
+      }
+
+      if (type === "slider") {
+        checkIconName(node.startIcon)
+        checkIconName(node.endIcon)
       }
 
       leafControls++
@@ -331,6 +418,11 @@ export function checkRules(declaration: unknown): RuleWarning[] {
         typeof o === "object" &&
         o !== null &&
         Boolean((o as Record<string, unknown>).desc || (o as Record<string, unknown>).thumb || (o as Record<string, unknown>).swatch || (o as Record<string, unknown>).end || (o as Record<string, unknown>).disabled)
+      const isOnOffPair = (opts: unknown[]): boolean => {
+        if (opts.length !== 2) return false
+        const lower = opts.map((o) => optLabelOf(o).trim().toLowerCase()).sort()
+        return (lower[0] === "off" && lower[1] === "on") || (lower[0] === "false" && lower[1] === "true")
+      }
 
       const isIconPickerLabel = (text: unknown): boolean =>
         typeof text === "string" && /(?:^|\s)icons?$/i.test(text.trim())
@@ -344,30 +436,55 @@ export function checkRules(declaration: unknown): RuleWarning[] {
         const rawOpts = Array.isArray(node.options) ? node.options : []
         const isHeading = (o: unknown): boolean => typeof o === "object" && o !== null && "heading" in (o as Record<string, unknown>)
         const opts = rawOpts.filter((o) => !isHeading(o))
+        for (const o of opts) if (typeof o === "object" && o !== null) checkIconName((o as Record<string, unknown>).icon)
         const hasHeading = opts.length !== rawOpts.length
         const allIcons = opts.length > 0 && opts.every(optHasIcon)
+        const anyRich = opts.some(optIsRich)
+        if (isOnOffPair(opts)) {
+          warn(path, 'Use type: "switch" instead of a 2-option On/Off choice.')
+        }
         if (isIconPickerLabel(node.label) && opts.length > 0 && !allIcons) {
           warn(path, 'Icon selection controls must pass an "icon" (icon name or inline <svg>) on every option so FloatPrompt renders the actual icons instead of text names.')
         }
         if (!allIcons) {
-          const fitsTabs = !hasHeading && opts.length === 2 && !opts.some(optIsRich) && opts.every((o) => optLabelOf(o).length <= TABS_MAX_LABEL_CHARS)
+          for (const o of opts) {
+            const optText = optLabelOf(o).trim()
+            if (/^[A-Za-z0-9]{1,2}\s*[:.)]\s+/.test(optText) || /^option\s+\d+\s*:/i.test(optText) || optText.includes(":")) {
+              warn(
+                path,
+                `Avoid letter/number prefixes and colons in option label "${optText}". Use plain short names and put extra detail in "end" or "desc".`,
+              )
+              break
+            }
+          }
+          const fitsTabs = !hasHeading && opts.length === 2 && !anyRich && opts.every((o) => optLabelOf(o).length <= TABS_MAX_LABEL_CHARS)
           if (fitsTabs) warn(path, 'A 2-option choice with short labels should use type: "tabs" instead of a vertical list.')
-          else if (opts.length >= 7) warn(path, `A ${opts.length}-option choice should use type: "select" (dropdown) for 7+ options.`)
-          else if (opts.length >= 4 && depth === 1 && items.length > 1) {
-            warn(path, `A ${opts.length}-option choice alongside sibling controls should be wrapped in its own collapsible chevron well (type: "group", open: false).`)
+          else if (opts.length > CHOICE_MAX_OPTIONS && !anyRich) {
+            warn(path, `A ${opts.length}-option choice should use type: "select" (dropdown) for ${CHOICE_MAX_OPTIONS + 1}+ options.`)
+          } else if (opts.length >= 3 && depth === 1 && items.length > 1 && node.layout !== "strip") {
+            warn(
+              path,
+              `Every vertical choice list alongside sibling controls should live in its own collapsible chevron well (type: "group") so it collapses independently.`,
+            )
           }
         }
       }
 
       if (type === "select" && isIconPickerLabel(node.label)) {
-        warn(path, 'Use type: "choice" (or "tabs" for 2-4) with "icon" on every option for icon pickers so FloatPrompt renders the actual icons instead of text names.')
+        warn(path, 'Use type: "choice" (or "tabs" for 2-5) with "icon" on every option for icon pickers so FloatPrompt renders the actual icons instead of text names.')
       }
 
       if (type === "tabs") {
         const opts = Array.isArray(node.options) ? node.options : []
+        if (typeof node.icons === "object" && node.icons !== null) {
+          for (const iconVal of Object.values(node.icons as Record<string, unknown>)) checkIconName(iconVal)
+        }
         const allIcons =
           (typeof node.icons === "object" && node.icons !== null && Object.keys(node.icons as Record<string, unknown>).length >= opts.length) ||
           (opts.length > 0 && opts.every((o) => typeof o === "object" && o !== null && "icon" in (o as Record<string, unknown>)))
+        if (!allIcons && isOnOffPair(opts)) {
+          warn(path, 'Use type: "switch" instead of a 2-option On/Off tabs control.')
+        }
         if (opts.length >= 3 && !allIcons) warn(path, "Never put 3 or more text options side by side in tabs. Use choice (3-6) or select (7+).")
         if (!allIcons) {
           const maxChars = node.full === true ? TABS_FULL_MAX_LABEL_CHARS : TABS_MAX_LABEL_CHARS
@@ -423,9 +540,10 @@ export function checkRules(declaration: unknown): RuleWarning[] {
       topGroups++
       const open = gn.open !== false
       initialOpenRows++
-      if (typeof gn.label === "string") checkCopy(`/groups/${i}`, gn.label)
+      const groupLabel = typeof gn.label === "string" ? gn.label : undefined
+      if (groupLabel) checkCopy(`/groups/${i}`, groupLabel)
       checkCopy(`/groups/${i}`, gn.help)
-      walk(gn.controls, `/groups/${i}/controls`, 1, open)
+      walk(gn.controls, `/groups/${i}/controls`, 1, open, groupLabel)
     }
   }
   walk(d.rows, "/rows", 0, true)
@@ -460,13 +578,26 @@ function check(args: Args, io: CliIo): number {
   }
   // The same steps floatPrompt() takes before drawing: short forms expanded, then the schema.
   const problems: string[] = []
-  const expanded = expandShortForms(declaration, problems)
-  problems.push(...checkDeclaration(expanded))
-  const plain = plainProblems(expanded, problems)
-  const warnings = sourcesIn(expanded)
+  let targetDecl = expandShortForms(declaration, problems)
+  if (args.flags.fix) {
+    const healed = healDeclaration(targetDecl)
+    const normalized = normalizeDeclaration(healed.declaration as Declaration, { wrapBareRoot: true })
+    targetDecl = normalized.declaration
+    const applied = [...healed.heals, ...normalized.changes]
+    const formatted = `${JSON.stringify(targetDecl, null, 2)}\n`
+    if (applied.length > 0 || formatted !== read.text) {
+      writeFileSync(path, formatted, "utf8")
+      io.out(applied.length ? `Normalized ${file} (${applied.length} change${applied.length === 1 ? "" : "s"}):` : `Formatted ${file}.`)
+      for (const line of applied) io.out(`  ${line}`)
+    }
+    problems.length = 0
+  }
+  problems.push(...checkDeclaration(targetDecl))
+  const plain = plainProblems(targetDecl, problems)
+  const warnings = sourcesIn(targetDecl)
     .map(({ path: at, source }) => ({ at, words: checkSource(source, root) }))
     .filter((w): w is { at: string; words: string } => w.words !== undefined)
-  const ruleWarnings = plain.length ? [] : checkRules(expanded)
+  const ruleWarnings = plain.length ? [] : checkRules(targetDecl)
   if (plain.length) {
     io.out(`${file} can't be drawn. Fix these and check again:`)
     for (const p of plain) io.out(`  ${p}`)
@@ -518,14 +649,17 @@ function splitOptions(raw: string): string[] {
 }
 
 function choose(args: Args, io: CliIo): number {
-  const [text, ...extra] = args.positional
-  if (text === undefined || extra.length) return usage(io, 'choose takes one value. Quote it when it has spaces: floatprompt choose "0 4px 16px #0003".')
+  const [rawText, ...extra] = args.positional
+  if (extra.length) return usage(io, 'choose takes one value. Quote it when it has spaces: floatprompt choose "0 4px 16px #0003".')
   const hints: ChooseControlHints = {}
   if (typeof args.flags.property === "string") hints.property = args.flags.property
   if (typeof args.flags.unit === "string") hints.unit = args.flags.unit
   if (typeof args.flags.label === "string") hints.label = args.flags.label
   if (typeof args.flags.options === "string") hints.options = splitOptions(args.flags.options)
   if (args.flags.exact) hints.exact = true
+  // Default value to the first option when --options is provided without a redundant positional value.
+  const text = rawText ?? (typeof hints.options?.[0] === "string" ? hints.options[0] : undefined)
+  if (text === undefined) return usage(io, 'choose takes one value. Quote it when it has spaces: floatprompt choose "0 4px 16px #0003".')
   try {
     io.out(JSON.stringify(chooseControl(readValue(text), hints), null, 2))
     return EXIT.done
@@ -534,6 +668,50 @@ function choose(args: Args, io: CliIo): number {
     io.err(`No control fits: ${error.message}`)
     return EXIT.wrong
   }
+}
+
+// section & catalog
+
+function sectionCmd(args: Args, io: CliIo): number {
+  const [name, ...extra] = args.positional
+  if (extra.length) return usage(io, "section takes at most one section name.")
+  if (!name) {
+    if (args.flags.json) {
+      io.out(JSON.stringify(SECTION_ARCHETYPES.map(({ id, label, category, aliases, when }) => ({ id, label, category, aliases, when })), null, 2))
+      return EXIT.done
+    }
+    io.out("Canonical FloatPrompt sections (run: floatprompt section <name>):")
+    for (const s of SECTION_ARCHETYPES) {
+      io.out(`  ${s.id.padEnd(13)} ${s.label.padEnd(15)} ${s.when}`)
+    }
+    return EXIT.done
+  }
+  const match = resolveSection(name)
+  if (!match) {
+    // Non-failing guidance: list valid section names instead of throwing a hard error.
+    if (args.flags.json) {
+      io.out(JSON.stringify({ found: false, query: name, available: listSectionIds() }, null, 2))
+    } else {
+      io.out(`No built-in section named "${name}". Available sections: ${listSectionIds().join(", ")}.`)
+    }
+    return EXIT.done
+  }
+  if (args.flags.json) {
+    io.out(JSON.stringify(match, null, 2))
+    return EXIT.done
+  }
+  io.out(JSON.stringify(match.group, null, 2))
+  return EXIT.done
+}
+
+function catalogCmd(args: Args, io: CliIo): number {
+  if (args.positional.length) return usage(io, "catalog takes no positional arguments.")
+  if (args.flags.json) {
+    io.out(JSON.stringify({ thresholds: THRESHOLDS, components: COMPONENT_PATTERNS, sections: SECTION_ARCHETYPES }, null, 2))
+    return EXIT.done
+  }
+  io.out(formatCatalogText())
+  return EXIT.done
 }
 
 // read

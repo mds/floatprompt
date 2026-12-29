@@ -8,6 +8,7 @@ import {
   ChooseControlError,
   DURATION,
   FONT_WEIGHT,
+  FONT_WEIGHT_SNAPS,
   LENGTH,
   NAMED_EASINGS,
   SYSTEM_FONTS,
@@ -143,9 +144,16 @@ describe("a font size is a slider, px or rem", () => {
   })
 })
 
-describe("a font weight is a slider from 100 to 900", () => {
-  it("step 100", () => {
-    expect(choose(600, { property: "font-weight" })).toEqual({ type: "slider", value: 600, min: FONT_WEIGHT.min, max: FONT_WEIGHT.max, step: FONT_WEIGHT.step })
+describe("a font weight is a slider from 100 to 900 with named weight snaps", () => {
+  it("step 100 with Thin..Black snaps", () => {
+    expect(choose(600, { property: "font-weight" })).toEqual({
+      type: "slider",
+      value: 600,
+      min: FONT_WEIGHT.min,
+      max: FONT_WEIGHT.max,
+      step: FONT_WEIGHT.step,
+      snaps: FONT_WEIGHT_SNAPS,
+    })
   })
   it("reads normal and bold as 400 and 700", () => {
     expect(choose("bold", { property: "font-weight" })).toMatchObject({ type: "slider", value: 700 })
@@ -292,16 +300,66 @@ describe("a timing function is a choice of named easings", () => {
     expect(EASINGS.map((e) => e.value)).toEqual([...NAMED_EASINGS])
     expect(choose("ease-out", { property: "transition-timing-function" })).toEqual({ type: "choice", options: EASINGS, value: "ease-out" })
   })
-  it("the project's easings first", () => {
+  it("the project's easings first (7+ plain options become select)", () => {
     expect(choose("var(--ease-snap)", { property: "animation-timing-function", options: ["var(--ease-snap)", "var(--ease-soft)"] })).toEqual({
-      type: "choice",
+      type: "select",
       options: ["var(--ease-snap)", "var(--ease-soft)", ...EASINGS],
       value: "var(--ease-snap)",
     })
   })
-  it("a curve in the code is one of the options", () => {
+  it("a cubic-bezier curve without project options opens the cubic spring editor", () => {
     const value = "cubic-bezier(.23, 1, .32, 1)"
-    expect(choose(value)).toEqual({ type: "choice", options: [value, ...EASINGS], value })
+    expect(choose(value)).toEqual({ type: "spring", mode: "cubic", duration: 0.3, curve: [0.23, 1, 0.32, 1] })
+  })
+  it("gradients, box-shadows, borders, spring objects, and bare CSS token options map to their rich controls", () => {
+    expect(choose("linear-gradient(135deg, #9BE7FF 0%, #FFD6C2 100%)")).toEqual({
+      type: "gradient",
+      value: "linear-gradient(135deg, #9BE7FF 0%, #FFD6C2 100%)",
+    })
+    expect(choose("0px 4px 16px 0px #00000033", { property: "box-shadow" })).toEqual({
+      type: "shadows",
+      value: "0px 4px 16px 0px #00000033",
+    })
+    expect(choose("1px solid #FFFFFF24", { property: "border" })).toEqual({
+      type: "border",
+      value: "1px solid #FFFFFF24",
+      mode: "all",
+    })
+    expect(choose("0px 0px 1px 0px dashed #FFC2DC", { property: "border" })).toEqual({
+      type: "border",
+      value: "0px 0px 1px 0px dashed #FFC2DC",
+      mode: "sides",
+    })
+    expect(choose("1px solid #111111")).toEqual({
+      type: "border",
+      value: "1px solid #111111",
+      mode: "all",
+    })
+    expect(choose("0px 2px 6px 0px #0000001A")).toEqual({
+      type: "shadows",
+      value: "0px 2px 6px 0px #0000001A",
+    })
+    expect(choose({ visualDuration: 0.3, bounce: 0.2 })).toEqual({
+      type: "spring",
+      visualDuration: 0.3,
+      bounce: 0.2,
+    })
+    expect(choose({ stiffness: 300, damping: 24, mass: 1 })).toEqual({
+      type: "spring",
+      mode: "physics",
+      stiffness: 300,
+      damping: 24,
+      mass: 1,
+    })
+    expect(choose("--space-4", { options: ["--space-2", "--space-4", "--space-6"] })).toEqual({
+      type: "token",
+      value: "--space-4",
+      tokens: [
+        { name: "--space-2", value: "--space-2" },
+        { name: "--space-4", value: "--space-4" },
+        { name: "--space-6", value: "--space-6" },
+      ],
+    })
   })
 })
 

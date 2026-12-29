@@ -245,6 +245,22 @@ function sourceOf(sources: Record<string, string> | undefined, property: string)
   return property.startsWith("border-") && !property.endsWith("radius") ? sources.border : undefined
 }
 
+/** True when a CSS background-image value is a single linear-gradient(...) or radial-gradient(...) layer. */
+function isSingleGradient(css: string): boolean {
+  const s = css.trim()
+  if (!/^(?:linear|radial)-gradient\(/i.test(s) || !s.endsWith(")")) return false
+  let depth = 0
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]
+    if (ch === "(") depth++
+    else if (ch === ")") {
+      depth--
+      if (depth === 0 && i < s.length - 1) return false
+    } else if (ch === "," && depth === 0) return false
+  }
+  return depth === 0
+}
+
 /**
  * The declaration for an element, from its computed styles (the rules; declareFrom reads the page). `target` is the
  * selector every control binds to.
@@ -968,9 +984,21 @@ export function declarationFrom(snap: StyleSnapshot, target: string, panel: stri
     }
   }
 
-  // Fill: a background color the element has.
+  // Fill: a background color and/or single linear/radial CSS gradient the element has.
   const background = color(s("background-color"))
   if (background && !/^#[0-9A-F]{6}00$/i.test(background)) colorOf("Fill", "background-color", "Background")
+  const bgImage = s("background-image")
+  if (bgImage && isSingleGradient(bgImage)) {
+    put("Fill", "background-image", {
+      type: "gradient",
+      label: "Gradient",
+      value: bgImage,
+      open: false,
+      target,
+      property: "background-image",
+      ...(source("background-image") ? { source: source("background-image") } : {}),
+    } as Control)
+  }
 
   // Stroke: a border the element has, as one group of width, style and color, per side when
   // the sides differ.
@@ -991,7 +1019,18 @@ export function declarationFrom(snap: StyleSnapshot, target: string, panel: stri
     }
   }
 
-  // Effects: opacity when the element is translucent. Shorthand shadow decomposition is handled separately.
+  // Effects: box-shadow stack (when drawn) and opacity (when translucent).
+  const boxShadow = s("box-shadow")
+  if (boxShadow && boxShadow !== "none") {
+    put("Effects", "box-shadow", {
+      type: "shadows",
+      label: "Shadows",
+      value: boxShadow,
+      target,
+      property: "box-shadow",
+      ...(source("box-shadow") ? { source: source("box-shadow") } : {}),
+    } as Control)
+  }
   const opacity = s("opacity")
   if (NUMBER.test(opacity) && Number(opacity) < 1) put("Effects", "opacity", controlFor("opacity", opacity, "Opacity", target, source("opacity") ? { source: source("opacity") } : {}))
 

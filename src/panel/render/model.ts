@@ -91,7 +91,7 @@ function prepare(controls: Control[], seen: Set<string>, problems: string[], pat
   for (const [i, raw] of controls.entries()) {
     const c = { ...raw } as Control & { controls?: ControlSet }
     const where = `${path}/${i}`
-    // A choice with only a name is a full-width list: its name is for screen readers, not a label.
+    // A choice with only a name aligns on the right control spine without a left label; its name is for screen readers.
     if (c.label === undefined && c.id !== undefined && !(c.type === "choice" && (c as { name?: string }).name)) c.label = c.id
     if (c.type === "group" || c.type === "switchgroup") c.controls = prepare(listControls(c.controls), seen, problems, `${where}/controls`)
     if (VALUE_TYPES.has(c.type)) {

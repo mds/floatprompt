@@ -1,7 +1,7 @@
 // Unit tests for runtime declaration auto-healing, broken-control isolation, and clean schema errors.
 
 import { describe, expect, it } from "vitest"
-import { checkDeclaration, healDeclaration } from "../src/panel/index.ts"
+import { checkDeclaration, healDeclaration, normalizeDeclaration } from "../src/panel/index.ts"
 
 describe("runtime declaration auto-healing", () => {
   it("accepts navigation previews and custom section resets, including after repairs", () => {
@@ -174,5 +174,217 @@ describe("runtime declaration auto-healing", () => {
     expect(controls.pad?.sidesMode).toBe("all")
     expect(controls.cols?.tokens).toEqual({ "--cols": 3 })
     expect(controls.tint?.swatchOf).toBe("#3D5AFE")
+  })
+
+  it("preserves per-group versions and presets during runtime healing", () => {
+    const res = healDeclaration({
+      panel: "Studio",
+      groups: [
+        {
+          label: "Paper",
+          versions: true,
+          presets: { Crisp: { damping: 0.4 }, Heavy: { damping: 0.85 } },
+          controls: {
+            damping: { type: "slider", label: "Damping", value: 0.4, min: 0, max: 1, step: 0.05 },
+          },
+        },
+      ],
+    })
+    expect(res.problems).toEqual([])
+    expect(res.heals).toEqual([])
+    expect(res.declaration.groups?.[0]?.versions).toBe(true)
+    expect(res.declaration.groups?.[0]?.presets).toEqual({ Crisp: { damping: 0.4 }, Heavy: { damping: 0.85 } })
+  })
+
+  it("preserves icons when healing 6+ icon tabs to choice, recurses into slider.sides, infers action navigation, and clamps spring value.bounce", () => {
+    const res = healDeclaration({
+      groups: [
+        {
+          label: "Healed",
+          controls: {
+            iconTabs: {
+              type: "tabs",
+              label: "Tool",
+              value: "focus",
+              options: ["focus", "target", "crosshair", "grid-2x2", "grid-3x3", "columns-3"],
+              icons: {
+                focus: "focus",
+                target: "target",
+                crosshair: "crosshair",
+                "grid-2x2": "grid-2x2",
+                "grid-3x3": "grid-3x3",
+                "columns-3": "columns-3",
+              },
+            },
+            pad: {
+              type: "slider",
+              label: "Padding",
+              value: 16,
+              min: 0,
+              max: 64,
+              sides: [
+                { id: "pad-top", type: "slider", label: "Top", default: 16 },
+                { id: "pad-bottom", type: "slider", label: "Bottom", value: 16, min: 0, max: 64 },
+              ],
+            },
+            nav: { type: "action", label: "Round 1", compact: true, thumb: { color: "#9BE7FF" } },
+            sp: { type: "spring", label: "Spring", value: { type: "spring", visualDuration: 0.3, bounce: 1.5 } },
+          },
+        },
+      ],
+    })
+    expect(res.problems).toEqual([])
+    const controls = res.declaration.groups?.[0]?.controls as unknown as Record<string, Record<string, unknown>>
+    expect(controls.iconTabs?.type).toBe("choice")
+    expect(controls.iconTabs?.icons).toBeUndefined()
+    expect((controls.iconTabs?.options as Array<{ icon?: string }>)[0]?.icon).toBe("focus")
+    expect(controls.pad?.type).toBe("slider")
+    expect((controls.pad?.sides as Array<{ value?: number; max?: number }>)[0]?.value).toBe(16)
+    expect(typeof (controls.pad?.sides as Array<{ max?: number }>)[0]?.max).toBe("number")
+    expect(controls.nav?.layout).toBe("navigation")
+    expect((controls.sp?.value as { bounce?: number })?.bounce).toBe(0.95)
+  })
+})
+
+describe("deterministic runtime normalization", () => {
+  it("auto-upgrades sloppy text colors/gradients/shadows/borders, On/Off options, 2-option choices/tabs, and font-weight snaps", () => {
+    const res = normalizeDeclaration({
+      panel: "Card",
+      groups: [
+        {
+          label: "Style",
+          controls: {
+            accent: { type: "text", label: "Accent", value: "#3D5AFE", full: true },
+            tint: { type: "text", label: "Tint", value: "rgba(61, 90, 254, 0.25)" },
+            grad: { type: "text", label: "Surface", value: "linear-gradient(135deg, #3D5AFE, #9BE7FF)" },
+            elev: { type: "text", label: "Elevation", value: "0px 4px 16px 0px #00000022", property: "box-shadow" },
+            stroke: { type: "text", label: "Stroke", value: "1px solid #333333", property: "border" },
+            headline: { type: "text", label: "Headline", value: "Hello world" },
+            showBadge: { type: "tabs", label: "Badge", value: "On", options: ["On", "Off"] },
+            billing: { type: "choice", label: "Billing", value: "Annual", options: ["Annual", "Monthly"] },
+            layout: { type: "tabs", label: "Layout", value: "a", options: [{ label: "Scene", value: "a" }, { label: "Full gradient", value: "b" }] },
+            weight: { type: "slider", label: "Weight", value: 600, min: 100, max: 900, step: 100, property: "font-weight" },
+          },
+        },
+      ],
+    })
+    expect(checkDeclaration(res.declaration)).toEqual([])
+    const controls = res.declaration.groups?.[0]?.controls as unknown as Record<string, Record<string, unknown>>
+    expect(controls.accent).toMatchObject({ type: "color", value: "#3D5AFE" })
+    expect(controls.accent?.full).toBeUndefined()
+    expect(controls.tint).toMatchObject({ type: "color", alpha: true })
+    expect(controls.grad).toMatchObject({ type: "gradient" })
+    expect(controls.elev).toMatchObject({ type: "shadows" })
+    expect(controls.stroke).toMatchObject({ type: "border", mode: "all" })
+    expect(controls.headline).toMatchObject({ type: "text", value: "Hello world" })
+    expect(controls.showBadge).toMatchObject({ type: "switch", value: true })
+    expect(controls.billing).toMatchObject({ type: "tabs", value: "Annual" })
+    expect(controls.layout).toMatchObject({ type: "choice", value: "a" })
+    expect(Array.isArray(controls.weight?.snaps)).toBe(true)
+    expect((controls.weight?.snaps as Array<{ name: string }>).some((s) => s.name === "Semibold")).toBe(true)
+  })
+
+  it("auto-folds bare 3+ vertical choices alongside siblings into collapsible chevron wells on the right spine while preserving flat ids", () => {
+    const res = normalizeDeclaration({
+      panel: "Settings",
+      groups: [
+        {
+          label: "Plan View",
+          open: true,
+          controls: {
+            variant: {
+              type: "choice",
+              label: "Variant",
+              value: "a",
+              options: [
+                { label: "A: Classic", value: "a" },
+                { label: "B: Minimal", value: "b" },
+                { label: "C: Enterprise", value: "c" },
+              ],
+            },
+            accountState: {
+              type: "choice",
+              label: "Account State",
+              value: "free",
+              options: [
+                { label: "Free", value: "free", end: "15 left" },
+                { label: "Low", value: "low", end: "3 left" },
+                { label: "Pro", value: "pro" },
+              ],
+            },
+            billing: { type: "tabs", label: "Billing", value: "annual", options: ["Annual", "Monthly"] },
+          },
+        },
+      ],
+    })
+    expect(checkDeclaration(res.declaration)).toEqual([])
+    const controls = res.declaration.groups?.[0]?.controls as unknown as Record<string, Record<string, unknown>>
+    expect(controls.variantWell).toMatchObject({ type: "group", label: "Variant", open: true })
+    const innerVariant = (controls.variantWell?.controls as Array<Record<string, unknown>>)?.[0]
+    expect(innerVariant?.id).toBe("variant")
+    expect(innerVariant?.name).toBe("Variant")
+    expect(innerVariant?.label).toBeUndefined()
+    expect(innerVariant?.options).toEqual([
+      { label: "Classic", value: "a" },
+      { label: "Minimal", value: "b" },
+      { label: "Enterprise", value: "c" },
+    ])
+    expect(controls.accountStateWell).toMatchObject({ type: "group", label: "Account State", open: false })
+    const innerState = (controls.accountStateWell?.controls as Array<Record<string, unknown>>)?.[0]
+    expect(innerState?.id).toBe("accountState")
+    expect(innerState?.label).toBeUndefined()
+    expect(controls.billing).toMatchObject({ type: "tabs" })
+  })
+
+  it("skips auto-folding for picked Target-mode declarations, icon-only grids, and strip/scroll choices", () => {
+    const picked = normalizeDeclaration({
+      picked: "Button",
+      groups: [
+        {
+          label: "Stroke",
+          controls: {
+            width: { type: "slider", label: "Width", value: 1, min: 0, max: 12, unit: "px" },
+            style: { type: "choice", label: "Style", value: "solid", options: ["Solid", "Dashed", "Dotted"] },
+          },
+        },
+      ],
+    })
+    const strokeControls = picked.declaration.groups?.[0]?.controls as unknown as Record<string, Record<string, unknown>>
+    expect(strokeControls.style?.type).toBe("choice")
+    expect(strokeControls.styleWell).toBeUndefined()
+
+    const compact = normalizeDeclaration({
+      groups: [
+        {
+          label: "Media",
+          controls: {
+            icon: {
+              type: "choice",
+              label: "Icon",
+              value: "focus",
+              options: [
+                { label: "Focus", value: "focus", icon: "focus" },
+                { label: "Target", value: "target", icon: "target" },
+                { label: "Grid", value: "grid", icon: "grid-2x2" },
+              ],
+            },
+            cover: {
+              type: "choice",
+              label: "Cover",
+              layout: "strip",
+              value: "a",
+              options: [
+                { label: "A", value: "a", thumb: { color: "#9BE7FF" } },
+                { label: "B", value: "b", thumb: { color: "#D2C4FF" } },
+                { label: "C", value: "c", thumb: { color: "#FFD6C2" } },
+              ],
+            },
+          },
+        },
+      ],
+    })
+    const mediaControls = compact.declaration.groups?.[0]?.controls as unknown as Record<string, Record<string, unknown>>
+    expect(mediaControls.icon?.type).toBe("choice")
+    expect(mediaControls.cover?.type).toBe("choice")
   })
 })

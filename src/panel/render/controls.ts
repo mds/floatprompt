@@ -391,7 +391,7 @@ function option(o: ChoiceOption, place: Place, owner: string, iconOnly = false):
 }
 
 function choice(c: ChoiceControl, place: Place): string {
-  const full = !c.label
+  const hasLabel = Boolean(c.label)
   const name = c.label ?? c.name ?? c.id ?? ""
   const listName = c.name ?? name
   const nonHeading = c.options.filter((o): o is Exclude<ChoiceOption, { heading: string }> => typeof o === "string" || !("heading" in o))
@@ -417,8 +417,9 @@ function choice(c: ChoiceControl, place: Place): string {
     ? `<floatprompt-scroll-area class="floatprompt-scroll"${capped ? attr("data-cap", cap) : ""}${flag("data-strip", layout === "strip")}><floatprompt-scroll-area-viewport${attr("aria-label", listName)}><floatprompt-scroll-area-content>${group}</floatprompt-scroll-area-content></floatprompt-scroll-area-viewport></floatprompt-scroll-area>`
     : group
   const edge = capped ? `<floatprompt-sizer class="floatprompt-sizer"${attr("aria-label", `${listName}: list height`)}></floatprompt-sizer>` : ""
-  const tag = full ? "div" : "floatprompt-field"
-  return `<${tag} class="floatprompt-row"${rowAttrs(c, place, "open", `${attr("data-align", "top")}${flag("data-full", full)}${flag("data-sized", capped)}`)}>${full ? "" : label(c, "field")}${body}${edge}</${tag}>`
+  const tag = hasLabel ? "floatprompt-field" : "div"
+  const lead = hasLabel ? label(c, "field") : `<span class="floatprompt-label" aria-hidden="true"></span>`
+  return `<${tag} class="floatprompt-row"${rowAttrs(c, place, "open", `${attr("data-align", "top")}${flag("data-sized", capped)}`)}>${lead}${body}${edge}</${tag}>`
 }
 
 // Select control: the field, its chevron on the icon line, and the list as wide as the panel's content.

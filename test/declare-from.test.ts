@@ -383,6 +383,46 @@ describe("declareFrom's rules for other elements", () => {
     expect(group(d, "Effects")?.opacity).toMatchObject({ type: "slider", min: 0, max: 1, step: 0.01 })
   })
 
+  it("emits Shadows in Effects for box-shadow and Gradient in Fill for single linear/radial background-image", () => {
+    const d = declarationFrom(
+      snap({
+        ...CARD,
+        "box-shadow": "rgba(0, 0, 0, 0.2) 0px 4px 12px 0px",
+        "background-image": "linear-gradient(135deg, rgb(155, 231, 255) 0%, rgb(255, 214, 194) 100%)",
+      }),
+      ".x",
+      "X",
+      color,
+    )
+    expect(group(d, "Effects")?.["box-shadow"]).toMatchObject({
+      type: "shadows",
+      label: "Shadows",
+      property: "box-shadow",
+      value: "rgba(0, 0, 0, 0.2) 0px 4px 12px 0px",
+    })
+    expect(group(d, "Fill")?.["background-image"]).toMatchObject({
+      type: "gradient",
+      label: "Gradient",
+      property: "background-image",
+      open: false,
+    })
+    expect(group(d, "Typography")?.["font-weight"]).toMatchObject({
+      type: "slider",
+      min: 100,
+      max: 900,
+      step: 100,
+      snaps: expect.arrayContaining([expect.objectContaining({ value: 400, name: "Regular", css: "400" })]),
+    })
+    // Multi-layer background-image with url() is skipped cleanly.
+    const multi = declarationFrom(
+      snap({ ...CARD, "background-image": 'linear-gradient(135deg, #fff, #000), url("/bg.png")' }),
+      ".x",
+      "X",
+      color,
+    )
+    expect(group(multi, "Fill")).not.toHaveProperty("background-image")
+  })
+
   it("a value with nothing to slide is left out, never made up", () => {
     const d = declarationFrom(snap({ ...CARD, width: "auto", "line-height": "normal", "font-weight": "bolder" }), ".x", "X", color)
     expect(group(d, "Layout")).not.toHaveProperty("width")

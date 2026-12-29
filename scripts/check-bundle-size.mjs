@@ -16,7 +16,7 @@ const BUDGETS = [
   { file: "dist/panel.js", maxKb: 1650 },
   { file: "dist/floatprompt.global.min.js", maxKb: 1350 },
   { file: "dist/floatprompt.css", maxKb: 165 },
-  { file: "dist/cli.js", maxKb: 560 },
+  { file: "dist/cli.js", maxKb: 620 },
 ]
 
 const rows = []

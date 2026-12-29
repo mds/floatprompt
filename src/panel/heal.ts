@@ -3,10 +3,18 @@
 // control) are healed or isolated into a single-row notice with a console warning instead of bricking the whole panel.
 // `checkDeclaration()`, `npx floatprompt check`, and `{ strict: true }` remain strict.
 
-import { chooseControl, ICON_TABS_MAX, TABS_OPTION_COUNT } from "./choose-control.ts"
-import { optionValue } from "./code-values.ts"
+import {
+  CHOICE_MAX_OPTIONS,
+  chooseControl,
+  FONT_WEIGHT_SNAPS,
+  ICON_TABS_MAX,
+  TABS_FULL_MAX_LABEL_CHARS,
+  TABS_MAX_LABEL_CHARS,
+  TABS_OPTION_COUNT,
+} from "./choose-control.ts"
+import { optionLabel, optionValue, slug } from "./code-values.ts"
 import { checkDeclaration } from "./validate.ts"
-import type { Control, Declaration } from "./types.ts"
+import type { Declaration } from "./types.ts"
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
 
@@ -129,7 +137,7 @@ function stripUnknownKeys(c: Record<string, unknown>, path: string, heals: strin
   }
 }
 
-const TOP_GROUP_KEYS = new Set(["type", "id", "label", "controls", "open", "changed", "reset", "target", "source", "help"])
+const TOP_GROUP_KEYS = new Set(["type", "id", "label", "controls", "open", "changed", "reset", "versions", "presets", "target", "source", "help"])
 const CHOICE_LAYOUTS = new Set(["compact", "scroll", "strip", "icons"])
 
 /** Heals one control object in place (returning a new object) and recurses into nested groups/switchgroups. */
@@ -150,15 +158,38 @@ function healControl(raw: unknown, path: string, key: string | undefined, heals:
     else delete c.label
   }
 
-  // Normalize option controls: tabs with 3+ text items -> choice (or select if 7+), icon tabs > 5 -> choice/select.
+  // Expand legacy `type: "easing"` directly in healDeclaration too.
+  if (c.type === "easing") {
+    c.type = "spring"
+    if (c.mode === undefined) c.mode = "cubic"
+    heals.push(`${path}: mapped "easing" to cubic spring.`)
+  }
+
+  // Infer layout: "navigation" when action carries thumb or compact.
+  if (c.type === "action" && (c.thumb !== undefined || c.compact !== undefined) && c.layout === undefined) {
+    c.layout = "navigation"
+    heals.push(`${path}: inferred layout: "navigation" on action with preview.`)
+  }
+
+  // Normalize option controls: tabs with 3+ text items -> choice (or select if 7+), icon tabs > 5 -> choice (preserving icons).
   if (c.type === "tabs" && Array.isArray(c.options)) {
     const iconTabs = hasAllIcons(c.options, c.icons)
     const maxTabs = iconTabs ? ICON_TABS_MAX : TABS_OPTION_COUNT
     if (c.options.length > maxTabs) {
-      const nextType = c.options.length > 6 ? "select" : "choice"
+      const optCount = c.options.length
+      const nextType = iconTabs ? "choice" : optCount > CHOICE_MAX_OPTIONS ? "select" : "choice"
       c.type = nextType
-      if (!iconTabs || nextType === "select") delete c.icons
-      heals.push(`${path}: ${c.options.length} options exceed ${iconTabs ? "icon" : "text"} tabs limit (${maxTabs}); rendered as ${nextType}.`)
+      if (iconTabs && isObj(c.icons)) {
+        const iconMap = c.icons as Record<string, string>
+        c.options = c.options.map((o) => {
+          const val = typeof o === "string" ? o : isObj(o) ? optionValue(o as { label?: string; value?: string }) : undefined
+          const icon = val !== undefined ? iconMap[val] : undefined
+          if (!icon) return o
+          return typeof o === "string" ? { label: o, value: o, icon } : { ...(o as Record<string, unknown>), icon }
+        })
+      }
+      delete c.icons
+      heals.push(`${path}: ${optCount} options exceed ${iconTabs ? "icon" : "text"} tabs limit (${maxTabs}); rendered as ${nextType}.`)
     } else if (c.options.length === 1) {
       c.type = "choice"
       delete c.icons
@@ -172,7 +203,7 @@ function healControl(raw: unknown, path: string, key: string | undefined, heals:
       heals.push(`${path}: ignored unsupported choice layout "${String(c.layout)}".`)
       delete c.layout
     }
-    if (Array.isArray(c.options) && c.options.length > 6) {
+    if (Array.isArray(c.options) && c.options.length > CHOICE_MAX_OPTIONS) {
       const hasRich = c.options.some((o) => isObj(o) && ("swatch" in o || "thumb" in o || "desc" in o || "end" in o || "icon" in o))
       if (!hasRich) {
         c.type = "select"
@@ -229,6 +260,9 @@ function healControl(raw: unknown, path: string, key: string | undefined, heals:
       delete c.step
       heals.push(`${path}: removed non-positive slider step.`)
     }
+    if (Array.isArray(c.sides)) {
+      c.sides = c.sides.map((side, idx) => healControl(side, `${path}/sides/${idx}`, undefined, heals, false))
+    }
   }
 
   // Heal switch / switchgroup missing boolean value.
@@ -263,6 +297,10 @@ function healControl(raw: unknown, path: string, key: string | undefined, heals:
     if (typeof c.value === "number" && Number.isFinite(c.value) && c.value > 0) {
       c.value = { type: "spring", visualDuration: c.value, bounce: typeof c.bounce === "number" ? Math.min(0.95, Math.max(-0.95, c.bounce)) : 0.2 }
       heals.push(`${path}: converted numeric spring value to Time spring object.`)
+    }
+    if (isObj(c.value) && typeof c.value.bounce === "number" && (c.value.bounce >= 1 || c.value.bounce < -1)) {
+      c.value = { ...c.value, bounce: Math.min(0.95, Math.max(-0.95, c.value.bounce)) }
+      heals.push(`${path}: clamped spring value.bounce to ${String((c.value as Record<string, unknown>).bounce)}.`)
     }
     if (typeof c.bounce === "number" && (c.bounce >= 1 || c.bounce < -1)) {
       c.bounce = Math.min(0.95, Math.max(-0.95, c.bounce))
@@ -390,4 +428,351 @@ export function healDeclaration(declaration: unknown): HealResult {
     problems = checkDeclaration(next)
   }
   return { declaration: next as unknown as Declaration, heals, problems }
+}
+
+const COLOR_TEXT_RE = /^(?:#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|(?:rgba?|hsla?|oklch)\([^)]+\))$/i
+const COLOR_ALPHA_RE = /^(?:#(?:[0-9a-f]{4}|[0-9a-f]{8})|(?:rgba|hsla)\(|oklch\([^)]*\/[^)]*\))/i
+const GRADIENT_TEXT_RE = /^(?:linear|radial)-gradient\(/i
+const BORDER_TEXT_RE = /^(?:\d+(?:\.\d+)?px\s+){1,4}(?:solid|dashed|dotted)\s+\S/i
+const OPTION_PREFIX_RE = /^(?:[A-Za-z0-9]{1,2}\s*[:.)]\s+|Option\s+\d+\s*:\s*)/i
+
+function isHeadingOption(o: unknown): boolean {
+  return isObj(o) && "heading" in o
+}
+
+function isRichOption(o: unknown): boolean {
+  return (
+    isObj(o) &&
+    Boolean(o.desc || o.thumb || o.swatch || o.end || o.icon || o.disabled)
+  )
+}
+
+function isIconOnlyChoice(c: Record<string, unknown>, nonHeading: unknown[]): boolean {
+  if (c.layout === "icons") return true
+  return (
+    nonHeading.length > 0 &&
+    nonHeading.every((o) => isObj(o) && typeof o.icon === "string" && o.icon.trim().length > 0 && !o.desc && !o.end && !o.thumb && !o.swatch)
+  )
+}
+
+function optLabelText(o: unknown): string {
+  if (typeof o === "string") return o
+  if (isObj(o)) return optionLabel(o as { label?: string; heading?: string })
+  return ""
+}
+
+function isOnOffOptions(nonHeading: unknown[]): boolean {
+  if (nonHeading.length !== 2) return false
+  const sorted = nonHeading.map((o) => optLabelText(o).trim().toLowerCase()).sort()
+  return (sorted[0] === "off" && sorted[1] === "on") || (sorted[0] === "false" && sorted[1] === "true")
+}
+
+function tryChooseShadow(value: string): boolean {
+  try {
+    return chooseControl(value).type === "shadows"
+  } catch {
+    return false
+  }
+}
+
+function tryChooseBorderMode(value: string): "all" | "sides" {
+  try {
+    const picked = chooseControl(value, { property: "border" })
+    if (picked.type === "border" && picked.mode === "sides") return "sides"
+  } catch {
+    /* default to all */
+  }
+  return "all"
+}
+
+/** Normalizes one control into its deterministic canonical FloatPrompt control type without changing its id or value semantics. */
+function normalizeControl(raw: unknown, path: string, key: string | undefined, changes: string[]): unknown {
+  if (!isObj(raw)) return raw
+  const c: Record<string, unknown> = { ...raw }
+
+  // Recurse into nested groups / switchgroups first.
+  if ((c.type === "group" || c.type === "switchgroup") && c.controls !== undefined) {
+    c.controls = normalizeControlSet(c.controls, `${path}/controls`, changes, false)
+    return c
+  }
+
+  // Upgrade sloppy `text` controls carrying CSS colors, gradients, shadows, or borders.
+  if (c.type === "text" && typeof c.value === "string") {
+    const v = c.value.trim()
+    const prop = typeof c.property === "string" ? c.property.trim().toLowerCase() : ""
+    if (v && prop !== "content") {
+      if (COLOR_TEXT_RE.test(v)) {
+        c.type = "color"
+        delete c.full
+        if (COLOR_ALPHA_RE.test(v)) c.alpha = true
+        changes.push(`${path}: upgraded text color "${v}" to color control.`)
+      } else if (GRADIENT_TEXT_RE.test(v)) {
+        c.type = "gradient"
+        delete c.full
+        changes.push(`${path}: upgraded text gradient to gradient control.`)
+      } else if (v.toLowerCase() !== "none" && (prop === "box-shadow" || tryChooseShadow(v))) {
+        c.type = "shadows"
+        delete c.full
+        changes.push(`${path}: upgraded text shadow to shadows control.`)
+      } else if (v.toLowerCase() !== "none" && (prop === "border" || BORDER_TEXT_RE.test(v))) {
+        c.type = "border"
+        c.mode = tryChooseBorderMode(v)
+        delete c.full
+        changes.push(`${path}: upgraded text border to border control.`)
+      }
+    }
+  }
+
+  // Upgrade 2-option On/Off or True/False tabs/choice to switch.
+  if ((c.type === "tabs" || c.type === "choice") && Array.isArray(c.options)) {
+    const nonHeading = c.options.filter((o) => !isHeadingOption(o))
+    const iconOnly = c.type === "tabs" ? hasAllIcons(c.options, c.icons) : isIconOnlyChoice(c, nonHeading)
+    const hasRich = nonHeading.some(isRichOption)
+    if (!iconOnly && !hasRich && nonHeading.length === c.options.length && isOnOffOptions(nonHeading)) {
+      const cur = String(c.value ?? "").trim().toLowerCase()
+      c.type = "switch"
+      c.value = cur === "on" || cur === "true"
+      if (!c.label) c.label = typeof c.name === "string" && c.name ? c.name : key
+      delete c.options
+      delete c.icons
+      delete c.full
+      delete c.layout
+      delete c.cap
+      delete c.name
+      changes.push(`${path}: upgraded On/Off options to switch.`)
+      return c
+    }
+  }
+
+  // Upgrade tabs with 2 long plain labels (> 9 chars, or > 15 when full) to choice.
+  if (c.type === "tabs" && Array.isArray(c.options) && !hasAllIcons(c.options, c.icons)) {
+    const maxChars = c.full === true ? TABS_FULL_MAX_LABEL_CHARS : TABS_MAX_LABEL_CHARS
+    if (c.options.length === TABS_OPTION_COUNT && c.options.some((o) => optLabelText(o).length > maxChars)) {
+      c.type = "choice"
+      delete c.icons
+      delete c.full
+      changes.push(`${path}: upgraded long-label tabs to vertical choice list.`)
+    }
+  }
+
+  // Normalize choice controls: strip repetitive A:/1. prefixes (preserving values), promote 2 short plain options to tabs, or 7+ plain to select.
+  if (c.type === "choice" && Array.isArray(c.options)) {
+    const nonHeading = c.options.filter((o) => !isHeadingOption(o))
+    const iconOnly = isIconOnlyChoice(c, nonHeading)
+    const hasRich = nonHeading.some(isRichOption)
+
+    if (!iconOnly && nonHeading.length >= 2) {
+      const prefixedCount = nonHeading.filter((o) => OPTION_PREFIX_RE.test(optLabelText(o).trim())).length
+      if (prefixedCount >= 2) {
+        let stripped = 0
+        const cleanedOptions = c.options.map((o) => {
+          if (isHeadingOption(o)) return o
+          const rawLabel = optLabelText(o).trim()
+          if (!OPTION_PREFIX_RE.test(rawLabel)) return o
+          const nextLabel = rawLabel.replace(OPTION_PREFIX_RE, "").trim()
+          if (!nextLabel) return o
+          stripped++
+          if (typeof o === "string") return { label: nextLabel, value: o }
+          const obj = o as Record<string, unknown>
+          return { ...obj, label: nextLabel, value: obj.value ?? rawLabel }
+        })
+        if (stripped > 0) {
+          c.options = cleanedOptions
+          changes.push(`${path}: stripped repetitive letter/number prefixes from choice option labels.`)
+        }
+      }
+    }
+
+    const updatedOptions = c.options as unknown[]
+    const updatedNonHeading = updatedOptions.filter((o) => !isHeadingOption(o))
+    const hasHeading = updatedNonHeading.length !== updatedOptions.length
+    if (!iconOnly && !hasRich && !hasHeading && c.layout !== "strip" && c.layout !== "scroll") {
+      if (
+        updatedNonHeading.length === TABS_OPTION_COUNT &&
+        updatedNonHeading.every((o) => optLabelText(o).length <= TABS_MAX_LABEL_CHARS)
+      ) {
+        c.type = "tabs"
+        if (!c.label) c.label = typeof c.name === "string" && c.name ? c.name : key
+        delete c.layout
+        delete c.cap
+        delete c.name
+        changes.push(`${path}: upgraded 2-option short choice to tabs.`)
+      } else if (updatedNonHeading.length > CHOICE_MAX_OPTIONS) {
+        c.type = "select"
+        if (!c.label) c.label = typeof c.name === "string" && c.name ? c.name : key
+        delete c.layout
+        delete c.cap
+        delete c.name
+        changes.push(`${path}: upgraded ${updatedNonHeading.length}-option choice to select.`)
+      }
+    }
+  }
+
+  // Attach named weight snaps to 100-900 font-weight sliders so users see [Semibold 600] instead of raw numbers.
+  if (c.type === "slider" && !Array.isArray(c.snaps)) {
+    const isFontWeight =
+      (typeof c.property === "string" && c.property.trim().toLowerCase() === "font-weight") ||
+      (typeof c.label === "string" && /^(?:font\s+)?weight$/i.test(c.label.trim()) && c.min === 100 && c.max === 900)
+    if (isFontWeight) {
+      c.snaps = FONT_WEIGHT_SNAPS.map((s) => ({ ...s }))
+      changes.push(`${path}: attached named weight snaps to font-weight slider.`)
+    }
+  }
+
+  return c
+}
+
+function isAutoFoldableChoice(node: unknown): node is Record<string, unknown> {
+  if (!isObj(node) || node.type !== "choice" || !Array.isArray(node.options)) return false
+  if (node.layout === "strip" || node.layout === "scroll" || node.layout === "icons") return false
+  const nonHeading = node.options.filter((o) => !isHeadingOption(o))
+  if (nonHeading.length < 3) return false
+  if (isIconOnlyChoice(node, nonHeading)) return false
+  return true
+}
+
+function wrapChoiceAsWell(c: Record<string, unknown>, key: string | undefined, open: boolean): Record<string, unknown> {
+  const wellLabel =
+    (typeof c.label === "string" && c.label.trim()) ||
+    (typeof c.name === "string" && c.name.trim()) ||
+    key ||
+    "Options"
+  const inner: Record<string, unknown> = {
+    ...c,
+    id: typeof c.id === "string" && c.id ? c.id : (key ?? slug(wellLabel)),
+    name: wellLabel,
+  }
+  delete inner.label
+  return {
+    type: "group",
+    label: wellLabel,
+    open,
+    controls: [inner],
+  }
+}
+
+function normalizeControlSet(set: unknown, path: string, changes: string[], autoFoldChoices: boolean): unknown {
+  if (Array.isArray(set)) {
+    const normalized = set.map((item, i) => normalizeControl(item, `${path}/${i}`, undefined, changes))
+    if (!autoFoldChoices || normalized.length <= 1) return normalized
+    let folded = 0
+    return normalized.map((item, i) => {
+      if (!isAutoFoldableChoice(item)) return item
+      const well = wrapChoiceAsWell(item, undefined, folded === 0)
+      folded++
+      changes.push(`${path}/${i}: auto-folded vertical choice "${String(well.label)}" into a collapsible chevron well.`)
+      return well
+    })
+  }
+  if (isObj(set)) {
+    const entries = Object.entries(set).map(([k, v]) => [k, normalizeControl(v, `${path}/${k}`, k, changes)] as const)
+    if (!autoFoldChoices || entries.length <= 1) return Object.fromEntries(entries)
+    const usedKeys = new Set(entries.map(([k]) => k))
+    const out: Record<string, unknown> = {}
+    let folded = 0
+    for (const [k, v] of entries) {
+      if (!isAutoFoldableChoice(v)) {
+        out[k] = v
+        continue
+      }
+      const well = wrapChoiceAsWell(v, k, folded === 0)
+      folded++
+      let wellKey = `${k}Well`
+      if (usedKeys.has(wellKey)) wellKey = `${k}_well`
+      usedKeys.add(wellKey)
+      out[wellKey] = well
+      changes.push(`${path}/${k}: auto-folded vertical choice "${String(well.label)}" into a collapsible chevron well.`)
+    }
+    return out
+  }
+  return set
+}
+
+export interface NormalizeResult {
+  declaration: Declaration
+  changes: string[]
+}
+
+export interface NormalizeOptions {
+  /** Also wrap bare root controls/rows into a collapsible TopGroup (used by `floatprompt check --fix`). */
+  wrapBareRoot?: boolean
+}
+
+/**
+ * Deterministically normalizes a valid declaration at runtime (and in `floatprompt check --fix`):
+ * - Upgrades sloppy `text` colors/gradients/shadows/borders to typed controls
+ * - Upgrades On/Off options to `switch`, 2 short plain choices to `tabs`, 2 long plain tabs to `choice`, 7+ plain choices to `select`
+ * - Attaches named weight snaps to 100-900 font-weight sliders
+ * - Strips repetitive letter/number option prefixes while preserving option values
+ * - Auto-folds bare 3+ vertical choice lists inside multi-control top groups into collapsible chevron wells on the right control spine
+ */
+export function normalizeDeclaration(declaration: Declaration, options: NormalizeOptions = {}): NormalizeResult {
+  const changes: string[] = []
+  if (!isObj(declaration)) return { declaration, changes }
+  const src = declaration as unknown as Record<string, unknown>
+  const out: Record<string, unknown> = { ...src }
+  // Target-mode picked elements already nest every TopGroup as a depth-1 well under the element heading.
+  const canAutoFold = !src.picked
+
+  if ("controls" in out) {
+    if (isObj(out.controls)) {
+      const next: Record<string, unknown> = {}
+      for (const [k, v] of Object.entries(out.controls)) {
+        if (isObj(v) && v.type === "group" && v.controls !== undefined) {
+          next[k] = { ...v, controls: normalizeControlSet(v.controls, `/controls/${k}/controls`, changes, canAutoFold) }
+        } else {
+          next[k] = normalizeControl(v, `/controls/${k}`, k, changes)
+        }
+      }
+      out.controls = next
+    } else if (Array.isArray(out.controls)) {
+      out.controls = out.controls.map((v, i) => {
+        if (isObj(v) && v.type === "group" && v.controls !== undefined) {
+          return { ...v, controls: normalizeControlSet(v.controls, `/controls/${i}/controls`, changes, canAutoFold) }
+        }
+        return normalizeControl(v, `/controls/${i}`, undefined, changes)
+      })
+    }
+  }
+
+  for (const key of ["top", "rows"] as const) {
+    if (Array.isArray(out[key])) out[key] = normalizeControlSet(out[key], `/${key}`, changes, false)
+  }
+
+  if (Array.isArray(out.groups)) {
+    out.groups = out.groups.map((g, i) => {
+      if (!isObj(g)) return g
+      if (!("controls" in g)) return g
+      return {
+        ...g,
+        controls: normalizeControlSet(g.controls, `/groups/${i}/controls`, changes, canAutoFold),
+      }
+    })
+  }
+
+  // Optional canonical group wrapping for `check --fix`: move bare root controls into a named collapsible TopGroup.
+  if (options.wrapBareRoot && isObj(out.controls)) {
+    const entries = Object.entries(out.controls)
+    const bareEntries = entries.filter(([, v]) => isObj(v) && v.type !== "group" && v.type !== "filter")
+    if (bareEntries.length > 0) {
+      const groupEntries = entries.filter(([, v]) => isObj(v) && v.type === "group")
+      const keepTop = entries.filter(([, v]) => isObj(v) && v.type === "filter")
+      const bareGroupLabel = typeof out.panel === "string" && out.panel.trim() ? out.panel.trim() : "Controls"
+      const bareControls = normalizeControlSet(Object.fromEntries(bareEntries), "/groups/0/controls", changes, canAutoFold)
+      const promotedGroups: unknown[] = [
+        { label: bareGroupLabel, open: true, controls: bareControls },
+        ...groupEntries.map(([, v]) => v),
+        ...(Array.isArray(out.groups) ? out.groups : []),
+      ]
+      out.groups = promotedGroups
+      if (keepTop.length > 0) {
+        out.controls = Object.fromEntries(keepTop)
+      } else {
+        delete out.controls
+      }
+      changes.push(`/controls: wrapped bare root controls into collapsible group "${bareGroupLabel}".`)
+    }
+  }
+
+  return { declaration: out as unknown as Declaration, changes }
 }

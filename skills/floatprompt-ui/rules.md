@@ -1,144 +1,106 @@
-# Decision rules and thresholds
+# Deterministic Component & Section Router
 
-Every rule that decides when a feature shows up, which control wins, and how a panel stays clean. Follow these thresholds literally instead of guessing. `npx floatprompt check <declaration.json>` validates them automatically and warns on violations.
+One canonical lookup for every FloatPrompt UI component, section archetype, and threshold. Match top-to-bottom (first match wins) instead of guessing, or run `npx floatprompt section <name>`, `npx floatprompt choose <value>`, and `npx floatprompt catalog` to pull exact JSON directly from the package.
 
-## 1. Panel-level features and built-ins
+## 1. First-match-wins Component Router
 
-- **Settings -> Header toggles (`Grid`, `Comments`, `Filter`, `Versions`):**
-  - **Grid** (`Settings -> Header -> Grid`): **ON by default** (shows the `Grid` icon in the header; turning it off hides the header icon and closes any active grid overlay).
-  - **Comments** (`Settings -> Header -> Comments`): **ON by default** (shows the `Comment` icon in the header; turning it off hides the header icon and exits comment mode).
-  - **Filter** (`Settings -> Header -> Filter`): **OFF by default** on normal panels, **auto-ON at 25+ controls** (~2x a full scroll window), and manually toggleable anytime in **Settings -> Header -> Filter** (saved per origin). When visible, `Filter` pins directly under the header above `Grid` and `Comments`. Omit `{ "type": "filter" }` on panels with fewer than 25 controls.
-  - **Versions** (`Settings -> Header -> Versions`): **OFF by default**, **auto-ON when `versions: true` or `presets: { ... }` is declared**, and toggleable anytime in **Settings -> Header -> Versions** (set `versions: false` to omit).
-- **Target / Pick (`pick: true`):**
-  - **Include** by default on any panel customizing a web page or component DOM (pink hover/selection outlines, live padding/margin grips, `Edit all instances`, and click-to-edit controls).
-  - Inside Target mode, `Layout` holds 3-icon `Sizing` (Fill/Hug/Fixed), `Width`, `Max width`, `Height`, and `Radius` (with inline individual corners and `Smoothing` / `corner-shape`).
-  - Edited picked elements automatically promote into collapsible top-level sections stacked newest-first above declared sections (showing only changed properties, with full sided `Padding` / `Margin` controls).
-  - When `Settings -> Increments -> Scope` is set to `Per element`, a per-element `Increments` step slider appears at the top of the picked element (hidden under default `Global` scope).
-  - **Omit** `pick: true` only on non-DOM panels (for example WebGL shaders, audio synths, pure data widgets).
-- **Initial open rows:**
-  - Open only the group(s) the person asked about, capped at **~8 visible rows** on load (typically 1-2 top-level groups open).
-  - Start every other group and well collapsed (`open: false`).
-- **Built-in sections and tools (never duplicate):**
-  - **Grid, Rulers & X-Ray**: top-level layout guide section toggled from the header `Grid` icon; includes `Page` CSS grid detection, `Grid` / `Columns` / `Rows`, color picker with custom alpha, visibility eyeball, `100px`-tick `Rulers` (on by default with magnetic snapping to edges, baselines, gap midpoints, and centers, with guides measured from the top-left of the viewport), and **X-Ray** wireframe mode (`Grid -> X-Ray` or `Shift+O`). Opt out via `grid: false` on the declaration root.
-  - **Comments**: toggled from the header `Comment` icon; supports point pins, marquee areas, text-selection quotes, collapsible `Comments` list right under `Filter` / `Grid`, pin visibility eyeball, clear-all, and Copy review output.
-  - **Motion**: dynamically appears when CSS `@keyframes`, WAAPI `el.animate()`, playing `<video>`, or GSAP timelines are detected on the page; provides Play/Pause, seek scrubber, time readout, and `Speed` without touching `FloatData`. Skipped if `motion: false` or if the panel declares its own `Motion` group or `playback` control.
-  - **Versions**: collapsible `Versions` section with `+` save icon, active row highlight, live switching without remounting, double-click rename, `x` delete on user-saved versions, and per-page `localStorage` persistence. Never invent an ad-hoc `Version` select dropdown or `New version` button.
-  - **Per-section Compare eye & Reset**: automatic 14px compare eye and reset icons beside any dirty group or `switchgroup` heading.
-  - **Footer**: `Settings` toggle on the left; `Matches code` / `N changed`, compare eye and `Reset` icons when changed, and primary **Copy** on the right.
-  - **Settings**: inline bottom drawer above the footbar containing collapsible `Appearance` (`Mode`, `Size`: Small / Medium / Large), `Increments` (`Scope`: Per element / Global, `Step`), and `Header` (`Grid`, `Comments`, `Filter`, `Versions`).
-  - **Native docking**: dragging the header to the left or right viewport edge docks the panel over the page. Page content, the grid and guides stay put when you move or resize the panel.
-  - Never declare your own Reset button, Compare toggle, Theme/Size switcher, Grid overlay, Comment tool, Version switcher, or Settings/Appearance group.
+Always reuse the complete FloatPrompt UI primitive. Never redraw a control, restyle its internals, hide its readout with CSS, or replace its input behavior.
 
-## 2. When to use what
+| # | If you need... | Always generate | Key shape | Never substitute |
+|---:|---|---|---|---|
+| 1 | Grid, Rulers, X-Ray, Comments, Target, Filter (25+), Settings, Reset, Compare, or Copy | **Built-in (do not declare)** | `header: true`, `pick: true`, `foot: { count: 0 }` | Custom Reset, Theme, Size, Grid, Comment, or Settings sections |
+| 2 | Named snapshots, saved variations, or presets (panel-wide or per-group) | **Built-in Versions** | `versions: true` and/or `presets: { ... }` (root or on a `TopGroup`) | Ad-hoc Version `select` or Save `action` |
+| 3 | Responsive media-query breakpoints with separate saved values (`Desktop` / `Mobile`) | **Built-in Modes** | Root `modes: { Desktop: "(min-width: 768px)", Mobile: "(max-width: 767px)" }` | Custom `Viewport` `tabs` when each breakpoint stores separate values |
+| 4 | CSS `box-shadow` (one or more drop or inner shadow layers) | `shadows` | `value: "0px 2px 6px 0px #0000001A"` | `switchgroup` with manual Offset/Blur/Spread sliders |
+| 5 | CSS `border` or stroke (uniform or per-side widths, style, color) | `border` | `value: "1px solid #..."` (`mode: "all"`) or `"0px 0px 1px 0px dashed #..."` (`mode: "sides"`) | `switchgroup` or separate Width/Style/Color rows |
+| 6 | Linear or radial multi-stop CSS gradient | `gradient` | `value: "linear-gradient(...)"`, `open?: boolean` | `text` or two separate `color` pickers |
+| 7 | Strict selection from named CSS design tokens (writes `var(--name)`) | `token` | `value: "--space-4"`, `tokens: [{ name, value, group, swatch? }]` | Plain `select` or `choice` of variable names |
+| 8 | Single solid or translucent color (free pick + optional project swatches) | `color` | `value: "#..."`, `alpha?`, `tokens?: { ... }` | `text` |
+| 9 | Spring physics (Time default, Physics when stiffness/damping/mass named) or cubic-bezier easing curve | `spring` | Time (`visualDuration`, `bounce`), Physics (`mode: "physics"`, `stiffness`, `damping`, `mass`), or Cubic (`mode: "cubic"`, `duration`, `curve`) | `text`, `choice`, or loose stiffness/damping sliders |
+| 10 | Timeline play, pause, and scrub | `playback` | `value`, `max` | `slider` plus Play `action` |
+| 11 | Coupled 2D X/Y spatial coordinate (focal point, 2D tilt/rotate, light pos, background pos, pan) | `pad` | `value: { x, y }`, `x: { min, max, step, unit, label }`, `y: { ... }`, `invertY?` | Two separate X and Y sliders |
+| 12 | All-around `padding` or `margin` (linked all, X/Y axes, or per-side) | `slider` (`sides`) | `property: "padding" \| "margin"`, `sidesMode: "all" \| "axes" \| "sides"`, `sidesOpen: false`, 4 side sliders in `sides` | Four flat Top/Right/Bottom/Left sliders |
+| 13 | Corner radius with individual corners and optional `corner-shape` smoothing | `slider` (`sides`) | `property: "border-radius"`, `sidesOpen: false`, 4 corner sliders + optional `corner-shape` (`Smoothing`, 0-100%) | Four flat corner sliders |
+| 14 | Visual stepped scale where icons say more than numbers (thumbnail size, brightness) | `slider` (icon scale) | `startIcon`, `endIcon`, `showValue: false`, `min`, `max`, `step` | Custom `tabs`, `choice`, or bespoke track |
+| 15 | Bounded continuous visual value (size, gap, opacity, angle, duration, speed, scale, skew, or font weight 100-900 with named snaps) | `slider` | `value`, `min`, `max`, `step`, `unit`, optional `tokens` / `snaps` | `select` dropdown, `number`, or `text` |
+| 16 | Exact discrete integer or unbounded count (`Columns`, `z-index`, repeat count) | `number` | `value`, `min?`, `max?`, `step: 1` | `text` |
+| 17 | Single on/off boolean | `switch` | `value: boolean` | 2-item "On / Off" `tabs` or `choice` |
+| 18 | Optional custom multi-knob feature that turns completely off (backdrop blur, outer glow, hover lift) | `switchgroup` | `value: boolean`, `controls: { ... }` (drop well name from child labels) | Chevron `group` + separate `switch` |
+| 19 | Open or navigate to another view, screen, or exploration round | `action` (`navigation`) | `layout: "navigation"`, `compact: true` for lists of 3+ items (omit for 1-2 featured rows), `thumb?: url \| { src, crop: "auto" } \| { color }` | `choice` (choice sets a value; navigation opens a view) |
+| 20 | One-shot trigger (`Replay entrance`, `Simulate`, `Fit view`) | `action` | `label` (wire `onAction`; optional `pending: true`); or group `reset: { action, label }` | `switch` |
+| 21 | 2 to 5 icon-only options (Align, Case, Decoration, Style, Sizing, Viewport, Mode, Grid) | `tabs` (`icons`) | `options` + `icons: { [value]: iconName \| svg }` (max 5) | Text `tabs` or `choice` |
+| 22 | Icon picker (6+ icons, or icon selection) | `choice` (icon grid) | `icon` on every option, no `desc`/`end`/`thumb`/`swatch` (add `layout: "compact"` for icon + label rows) | `select` or text-only `choice` |
+| 23 | Pick one visual preset, cover, or style by thumbnail preview | `choice` (`strip`) | `layout: "strip"`, `thumb` on every option | `image` upload control or plain `choice` |
+| 24 | Pick or upload a background image or texture (with built-in `+` file picker) | `image` | `images: [...]`, `value: index` | `text` URL input |
+| 25 | Exactly 2 short plain text options (each `<= 9` chars) | `tabs` | `options` (2 items, labels `<= 9` chars) | Vertical `choice` or `select` |
+| 26 | 2 long text options (`> 9` chars), 3 to 6 text options (including `Small`/`Medium`/`Large`), or any rich list (`desc`, `swatch`, `end`) | `choice` (in chevron `group`) | Wrap every 3+ vertical `choice` list alongside siblings in its own collapsible chevron `group` (runtime auto-folds bare 3+ choices automatically). Omit `label` and pass `id` + `name` inside the well when the well title already names the list; `controls.ts` locks every `choice` onto the `108px` right spine automatically. Never `layout: "scroll"`; icon grids & `strip` stay compact | Bare vertical list alongside siblings, 3+ text `tabs`, or `select` (for `<= 6`) |
+| 27 | Font families, or 7+ plain text options when a `slider` (with `snaps`), `tabs`, or collapsed chevron well + `choice` will not fit | `select` | `options` or `groups` (+ `faces` for fonts) | `choice` or `text` |
+| 28 | Short single-line copy (headline, badge, button text) | `text` | `value: string` | `textarea` |
+| 29 | Multi-line copy (subhead, paragraph, description) | `textarea` | `value: string` (`full: true` only when alone under heading) | `text` |
 
-**Reuse the complete primitive.** A custom control means a built-in control bound to a project value. Preserve the rendered parts, styling, accessibility, keyboard handling and exact entry. For seven size levels, declare `{ type: "slider", label: "Thumbnail size", min: 1, max: 7, step: 1, value: 4, startIcon: "size-sm", endIcon: "size-lg", showValue: false }` inside a group. Map the level to layout in the application. Use the slider’s own endpoint icons and readout setting. Never draw a separate track, grip or scale marks.
+## 2. Canonical Section Archetypes
 
-- **Zero-config design tools + Target vs custom `useFloatPrompt` / `floatPrompt()`:**
-  - Start with zero-config (`<FloatPrompt />` or Vite plugin) for ad-hoc visual tweaking of existing DOM styles, spacing, typography, copy, comments, and rulers.
-  - Add custom controls (`useFloatPrompt` / `floatPrompt()`) only when the user asks for persistent controls for component state, props, layout variants, motion springs/timelines, or design-token experiments.
-- **`shadows` / `border` rich controls vs `switchgroup` + manual sliders:**
-  - Use `shadows` when editing full CSS `box-shadow` stacks (multiple drop/inner layers, per-layer eye toggle, color).
-  - Use `border` when editing a CSS border with uniform or per-side widths, style (`solid`/`dashed`/`dotted`), and color.
-  - Use `switchgroup` + manual sliders when toggling a custom component feature with 2-3 bespoke knobs (for example a custom glow effect or hover lift).
-- **`token` control vs `color` / `slider` with `tokens` prop:**
-  - Use `token` when the value must choose strictly from a named design-token list (emits `--name` and binds as `var(--name)` on standard CSS properties).
-  - Use `color` or `slider` with `tokens: { ... }` when you want free picking or scrubbing plus snapping and swatches for project tokens.
-- **CSS binding (`target` + `property`) vs JS state (`useFloatPrompt` / `subscribe`):**
-  - Use `target` + `property` for pure CSS updates with zero glue code (FloatPrompt writes live inline styles and restores them on Reset/destroy).
-  - Use JS state (`useFloatPrompt` / `createFloatPrompt` / `panel.subscribe`) when values drive markup, layout variants, JS physics, or conditional rendering.
-  - **Important `switchgroup` caveat:** toggling a `switchgroup` off hides its child rows and updates `values.<switchgroupId>` to `false`, but does **not** automatically disable child `target` + `property` CSS bindings. Read `values.<switchgroupId>` in JS whenever toggling CSS on/off matters.
-  - **`slider.sides` flat keys:** every side/corner child slider inside `sides: [...]` also stores its live value as a flat key on `values[sideId]` alongside the parent slider `values[id]`.
+Run `npx floatprompt section <id>` to print any section's exact `TopGroup` JSON. Include only the rows the user asked for, keeping this exact section name and internal order.
 
-## 3. Canonical control decision table
+### Visual / CSS sections (in canonical top-to-bottom order)
 
-Run `npx floatprompt choose <value>` first when unsure. Otherwise match the value shape to the exact `type` below (see [references/build-panel.md](references/build-panel.md) for JSON shapes):
+| Section `id` | Label | When to generate | Canonical controls inside |
+|---|---|---|---|
+| `content` | `Content` | Text copy fields (never mix copy into `Typography`) | `Headline` (`text`), `Summary` (`textarea`) |
+| `layout` | `Layout` | Box sizing, columns, corner radius, and flex/grid properties | `Sizing` (3-icon `tabs`), `Width`, `Max width`, `Height` (`slider`), `Columns` (`number`), `Radius` (4-corner + `Smoothing` `slider`), plus flex controls when mixed with box sizing |
+| `auto-layout` | `Auto Layout` | Exclusively flex/grid container controls (use `Layout` when mixed with box sizing/radius) | `Direction` (`tabs`), `Justify` (collapsed chevron well + `choice`), `Align` (collapsed chevron well + `choice`), `Gap` (`slider`), `Wrap items` (`switch`), `Clip overflow` (`switch`) |
+| `corners` | `Corners` | Exclusively corner radius and smoothing (otherwise put `Radius` inside `Layout`) | `Radius` (4-corner + `Smoothing` sided `slider`) |
+| `spacing` | `Spacing` | Padding, margin, and gap | Flat sided `Padding` (`slider`), flat sided `Margin` (`slider`), `Gap` (`slider`) (no extra chevron well around a sided slider) |
+| `typography` | `Typography` | Font, weight, size, line height, letter spacing, alignment, case, decoration, style, color | `Font` (`select` w/ `groups` + `faces`), `Weight` (`100`-`900` `slider` with named `snaps` `Thin`..`Black`), `Size`, `Line height`, `Letter` (`slider`), `Align`, `Case`, `Decoration`, `Style` (icon `tabs`), `Color` (`color`) |
+| `fill` | `Fill` | Solid colors, alpha tints, gradients, and background media | `color` (with `tokens`), alpha `color`, `gradient`, `image` |
+| `stroke` | `Stroke` | CSS border / stroke | `Border` (`type: "border"`, `mode: "all"` or `"sides"`) |
+| `effects` | `Effects` | CSS shadows, opacity, and custom toggleable visual effects | `Shadows` (`type: "shadows"`), `Opacity` (`slider`), custom toggleable effects as `switchgroup`s (`Backdrop blur`, `Outer glow`, `Hover lift`) |
+| `transform` | `Transform` | 2D rotation/tilt, scale, and skew | `Rotate` (`pad` X/Y deg), `Scale` (`slider` x), `Skew X` (`slider` deg) |
+| `focal-point` | `Focal Point` | Single 2D screen-space coordinate (focal point, gradient origin, light position) | `Position` (`pad` with `invertY: true`) |
+| `motion` | `Motion` | Custom JS playback timelines, speed, spring/easing curves, replay triggers | `Timeline` (`playback`), `Speed` (`slider` x), named `spring` curve(s), `Replay` (`action`) |
+| `tokens` | `Design Tokens` | Strict selection from categorized CSS custom properties | Inline `token` pickers (`Color` open, `Spacing` and `Radius` collapsed) |
 
-| Value shape | Control `type` | Exact rule |
-|---|---|---|
-| On / off boolean | `switch` | Never a checkbox or a two-tab "On / Off". |
-| 2 short text options (each `<= 9` chars) | `tabs` | Two options side by side. Never a 2-item `choice` when both labels are `<= 9` chars. Longer labels (`> 9` chars) must use `choice` (FloatPrompt also auto-stacks long text `tabs` vertically at runtime). |
-| 2 to 5 icon-only options (Align, Sides, Grid type) | `tabs` (with `icons`) | Every option must have an icon (built-in name from `OPTION_ICONS` or safe inline `<svg>`). Up to 5 icons (`ICON_TABS_MAX = 5`). Never 3+ text words side by side. |
-| 2 long options (`> 9` chars), 3 to 6 text options, or icon pickers (6+ icons) | `choice` | Vertical list; supports `swatch`, `desc`, `end`, `thumb`, `icon`, and `disabled`. Wrap tall lists (>3 items or with `desc`) in a chevron well (`open: false`). Never `layout: "scroll"`. When every option has `icon` and no `desc`/`end`/`thumb`/`swatch`, FloatPrompt renders an icon-only tile grid with tooltips automatically. |
-| 7+ plain text options, or font families | `select` | Native-style dropdown popup; supports option `groups` and `faces`. Never use `select` for icon pickers. |
-| Bounded visual range (`px`, `%`, `deg`, `s`, `ms`, `rem`, scale) | `slider` | Always give realistic `min`, `max`, `step`, and `unit`. Optional `tokens` for scale snapping. Supports `sides` for all-around spacing (`padding` / `margin`, 2-4 sides) AND corner-radius `sides` (4 corners + optional `corner-shape` `Smoothing` 0-100%). Keyboard arrows step by `1`, `Shift+Arrow` by `10`, `Option+Arrow` by fractions (`step < 1`). |
-| Exact discrete count or unbounded number (columns, z-index) | `number` | Use when exact typing matters more than continuous scrubbing. |
-| Color (`#hex`, `#RRGGBBAA`, `rgb`, `hsl`, `oklch`, CSS var) | `color` | Built-in color picker popover with WCAG AA/AAA contrast ratio + boundary curve + one-click autocorrect, HSB/Hex/RGB/HSL/CSS inputs, Hue + Opacity sliders, and eyedropper. Always pass project color variables in `tokens`. |
-| Linear or radial multi-stop gradient | `gradient` | Linear/Radial selector, flip & 90deg rotate, draggable color stops, per-stop percentage/color list. |
-| Multi-layer CSS `box-shadow` stack | `shadows` | Drop/Inner layers, `+` add, per-layer eye toggle, remove, X/Y/Blur/Spread sliders, and color picker. |
-| CSS border / stroke (uniform or per-side) | `border` | Switches between uniform (`mode: "all"`) and per-side Top/Right/Bottom/Left (`mode: "sides"`), with Solid/Dashed/Dotted style and color. When bound to `property: "border"`, writes valid `border-width`, `border-style`, and `border-color` longhands automatically in `sides` mode. |
-| Strict selection from named CSS design tokens | `token` | Inline collapsible categorized CSS variable picker showing swatches and resolved values. Binds as `var(--name)` when wired to `target` + a standard CSS `property`. |
-| Coupled 2D X/Y pair (focal point, light position, offset) | `pad` | Value is `{ x, y }`. Set axis ranges with `{ min, max, step, unit, label }` or DialKit tuples `[value, min, max, step?]`. Hold `Shift` to lock an axis; double-click to reset. |
-| Spring physics or cubic-bezier easing curve | `spring` (or `easing`) | Unified Time (`visualDuration`, `bounce`), Physics (`stiffness`, `damping`, `mass`), and Cubic (`mode: "cubic"`, `duration`, `curve: [x1, y1, x2, y2]`) editor (`type: "easing"` expands to Cubic mode). Outputs Motion-ready objects and binds CSS `linear(...)` / `cubic-bezier(...)`. |
-| Short single-line text (heading, badge, label) | `text` | Two-column row, left-aligned. Never for a color, length, number, or boolean. |
-| Multi-line copy (subhead, paragraph, body) | `textarea` | Renders stacked: label above growing field (up to 5 lines). Set `full: true` only when it sits alone directly under its own heading (for example `Content`). |
-| Image / visual preset list with upload | `image` | Preset swatches plus built-in `+` file picker. |
-| Timeline / animation scrub | `playback` | Play/pause toggle + scrub slider; `subscribe()` fires on every frame while playing. |
-| Open another view | `action` with `layout: "navigation"` | Optional `thumb` shows a square preview. Use `{ src, crop: "auto" }` for artwork surrounded by empty space. Handle navigation in `onAction`. |
-| One-shot dev action (Replay entrance, Seed data) | `action` | Wire `onAction: async (id) => ...`; returning a Promise shows a built-in spinner. |
-| Optional feature that turns off completely | `switchgroup` | Switch in the heading shows/hides child rows and stores a boolean at `values[id]`. Never use purely to collapse rows. |
-| Collapsible section of related rows | `group` | Max depth 2: top-level group -> chevron well -> rows. Never nest a well inside a well. |
+### App, prototype & exploration sections
 
-## 4. Grouping and wells
+Use plain domain nouns (`View`, `Navigation`, `Variants`, or the component's own name like `Card` or `Capsule`) for app-specific behavior, applying the exact same Component Router inside. When mixing Visual and App sections in one panel, put the primary App/Component section first, supporting Visual sections in canonical order (`Content` through `Design Tokens`), and `Navigation` last unless Navigation is the primary ask:
 
-- **Every control lives inside a named collapsible group (`groups: [...]`):** Never place bare ungrouped controls at the panel root (`top`, `controls`, or `rows`). Every section must have a clear title and collapsible chevron toggle (only built-in header/filter chrome sits outside a collapsible group).
-- **Top-level group order:** For a single component or page-wide tokens, use canonical order: `Layout` (including sizing and `Radius`), `Spacing`, `Typography`, `Fill`, `Stroke`, `Effects`, `Motion`. Leave out empty groups; merge tiny single-control sections into a related group rather than leaving bare rows at the panel root. When a page has several distinct components/sections, [organizing.md](organizing.md) allows one top-level group per thing in page order.
-- **Maximum depth = 2 (no well inside a well):** Top-level group -> chevron or switch well -> control rows. Never nest a well inside another well.
-- **No single-row chevron well:** If a nested chevron well holds only 1 single-line control, remove the well wrapper and move the row up into its parent group. Merge a lone top-level row into a related collapsible group.
-  - **Three allowed exceptions:**
-    1. A **switch well** with one row (`Border` toggle + `Width`).
-    2. A **sided slider** (`Padding` / `Margin` with `sides`, or `Radius` with individual corners and `Smoothing`).
-    3. A **tall multi-option choice list** (`Hero`, `Ground`, `Card look`) so it collapses out of the way.
-- **Switch well vs chevron well:**
-  - Can the whole feature turn off completely? Use a **switch well** (`type: "switchgroup"`).
-  - Is it only for collapsing/organizing? Use a **chevron well** (`type: "group"`, `open: false`). Never use a switch purely to show/hide rows.
-- **Full-width choice inside a chevron well:** Pass `controls` as an array with `"id"` and `"name"` (omitting `"label"`) so the choice list spans the full panel width without repeating the well heading in the 72px label column:
-  ```json
-  { "type": "group", "label": "Tone", "open": false, "controls": [{ "id": "tone", "name": "Tone", "type": "choice", "value": "neutral", "options": [{ "label": "Neutral", "value": "neutral", "swatch": "#F6F5F2" }] }] }
-  ```
-- **Separate tools from copy:** In Typography or any mixed section, keep visual styling controls together (`Font`, `Size`, `Leading`, `Align`) and put copy fields (`Title`, `Subhead`) in their own **Content** chevron well.
+| Section `id` | Label | When to generate | Canonical controls inside |
+|---|---|---|---|
+| `view` | `View` | Canvas, gallery, or light-table controls | `View` (`tabs`), `Thumbnail size` (icon-scale `slider` with `startIcon`/`endIcon`/`showValue: false`), paired `Column gap` & `Row gap` (`slider` with CSS `property` so Global Increments snaps them, never `pad`), `Zoom` (`slider` %), `Position` (`pad`), `reset: { action: "fitView", label: "Fit view" }` |
+| `navigation` | `Navigation` | Opening screens, states, or exploration rounds | `action` rows with `layout: "navigation"`, `compact: true`, optional `thumb` (`{ src, crop: "auto" }` for screenshots), optional `reset: { action, label }` |
+| `variants` | `Variants` | Prototype state and variant switching (rename to component name when tuning one thing, e.g. `Capsule`) | Mode `tabs`, variant `choice`, boolean `switch` toggles, one-shot `action` triggers |
 
-## 5. Tokens, labels, and noise
+## 3. Panel-level built-ins and thresholds
 
-- **Plain words only:** Label controls in the person's own words (`Corner radius`, not `borderRadius`). Aim for 1-2 short words that fit the 72px label column.
-- **Drop repeated well names inside a well:** `Offset Y`, not `Shadow offset Y`; `Width`, not `Border width`.
-- **No em dashes** in any label, option, tooltip, or UI copy.
-- **No prose clutter or uneditable rows:** Omit `note`, `hint`, `readonly`, `follows`, and `expr` rows from normal panels unless specifically requested.
-- **No `layout: "scroll"` on choice lists:** Collapse tall choice lists inside a chevron well instead of trapping an internal scroll window inside the scrolling panel.
-- **No `0px` token snaps:** Never map a `0` value to an unrelated `:root` zero variable (like `--hero-offset: 0px`).
-- **Every control has a `source` (`file:line`):** Always point to the real file and line where the default lives in code, and verify with `npx floatprompt check`.
+- **Settings -> Header toggles:** `Grid` ON by default; `Comments` ON by default; `Filter` OFF by default and **auto-ON at 25+ controls** (omit `{ "type": "filter" }` below 25); `Versions` OFF by default and **auto-ON when `versions: true` or `presets` is declared** (or per-group `versions: true` / `presets`).
+- **Target / Pick (`pick: true`):** Include on web/DOM panels; omit (or pass explicit `pick: false` with `useFloatPrompt` / `createFloatPrompt`) on non-DOM canvases/widgets. Edited picked elements promote above declared groups automatically.
+- **Panel chrome vs component props:** Never recreate FloatPrompt's built-in `Reset`, `Theme`, `Size`, `Grid`, `Comments`, or `Settings`. A *component-under-test* variant (such as `Capsule size` or a component's own `Surface` light/dark preview) is allowed only when explicitly tuning the component itself, never the panel.
+- **Built-in Motion:** Auto-appears when CSS `@keyframes`, WAAPI, playing `<video>`, or GSAP timelines exist on the page. Skipped if `motion: false` or when the panel declares its own `Motion` group or `playback` control.
+- **Initial open rows:** Open only the group(s) the user asked about, capped around **8 visible rows** on load. Start secondary groups and wells collapsed (`open: false`).
+- **Tie-breakers (eliminate ambiguity):**
+  - **Avoid `select` dropdowns whenever possible:** Prefer a `slider` (with `snaps` to call out named steps like `Regular` / `Semibold` / `Bold` inside the bar), `tabs`, or a collapsed chevron well (`group`, `open: false`) with a `choice` list. Reserve `select` for font families (`groups`/`faces`) and flat lists of `7+` plain text options.
+  - **Built-in vs custom domain icons:** Use a built-in `OPTION_ICONS` name whenever it matches the concept directly. When no built-in icon matches a custom domain concept (for example `Flat` / `Elevated` / `Glass`), pass a minimal 2-to-3 stroke inline `<svg viewBox="0 0 24 24">...</svg>` instead of misusing an unrelated built-in name.
+  - **Spring mode:** Default to **Time** (`visualDuration`, `bounce`). Use **Physics** (`mode: "physics"`, `stiffness`, `damping`, `mass`) only when stiffness/damping/mass are explicitly requested. Use **Cubic** (`mode: "cubic"`, `duration`, `curve`) for CSS `cubic-bezier(...)` easings.
+  - **3-option sizes (`Small`/`Medium`/`Large`):** Use `choice` for plain text size options; use `size-sm`/`size-md`/`size-lg` icon `tabs` only when icon-only buttons are requested, or `slider` with `startIcon`/`endIcon` + `showValue: false` for continuous visual scales.
+  - **Icon grids & thumbnail strips:** `choice` icon grids (`icon` on all options) and horizontal `layout: "strip"` pickers stay compact and do not need a closed chevron well wrapper. Use `layout: "compact"` on an icon `choice` when you want icon + label rows instead of an icon tile grid.
+  - **`snaps` vs `tokens` vs `token`:** Use `token` to restrict selection strictly to named CSS variables; use `slider` or `color` with `tokens: { ... }` for free picking plus swatches/snapping; use `snaps: [{ value, name, css }]` for magnetic scale stops with custom CSS expressions.
+  - **Navigation thumbnails:** Set `compact: true` (14x14 preview) for compact lists of 3+ rounds/screens; omit `compact` (24x24 preview) for 1-2 featured destination rows.
+- **Grouping & nesting:**
+  - Every control lives inside a named collapsible top-level group in `groups: [...]` (never bare at `top`, `controls`, or `rows`).
+  - Maximum depth is **2** (`TopGroup -> well -> rows`). Never nest a well inside a well.
+  - No single-row chevron well (allowed exceptions: a `switchgroup`, a sided `slider`, or a tall multi-option `choice`).
+  - **Right-spine alignment & collapsible chevron wells (enforced at runtime):** Every `choice` list stays locked on the `108px` right-hand control spine automatically, even when `label` is omitted (`id` + `name` inside its own chevron well needs no filler third label). Whenever a vertical `choice` list (3+ options, excluding icon grids and horizontal `layout: "strip"`) sits alongside sibling rows inside a `TopGroup`, wrap it in its own collapsible chevron well (`type: "group"`, 1st open, 2nd+ `open: false`); the runtime auto-folds bare 3+ choices automatically while keeping `panel.values[id]` flat. When a top-level group mixes chevron wells with sibling single-row controls (`tabs`, `switch`, `slider`, `color`, `action`), you can also group those siblings into their own collapsible chevron well (e.g. `Options`) for clean visual separation.
+- **Switch well vs chevron well:** Can the whole feature turn off completely? Use `switchgroup`. Only organizing/collapsing? Use `group` (`open: false`).
+  - **`switchgroup` CSS caveat:** Toggling a `switchgroup` off hides its children and sets `values[id] = false`, but does not disable child `target` + `property` CSS bindings automatically. Read `values[id]` in JS when toggling CSS on/off matters.
+- **Coupled 2D `pad` vs paired sliders:** Use `pad` strictly for spatial/visual 2D coordinates (focal point, tilt/rotate, light position, pan). Use paired `slider`s with CSS `property` (`column-gap`, `row-gap`) for independent axis spacing.
 
-## 6. Declaration skeleton & runtime wiring
+## 4. Labels, tokens, and runtime wiring
 
-- **Standalone `floatPrompt()` vs framework hooks:**
-  - Standalone `floatPrompt("name", declaration)` calls (plain HTML or vanilla ESM) need `header: true`, `pick: true`, and `foot: { "count": 0 }` in the declaration to render a full floating panel.
-  - Framework hooks (`useFloatPrompt` from `floatprompt/react`, `floatprompt/next`, `floatprompt/vue`, and `createFloatPrompt` from `floatprompt/svelte`, `floatprompt/solid`) automatically add `header: true`, `pick: true`, and `foot: { count: 0 }` whenever `header` is omitted and no `root` is passed, and cleanly replace any zero-config `<FloatPrompt />` shell on that page.
-- **Canonical root shape:**
-  ```json
-  {
-    "panel": "Landing page",
-    "header": true,
-    "pick": true,
-    "groups": [
-      {
-        "label": "Effects",
-        "open": false,
-        "controls": {
-          "shadow": {
-            "type": "switchgroup",
-            "label": "Shadow",
-            "value": true,
-            "source": "index.html:12",
-            "controls": {
-              "shadowBlur": { "type": "slider", "label": "Blur", "min": 0, "max": 64, "unit": "px", "target": ":root", "property": "--shadow-blur", "source": "index.html:14" }
-            }
-          }
-        }
-      }
-    ],
-    "foot": { "count": 0 }
-  }
-  ```
-- **Flat `panel.values` keys:** Every control's live value lives on `panel.values[id]` as a flat key, whether inside `groups`, a chevron well, a `switchgroup` (whose own boolean lives at `panel.values[switchgroupId]`), or `slider.sides` (each side lives at `panel.values[sideId]`).
-- **Live updates (`subscribe`):** `panel.subscribe(({ id, value }) => ...)` fires on every live change, including `playback` frames while Play is running.
-- **Action buttons (`onAction`) & built-in Motion (`onMotion`):** Register `onAction: async (id) => { ... }` for `action` buttons (returning a Promise shows a built-in pending spinner), and optional `onMotion: ({ paused, speed }) => { ... }` to sync custom JS timer loops with the built-in `Motion` section.
-- **Target/Pick auto-surfacing:** Set `target` on a top-level group (or `target` / CSS `--var` `property` on controls) so clicking that element in Target mode automatically surfaces its matching declared controls at the top of the picked-element panel.
+- **Plain words only:** Aim for 1 to 2 short words that fit the `72px` label column (`Corner radius`, not `borderRadius`). Drop repeated group or well names from child labels (`Width`, not `Card width`; `Blur`, not `Backdrop blur amount`).
+- **Clean option names (no `A:` / `B:` / `1.` prefixes or colons):** Give `choice`, `tabs`, and `select` options short, plain 1-to-3 word names that describe the option itself (for example `Standard`, `Save 25%`, `Inline price`, `Stacked`). Never prefix options with letters, numbers, or colons (`A: ...`, `B: ...`, `1. ...`, `Option 1: ...`). Put secondary detail (prices, remaining counts, shortcuts) in `"end"` (quiet right-aligned note, e.g. `{ "label": "Free", "end": "15 left" }`) or `"desc"` (second line) instead of cramming it into `"label"`.
+- **No em dashes** anywhere in labels, options, tooltips, or copy.
+- **No prose clutter or uneditable rows:** Omit `note`, `hint`, `readonly`, `follows`, and `expr` unless explicitly requested. Never use `layout: "scroll"` on `choice`. Never map `0` to an unrelated `:root` zero variable.
+- **Every control has a `source` (`file:line`)** pointing to where the default lives in code.
+- **Flat `panel.values` keys:** Every control's live value lives on `panel.values[id]`, including controls inside `groups`, wells, `switchgroup`, and every child inside `slider.sides`.
+- **Standalone vs framework hooks:** Framework hooks (`useFloatPrompt`, `createFloatPrompt`) auto-add `header: true`, `pick: true`, and `foot: { count: 0 }`. Standalone `floatPrompt()` calls must pass them explicitly.
+- **Target auto-surfacing:** Set `target` on a `TopGroup` (or `target` / `--var` `property` on controls) so clicking that element in Target mode surfaces its matching declared controls automatically.

@@ -1,8 +1,10 @@
 // Unified `floatprompt` CLI:
 //   floatprompt init [-y] [--dry-run] [--dir <path>] [--no-install]
 //   floatprompt remove [-y] [--dry-run] [--dir <path>] [--no-uninstall]
-//   floatprompt check <build-dir | declaration.json> [--root <dir>]
+//   floatprompt check <build-dir | declaration.json> [--root <dir>] [--fix]
 //   floatprompt choose <value> [--property p] [--options a,b,c] [--unit u] [--label words] [--exact]
+//   floatprompt section [name] [--json]
+//   floatprompt catalog [--json]
 //   floatprompt read <floatdata.json | capture-dir | copied.txt>
 
 import fs from "node:fs"
@@ -21,8 +23,10 @@ Commands:
   floatprompt init [-y] [--dry-run]      Install floatprompt (-D), wire the dev hook, write AGENTS.md brief, and install the skill.
   floatprompt remove [-y] [--dry-run]    Remove FloatPrompt hook, AGENTS.md brief, installed skill, and package dependency.
   floatprompt check <build-dir>          Scan production assets for FloatPrompt client or panel code.
-  floatprompt check <file.json>          Validate a FloatPrompt declaration against schema, source lines, and UI rules.
+  floatprompt check <file.json> [--fix]  Validate (or --fix normalize) a FloatPrompt declaration JSON file.
   floatprompt choose <value> [flags]     Pick the right control type for a value and print declaration JSON.
+  floatprompt section [name] [--json]    Print a canonical section blueprint JSON (or list all sections).
+  floatprompt catalog [--json]           Print the deterministic Need -> Component -> Section catalog.
   floatprompt read <file | capture-dir>  Print changed values and comments with exact file:line locations.
 `
 
@@ -56,10 +60,11 @@ const CHECK_HELP = `floatprompt check: verify a production build directory or va
 
 Usage:
   floatprompt check <build-dir>
-  floatprompt check <declaration.json> [--root <dir>]
+  floatprompt check <declaration.json> [--root <dir>] [--fix]
 
 Options:
   --root <dir>    Repository root for resolving source "file:line" paths (declaration checks only).
+  --fix           Auto-heal and normalize a declaration JSON file in place.
   -h, --help      Show this help message and exit.
 `
 
@@ -269,6 +274,7 @@ export function runUnifiedCli(
 
   if (command === "check") {
     let hasRoot = false
+    let hasFix = false
     let rootMissingValue = false
     const unknownFlags: string[] = []
     const positional: string[] = []
@@ -285,6 +291,10 @@ export function runUnifiedCli(
       }
       if (arg === "--help" || arg === "-h") {
         return { code: 0, out: CHECK_HELP, err: "" }
+      }
+      if (arg === "--fix") {
+        hasFix = true
+        continue
       }
       if (arg === "--root") {
         hasRoot = true
@@ -308,7 +318,7 @@ export function runUnifiedCli(
     if (unknownFlags.length > 0) {
       return { code: 2, out: "", err: `Unknown argument ${unknownFlags[0]}. Run floatprompt check --help.\n` }
     }
-    if (rootMissingValue || hasRoot) {
+    if (rootMissingValue || hasRoot || hasFix) {
       return runPanel(argv, cwd)
     }
     if (positional.length > 1) {
@@ -330,7 +340,7 @@ export function runUnifiedCli(
     return runPanel(argv, cwd)
   }
 
-  if (command === "choose" || command === "read") {
+  if (command === "choose" || command === "section" || command === "catalog" || command === "read") {
     return runPanel(argv, cwd)
   }
 

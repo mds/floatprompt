@@ -4,37 +4,39 @@ How to pick every control, write a clean declaration, bind it to CSS or framewor
 
 ## 1. Pick the right control
 
-Run `npx floatprompt choose <value>` whenever you are unsure. Otherwise pick from this table by what the person is adjusting:
+Run `npx floatprompt choose <value>` for any single value, or `npx floatprompt section <name>` for a canonical section blueprint (`typography`, `spacing`, `layout`, `auto-layout`, `corners`, `fill`, `stroke`, `effects`, `transform`, `focal-point`, `motion`, `tokens`, `view`, `navigation`, `variants`, `content`). Follow the first-match-wins router in [../rules.md](../rules.md):
 
 | The person wants to adjust | Use `type` | Constraints and gotchas |
 |---|---|---|
-| A length, size, radius, opacity, duration, angle, or ratio | `slider` | Always set realistic `min`, `max`, `step`, and `unit`. Add `tokens` for CSS scale snapping, `sides` for padding/margin (2-4 sides) or corner radius (4 corners + optional `corner-shape` `Smoothing` 0-100%). |
-| A coupled 2D X/Y pair (gradient focal point, light position, offset) | `pad` | Value is `{ x, y }`. Set axis ranges with `{ min, max, step, unit, label }` or DialKit tuples `[value, min, max, step?]`. Hold `Shift` to lock an axis; double-click to reset. |
+| A length, size, radius, opacity, duration, angle, ratio, or font weight (`100`-`900` with named `snaps`) | `slider` | Set realistic `min`, `max`, `step`, and `unit`. Add `tokens` or `snaps` (`[{ value, name, css }]`) for named steps inside the bar (e.g. `Regular` 400, `Semibold` 600, `Bold` 700), `sides` for all-around padding/margin or corner radius + `Smoothing`, or `startIcon`/`endIcon` + `showValue: false` for visual scales. |
+| A coupled 2D X/Y spatial coordinate (focal point, light position, 2D tilt/rotate, pan) | `pad` | Value is `{ x, y }`. Set axis ranges with `{ min, max, step, unit, label }` or DialKit tuples `[value, min, max, step?]`. Use paired `slider`s (not `pad`) for independent `Column gap` / `Row gap`. |
 | A spring physics curve or cubic-bezier easing (Motion or CSS transitions) | `spring` | Unified Time (`visualDuration`, `bounce`), Physics (`stiffness`, `damping`, `mass`), and Cubic (`duration`, `curve: [x1, y1, x2, y2]`) curve editor (`type: "easing"` expands to Cubic mode). Outputs Motion-ready objects and binds CSS `linear(...)` / `cubic-bezier(...)` automatically. |
 | An exact discrete count or unbounded number (columns, z-index, repeat count) | `number` | Use when exact typing matters more than continuous scrubbing. |
 | An on/off boolean (badge visible, sticky header, wrap) | `switch` | Never a 2-option "On / Off" `tabs` or `choice`. |
-| Exactly 2 short text options (each `<= 9` chars, e.g. Cozy / Tight, Hug / Fill) | `tabs` | Keep each label `<= 9` characters so it fits a 68px tab button. Longer labels (`> 9` chars) must use `choice` (FloatPrompt also auto-stacks long text `tabs` vertically at runtime). Never 3+ text options side by side. |
-| 2 to 5 icon-only options (Align, Sides, Grid type) | `tabs` (with `icons`) | Every option must have an icon from `OPTION_ICONS` or safe inline `<svg>` (up to `ICON_TABS_MAX = 5`). |
-| 2 long options (`> 9` chars), 3 to 6 text options, or icon pickers (6+ icons) | `choice` | Vertical list. Supports `swatch`, `desc`, `end`, `thumb`, `icon`, and `disabled`. Wrap tall lists in a chevron well (`open: false`). Never `layout: "scroll"`. When every option has `icon` and no `desc`/`end`/`thumb`/`swatch`, renders an automatic icon-only tile grid with tooltips. |
-| 7+ plain text options, or font families | `select` | Native-style dropdown popup; supports option `groups` and `faces`. Never use `select` for icon pickers. |
-| Any color (`#hex`, `#RRGGBBAA`, `rgb`, `hsl`, `oklch`, CSS var) | `color` | Built-in color picker popover (WCAG AA/AAA contrast bar + curve + autocorrect, HSB/Hex/RGB/HSL/CSS inputs, Hue + Opacity sliders, eyedropper). Pass project color variables in `tokens` for swatches. |
+| Exactly 2 short text options (each `<= 9` chars, e.g. Cozy / Tight, Row / Column) | `tabs` | Keep each label `<= 9` characters so it fits a 68px tab button. Longer labels (`> 9` chars) must use `choice`. Never 3+ text options side by side. |
+| 2 to 5 icon-only options (Align, Case, Decoration, Style, Sizing, Viewport, Mode, Grid) | `tabs` (with `icons`) | Every option must have an icon from `OPTION_ICONS` or safe inline `<svg>` (up to `ICON_TABS_MAX = 5`). |
+| 2 long options (`> 9` chars), 3 to 6 text options, icon pickers (6+ icons), or thumbnail preset strips | `choice` | Vertical list. Supports `swatch`, `desc`, `end`, `thumb` (`layout: "strip"` for thumbnail previews), `icon` (automatic icon tile grid when every option has `icon` only), and `disabled`. Never `layout: "scroll"`. |
+| Font families, or 7+ plain text options when a `slider` (with `snaps`), `tabs`, or collapsed chevron well + `choice` will not fit | `select` | Native-style dropdown popup; supports option `groups` and `faces`. Avoid dropdowns whenever a slider with snaps or a collapsed chevron well + `choice` works instead. Never use `select` for icon pickers. |
+| Any single color (`#hex`, `#RRGGBBAA`, `rgb`, `hsl`, `oklch`, CSS var) | `color` | Built-in color picker popover (WCAG AA/AAA contrast bar + curve + autocorrect, HSB/Hex/RGB/HSL/CSS inputs, Hue + Opacity sliders, eyedropper). Pass project color variables in `tokens` for swatches. |
 | Linear or radial multi-stop gradient | `gradient` | Linear/Radial selector, flip & 90deg rotate, draggable color stops, per-stop percentage/color list. |
-| Multi-layer CSS `box-shadow` stack | `shadows` | Drop/Inner layers, `+` add, per-layer eye toggle, remove, paired X/Y offset fields, Blur and Spread sliders, and color picker. |
-| Uniform or per-side CSS border / stroke | `border` | Uniform (`mode: "all"`) or per-side Top/Right/Bottom/Left (`mode: "sides"`), Solid/Dashed/Dotted style, color picker. In `sides` mode, writes valid `border-width`, `border-style`, and `border-color` CSS longhands. |
+| CSS `box-shadow` stack (1+ drop/inner layers) | `shadows` | Always use `shadows` for CSS `box-shadow` (never a `switchgroup` with manual sliders). Drop/Inner layers, `+` add, per-layer eye toggle, remove, X/Y offset fields, Blur and Spread sliders, color picker. |
+| CSS `border` / stroke (uniform or per-side) | `border` | Always use `border` for CSS borders (never a `switchgroup` or separate Width/Style/Color rows). Uniform (`mode: "all"`) or per-side (`mode: "sides"`), Solid/Dashed/Dotted style, color picker. |
 | Strict pick from named CSS design tokens | `token` | Inline collapsible categorized CSS variable picker with swatches and resolved values; binds as `var(--name)` when wired to `target` + a standard CSS `property`. |
-| Short single-line copy (headline, CTA label, badge text) | `text` | Never use for colors, lengths, numbers, or booleans. |
+| Short single-line copy (headline, CTA label, badge text) | `text` | Put in `Content`, separate from `Typography` styling. Never use for colors, lengths, numbers, or booleans. |
 | Multi-line copy (subhead, paragraph, bio) | `textarea` | Stacks label above growing field (up to 5 lines). Set `full: true` only when it sits alone directly under its own heading. |
-| Image or visual preset list with file upload | `image` | Preset swatches plus built-in `+` file picker. |
+| Image or texture picker with built-in `+` file upload | `image` | Preset swatches plus built-in `+` file picker. |
 | Play, pause, and scrub a timeline or animation | `playback` | `subscribe()` fires live on every frame while playing. |
+| Open another view, screen, or exploration round | `action` (`layout: "navigation"`) | Optional `compact: true` and `thumb` (`url`, `{ color }`, or `{ src, crop: "auto" }`). Never use `choice` for navigation. |
 | Trigger a one-shot dev action (Replay entrance, Seed items) | `action` | Wire `onAction: async (id) => ...` in `floatPrompt()` options; returning a Promise shows a built-in spinner. |
-| Collapsible section of related rows (Content, Hover, Padding) | `group` | Max depth 2: top-level group -> chevron well -> rows. Never nest a well inside a well. |
-| Optional feature that can turn off completely (Glow, Hover lift) | `switchgroup` | Heading switch shows/hides child rows and stores a boolean at `values[id]`. Never use purely to collapse rows. |
+| Collapsible section of related rows (Content, Hover, Hero) | `group` | Max depth 2: top-level group -> chevron well -> rows. Never nest a well inside a well. |
+| Optional custom feature that turns off completely (Backdrop blur, Outer glow, Hover lift) | `switchgroup` | Heading switch shows/hides child rows and stores a boolean at `values[id]`. Never use purely to collapse rows, and never use for CSS `box-shadow` or `border`. |
 | Search/filter bar for huge panels (25+ controls) | `filter` | Omit below 25 controls: FloatPrompt puts Filter in `Settings -> Header -> Filter` and auto-enables it at 25+. |
 
 **When to use what:**
 - **Zero-config vs custom controls:** Use zero-config design tools + Target (on by default on local dev pages) for ad-hoc visual tweaking of existing DOM styles. Use custom `useFloatPrompt` / `floatPrompt()` for component props, layout variants, motion curves, or persistent token panels.
-- **`shadows` / `border` vs `switchgroup` + sliders:** Use `shadows` or `border` for real CSS `box-shadow` stacks or uniform/per-side borders. Use `switchgroup` + manual sliders when toggling a custom component feature with 2-3 bespoke knobs.
+- **`shadows` / `border` vs `switchgroup`:** Always use `shadows` (in `Effects`) for CSS `box-shadow` and `border` (in `Stroke`) for CSS `border`. Reserve `switchgroup` for custom toggleable features like `Backdrop blur`, `Outer glow`, or `Hover lift`.
 - **`token` vs `color`/`slider` + `tokens`:** Use `token` to constrain selection strictly to named CSS variables. Use `color` or `slider` with `tokens: { ... }` for free picking/scrubbing plus project token snapping.
+- **`action` (`navigation`) vs `choice` (`strip`) vs `image`:** Use `action` (`layout: "navigation"`) to open another screen/round, `choice` (`layout: "strip"`) to choose a visual preset by thumbnail, and `image` when the user needs built-in `+` file upload.
 
 **Rare/internal types (omit from normal panels unless explicitly requested):** `readonly`, `mixed`, `note`, `hint`, and `notice`. FloatPrompt warns on prose notes/hints and uneditable readouts during `npx floatprompt check`.
 
@@ -122,9 +124,10 @@ Every control accepts: `id` (implicit when using an object map), `label` (plain 
 }
 ```
 - **Constraint:** 3 to 6 text options, or 2 text options when either label exceeds 9 characters or carries rich parts (`desc`, `swatch`, `thumb`, `end`). Never 2 short plain labels (use `tabs`) and never 7+ plain text labels (use `select`). Never set `layout: "scroll"`.
+- **Independent collapsible well on the `108px` right spine:** Whenever a 3+ vertical `choice` list sits alongside sibling controls, wrap it in its own collapsible chevron well (`type: "group"`) and **always keep a short distinct 1-word `label`** on the `choice` (e.g. `Variant` well -> `label: "Layout"`, `Elevation` well -> `label: "Surface"`) so options align on the exact right-hand spine as `tabs`, `sliders`, and `switches`. Never make `choice` lists full-width (`name`-only).
+- **Clean, short option naming:** Use short, plain 1-to-2 word labels (`Standard`, `Save 25%`, `Inline`, `Stacked`) that fit cleanly on the right-hand spine. Never prefix options with letters, numbers, or colons (`A: ...`, `B: ...`, `1. ...`). Put short secondary qualifiers in `"end"` (right-aligned quiet note) or `"desc"` (second line) only when they fit without crowding.
 - **Icon pickers:** Always pass `icon` (a built-in name from `OPTION_ICONS` below or a safe inline `<svg>`) on every option instead of text-only names. When every option in a `choice` has `icon` and no `desc`/`end`/`thumb`/`swatch`, FloatPrompt automatically renders a compact icon-only tile grid with tooltips (ideal for 6+ icons or any icon picker).
 - Options support `swatch` (`"#F6F5F2"`), `desc` (second line), `end` (right-aligned quiet note), `thumb`, `icon`, and `disabled`.
-- To render full-width inside a chevron well without repeating the well heading in the label column, pass `controls` as an array and use `name` instead of `label`.
 
 ### `select`
 ```json
@@ -160,7 +163,7 @@ Every control accepts: `id` (implicit when using an object map), `label` (plain 
 ```json
 { "type": "textarea", "label": "Subhead", "value": "Write it once, find it anywhere.", "source": "src/hero.tsx:24" }
 ```
-- **Constraint:** Put copy fields in their own `Content` chevron well separate from visual typography controls. Only set `full: true` when the field sits alone directly under its own heading.
+- **Constraint:** Put copy fields in their own top-level `Content` group separate from `Typography` styling. Only set `full: true` when the field sits alone directly under its own heading.
 
 ### `image`
 ```json
@@ -202,7 +205,8 @@ Every control accepts: `id` (implicit when using an object map), `label` (plain 
   "source": "src/motion.ts:12"
 }
 ```
-- Supports Time mode (`visualDuration`, `bounce`), Physics mode (`stiffness`, `damping`, `mass`), and Cubic mode (`mode: "cubic"`, `duration`, `curve: [x1, y1, x2, y2]`; `{ "type": "easing", ... }` also expands to Cubic mode).
+- Supports Time mode (default: `visualDuration`, `bounce`), Physics mode (`mode: "physics"`, `stiffness`, `damping`, `mass`), and Cubic mode (`mode: "cubic"`, `duration`, `curve: [x1, y1, x2, y2]`; `{ "type": "easing", ... }` also expands to Cubic mode).
+- In `presets`, Time/Physics values use `{ "type": "spring", "visualDuration": 0.22, "bounce": 0.35 }` or `{ "type": "spring", "stiffness": 320, "damping": 24, "mass": 1 }`, and Cubic values use `{ "type": "cubic", "duration": 0.45, "curve": [0.22, 1, 0.36, 1] }`.
 - The Cubic editor groups the coordinates by control point. Each pair uses equal-width fields under the graph, with X1 and Y1 above the first pair and X2 and Y2 above the second.
 - Passes straight to Motion (`transition={values.spring}` or `springToMotion(values.spring)`), and writes CSS `linear(...)` or `cubic-bezier(...)` automatically when bound to `target` + `property` (or via `springToCss(values.spring)`).
 
@@ -244,7 +248,7 @@ Every control accepts: `id` (implicit when using an object map), `label` (plain 
   "source": "src/card.css:12"
 }
 ```
-- Switches between uniform all-sides (`mode: "all"`) and individual Top/Right/Bottom/Left widths (`mode: "sides"`) alongside Solid/Dashed/Dotted style and color picker.
+- Switches between uniform all-sides (`mode: "all"`, e.g. `"1px solid #FFFFFF24"`) and individual Top/Right/Bottom/Left widths (`mode: "sides"`, e.g. `"0px 0px 1px 0px dashed #FFC2DC"`) alongside Solid/Dashed/Dotted style and color picker.
 - When bound to `target` + `property: "border"`, `sides` mode writes valid `border-width`, `border-style`, and `border-color` CSS longhands automatically so per-side widths render cleanly in the browser.
 
 ### `token`
@@ -283,17 +287,18 @@ A group can delegate its heading’s undo button to the same `onAction` handler.
 ```json
 {
   "type": "switchgroup",
-  "label": "Shadow",
+  "label": "Backdrop blur",
   "value": true,
   "source": "src/card.css:15",
   "controls": {
-    "shadowY": { "type": "slider", "label": "Offset Y", "value": 8, "min": 0, "max": 32, "unit": "px", "target": ":root", "property": "--shadow-y", "source": "src/card.css:15" },
-    "shadowBlur": { "type": "slider", "label": "Blur", "value": 24, "min": 0, "max": 64, "unit": "px", "target": ":root", "property": "--shadow-blur", "source": "src/card.css:15" }
+    "blurAmount": { "type": "slider", "label": "Blur", "value": 16, "min": 0, "max": 48, "unit": "px", "target": ":root", "property": "--card-blur", "source": "src/card.css:15" },
+    "saturate": { "type": "slider", "label": "Saturate", "value": 140, "min": 50, "max": 200, "unit": "%", "target": ":root", "property": "--card-saturate", "source": "src/card.css:16" }
   }
 }
 ```
-- Drop the well name from child labels (`Offset Y`, not `Shadow offset Y`).
+- Drop the well name from child labels (`Blur`, not `Backdrop blur amount`).
 - Max depth is 2 (top group -> well -> rows). Never nest a well inside a well.
+- Use `shadows` for CSS `box-shadow` and `border` for CSS `border`; reserve `switchgroup` for custom toggleable features like `Backdrop blur`, `Outer glow`, or `Hover lift`.
 - **CSS binding caveat:** Toggling a `switchgroup` off hides its child rows and sets `panel.values.<switchgroupId>` to `false`, but does not automatically disable child `target` + `property` bindings. Read `panel.values.<switchgroupId>` in JS if toggling CSS on/off matters.
 
 ## 3. Built-in icon names (`OPTION_ICONS`)
@@ -306,7 +311,7 @@ Use only these built-in icon names in `tabs.icons` or `choice` option `icon` fie
 | Text decoration, case & style | `deco-none`, `deco-underline`, `deco-strike`, `case-none`, `case-upper`, `case-lower`, `case-title`, `style-normal`, `style-italic` |
 | Layout sizing | `sizing-fill`, `sizing-hug`, `sizing-fixed` |
 | Grids & guides | `grid-2x2`, `grid-3x3`, `columns-3`, `rows-3`, `layout-grid`, `grid-lines`, `hash`, `columns-open`, `dot-grid`, `frame-cross`, `cols-lines`, `rows-lines` |
-| Targeting, measure & tools | `square-dashed`, `ruler-dimension-line`, `scan`, `panel-top-bottom-dashed`, `crosshair`, `target`, `locate-fixed`, `focus`, `globe`, `pipette` |
+| Targeting, measure & tools | `square-dashed`, `ruler-dimension-line`, `scan`, `panel-top-bottom-dashed`, `crosshair`, `target`, `locate-fixed`, `focus`, `globe`, `pipette`, `layers`, `blend`, `droplet`, `lock`, `lock-open`, `sliders`, `square`, `scaling`, `rotate-cw`, `trash`, `timer` |
 | Appearance, devices & motion | `monitor`, `smartphone`, `sun`, `moon`, `clock`, `activity`, `spline`, `size-sm`, `size-md`, `size-lg` |
 
 ## 4. Versions and presets
@@ -427,6 +432,14 @@ A clean, schema-valid, zero-warning panel declaration (`header: true`, `pick: tr
   "pick": true,
   "groups": [
     {
+      "label": "Content",
+      "open": false,
+      "controls": {
+        "title": { "type": "text", "label": "Title", "value": "Notes that stay put", "source": "src/hero.tsx:22" },
+        "subhead": { "type": "textarea", "label": "Subhead", "value": "Write it once, find it anywhere.", "source": "src/hero.tsx:24" }
+      }
+    },
+    {
       "label": "Layout",
       "open": true,
       "controls": {
@@ -452,17 +465,6 @@ A clean, schema-valid, zero-warning panel declaration (`header: true`, `pick: tr
           "property": "max-width",
           "source": "src/pricing.css:6"
         },
-        "columns": {
-          "type": "number",
-          "label": "Columns",
-          "value": 3,
-          "min": 1,
-          "max": 4,
-          "step": 1,
-          "target": ".pricing-grid",
-          "property": "--cols",
-          "source": "src/pricing.css:10"
-        },
         "radius": {
           "type": "slider",
           "label": "Corner radius",
@@ -479,10 +481,9 @@ A clean, schema-valid, zero-warning panel declaration (`header: true`, `pick: tr
           "type": "group",
           "label": "Hero",
           "open": false,
-          "controls": [
-            {
-              "id": "heroLayout",
-              "name": "Hero layout",
+          "controls": {
+            "heroLayout": {
+              "label": "Layout",
               "type": "choice",
               "value": "split",
               "options": [
@@ -492,13 +493,13 @@ A clean, schema-valid, zero-warning panel declaration (`header: true`, `pick: tr
               ],
               "source": "src/hero.tsx:12"
             }
-          ]
+          }
         }
       }
     },
     {
       "label": "Spacing",
-      "open": true,
+      "open": false,
       "controls": {
         "cardPadding": {
           "type": "slider",
@@ -537,15 +538,6 @@ A clean, schema-valid, zero-warning panel declaration (`header: true`, `pick: tr
           "target": ".hero",
           "property": "text-align",
           "source": "src/hero.css:8"
-        },
-        "content": {
-          "type": "group",
-          "label": "Content",
-          "open": false,
-          "controls": {
-            "title": { "type": "text", "label": "Title", "value": "Notes that stay put", "source": "src/hero.tsx:22" },
-            "subhead": { "type": "textarea", "label": "Subhead", "value": "Write it once, find it anywhere.", "source": "src/hero.tsx:24" }
-          }
         }
       }
     },
@@ -572,26 +564,40 @@ A clean, schema-valid, zero-warning panel declaration (`header: true`, `pick: tr
       }
     },
     {
+      "label": "Stroke",
+      "open": false,
+      "controls": {
+        "cardBorder": {
+          "type": "border",
+          "label": "Border",
+          "value": "1px solid #FFFFFF24",
+          "mode": "all",
+          "target": ".card",
+          "property": "border",
+          "source": "src/card.css:20"
+        }
+      }
+    },
+    {
       "label": "Effects",
       "open": false,
       "controls": {
-        "shadow": {
-          "type": "switchgroup",
-          "label": "Shadow",
-          "value": true,
-          "source": "src/card.css:18",
-          "controls": {
-            "shadowY": { "type": "slider", "label": "Offset Y", "value": 8, "min": 0, "max": 32, "unit": "px", "target": ":root", "property": "--shadow-y", "source": "src/card.css:18" },
-            "shadowBlur": { "type": "slider", "label": "Blur", "value": 24, "min": 0, "max": 64, "unit": "px", "target": ":root", "property": "--shadow-blur", "source": "src/card.css:18" }
-          }
+        "cardShadows": {
+          "type": "shadows",
+          "label": "Shadows",
+          "value": "0px 2px 6px 0px #0000001A, 0px 12px 32px -4px #00000033",
+          "target": ".card",
+          "property": "box-shadow",
+          "source": "src/card.css:18"
         },
-        "border": {
+        "backdropBlur": {
           "type": "switchgroup",
-          "label": "Border",
+          "label": "Backdrop blur",
           "value": false,
-          "source": "src/card.css:20",
+          "source": "src/card.css:22",
           "controls": {
-            "borderWidth": { "type": "slider", "label": "Width", "value": 1, "min": 1, "max": 4, "unit": "px", "target": ".card", "property": "border-width", "source": "src/card.css:20" }
+            "blurAmount": { "type": "slider", "label": "Blur", "value": 16, "min": 0, "max": 48, "unit": "px", "target": ":root", "property": "--card-blur", "source": "src/card.css:22" },
+            "saturate": { "type": "slider", "label": "Saturate", "value": 140, "min": 50, "max": 200, "unit": "%", "target": ":root", "property": "--card-saturate", "source": "src/card.css:23" }
           }
         }
       }

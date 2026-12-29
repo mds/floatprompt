@@ -657,10 +657,10 @@ describe("parseRecords: multi-panel floatdata/1 wrapper", () => {
   })
 })
 
-describe("checkRules: unwrapped tall choice lists and heading-aware option counts", () => {
+describe("checkRules: unwrapped vertical choice lists, option naming, and heading-aware option counts", () => {
   const mk = (n: number) => Array.from({ length: n }, (_, i) => `Opt ${i + 1}`)
-  it("warns on 4-6 option choice at depth 1 with sibling controls", () => {
-    for (const n of [4, 6]) {
+  it("warns on any vertical choice list (3-6 options) at depth 1 with sibling controls", () => {
+    for (const n of [3, 4, 6]) {
       const ws = checkRules({
         panel: "P",
         groups: [{ label: "Scene", controls: { mode: { type: "choice", label: "Mode", value: "Opt 1", options: mk(n) }, dark: { type: "switch", label: "Dark", value: false } } }],
@@ -668,11 +668,7 @@ describe("checkRules: unwrapped tall choice lists and heading-aware option count
       expect(ws.some((w) => w.words.includes("collapsible chevron well"))).toBe(true)
     }
   })
-  it("does not warn on <=3 options, sole control in a group, or choice wrapped inside a nested well", () => {
-    const ok3 = checkRules({
-      panel: "P",
-      groups: [{ label: "Scene", controls: { mode: { type: "choice", label: "Mode", value: "Opt 1", options: mk(3) }, dark: { type: "switch", label: "Dark", value: false } } }],
-    })
+  it("does not warn on sole control in a group or right-spine choice wrapped inside a nested well", () => {
     const okSole = checkRules({
       panel: "P",
       groups: [{ label: "Scene", controls: { mode: { type: "choice", label: "Mode", value: "Opt 1", options: mk(5) } } }],
@@ -683,15 +679,35 @@ describe("checkRules: unwrapped tall choice lists and heading-aware option count
         {
           label: "Scene",
           controls: {
-            modeWell: { type: "group", label: "Mode", open: false, controls: [{ id: "mode", name: "Mode", type: "choice", value: "Opt 1", options: mk(5) }] },
+            modeWell: { type: "group", label: "Mode", open: false, controls: { mode: { type: "choice", label: "Style", value: "Opt 1", options: mk(5) } } },
             dark: { type: "switch", label: "Dark", value: false },
           },
         },
       ],
     })
-    expect(ok3).toEqual([])
     expect(okSole).toEqual([])
     expect(okWell).toEqual([])
+  })
+  it("warns on letter/number prefixes or colons in choice option labels while allowing right-spine name-only choice", () => {
+    const prefixed = checkRules({
+      panel: "P",
+      groups: [
+        {
+          label: "Plan View",
+          controls: {
+            variantWell: {
+              type: "group",
+              label: "Variant",
+              open: true,
+              controls: [{ id: "variant", name: "Variant", type: "choice", value: "a", options: [{ label: "A: $0/mo + $72/yr", value: "a" }, { label: "B: Save 25%", value: "b" }] }],
+            },
+          },
+        },
+      ],
+    })
+    const msg = prefixed.map((w) => w.words).join("\n")
+    expect(msg).toContain("Avoid letter/number prefixes and colons")
+    expect(msg).not.toContain("108px right spine")
   })
   it("filters { heading } entries consistently across tabs, 4-6 well, and 7+ select checks", () => {
     const withHeadings = checkRules({
@@ -1214,6 +1230,51 @@ describe("unified CLI init and build check", () => {
     runInit({ cwd: claudeImportDir, yes: true, noInstall: true, packageRoot: PACKAGE })
     expect(readFileSync(localSkillFile, "utf8")).toBe("local changes")
     expect(existsSync(join(claudeImportDir, ".agents/skills/floatprompt-ui/SKILL.md"))).toBe(true)
+  })
+
+  it("normalizes a sloppy declaration file in place with check --fix", () => {
+    const dir = mkdtempSync(join(tmpdir(), "fp-check-fix-"))
+    const file = join(dir, "panel.json")
+    writeFileSync(
+      file,
+      JSON.stringify({
+        panel: "Card",
+        header: true,
+        pick: true,
+        foot: { count: 0 },
+        controls: {
+          accent: { type: "text", label: "Accent", value: "#3D5AFE" },
+          showBadge: { type: "tabs", label: "Badge", value: "On", options: ["On", "Off"] },
+          weight: { type: "slider", label: "Weight", value: 600, min: 100, max: 900, step: 100, property: "font-weight" },
+          variant: {
+            type: "choice",
+            label: "Variant",
+            value: "a",
+            options: [
+              { label: "A: Classic", value: "a" },
+              { label: "B: Minimal", value: "b" },
+              { label: "C: Editorial", value: "c" },
+            ],
+          },
+        },
+      }),
+    )
+    const fixed = runUnifiedCli(["check", file, "--fix"], dir)
+    expect(fixed.code).toBe(0)
+    expect(fixed.out).toContain("Normalized")
+    expect(fixed.out).toContain("is a valid FloatPrompt declaration.")
+    expect(fixed.out).not.toContain("design rule")
+
+    const disk = JSON.parse(readFileSync(file, "utf8")) as {
+      controls?: unknown
+      groups?: Array<{ label: string; controls: Record<string, Record<string, unknown>> }>
+    }
+    expect(disk.controls).toBeUndefined()
+    expect(disk.groups?.[0]?.label).toBe("Card")
+    expect(disk.groups?.[0]?.controls.accent?.type).toBe("color")
+    expect(disk.groups?.[0]?.controls.showBadge).toMatchObject({ type: "switch", value: true })
+    expect(Array.isArray(disk.groups?.[0]?.controls.weight?.snaps)).toBe(true)
+    expect(disk.groups?.[0]?.controls.variantWell).toMatchObject({ type: "group", label: "Variant", open: true })
   })
 })
 

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import { checkRules } from "../src/panel/cli.ts"
 import schema from "../src/panel/declaration.schema.json" with { type: "json" }
+import { COMPONENT_PATTERNS, KNOWN_OPTION_ICONS, SECTION_ARCHETYPES } from "../src/panel/patterns.ts"
 import * as primitives from "../src/panel/primitives/index.ts"
 import { OPTION_ICONS } from "../src/panel/render/icons.ts"
 import { expandShortForms } from "../src/panel/render/model.ts"
@@ -179,5 +180,25 @@ describe("Consumer skill and schema parity", () => {
       for (const v of Object.values(obj)) walk(v)
     }
     for (const block of blocks) walk(JSON.parse(block))
+  })
+
+  it("keeps rules.md and COMPONENT_PATTERNS in lockstep with every canonical section and authored control type", () => {
+    const rules = readFileSync(resolve(skillDir, "rules.md"), "utf8")
+    for (const section of SECTION_ARCHETYPES) {
+      expect(rules, `rules.md is missing canonical section "${section.id}"`).toContain(`\`${section.id}\``)
+    }
+    const patternTypes = new Set(COMPONENT_PATTERNS.map((p) => p.controlType))
+    const authoredTypes = [
+      "slider", "number", "switch", "tabs", "choice", "select", "color", "text", "textarea",
+      "image", "playback", "pad", "spring", "gradient", "shadows", "border", "token", "switchgroup", "action",
+    ]
+    for (const type of authoredTypes) {
+      expect(patternTypes.has(type), `COMPONENT_PATTERNS is missing control type "${type}"`).toBe(true)
+    }
+    for (const rel of CONSUMER_FILES) {
+      const md = readFileSync(resolve(skillDir, rel), "utf8")
+      expect(md, `skills/floatprompt-ui/${rel} must not mention Figma`).not.toMatch(/\bfigma\b/i)
+    }
+    expect([...KNOWN_OPTION_ICONS].sort()).toEqual(Object.keys(OPTION_ICONS).sort())
   })
 })

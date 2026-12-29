@@ -228,6 +228,22 @@ describe("icon-only choice tile grid", () => {
     expect(markup).not.toContain('data-layout="icons"')
     expect(markup).not.toContain("floatprompt-icontile")
   })
+
+  it("keeps name-only vertical choice aligned on the right control spine without data-full", () => {
+    const markup = control(
+      {
+        type: "choice",
+        id: "variant",
+        name: "Variant",
+        value: "a",
+        options: ["Classic", "Minimal", "Editorial"],
+      },
+      { depth: 2, problem: () => undefined },
+    )
+    expect(markup).not.toContain("data-full")
+    expect(markup).toContain('<span class="floatprompt-label" aria-hidden="true"></span>')
+    expect(markup).toContain('data-id="variant"')
+  })
 })
 
 describe("border longhands and SSR safety", () => {

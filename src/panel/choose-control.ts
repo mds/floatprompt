@@ -9,6 +9,7 @@ import type {
   NumberControl,
   OptionWords,
   SliderControl,
+  Snap,
   SwitchControl,
 } from "./types.ts"
 
@@ -44,8 +45,10 @@ export const TABS_MAX_LABEL_CHARS = 9
 export const TABS_FULL_MAX_LABEL_CHARS = 15
 /** Options that are icons sit side by side as icon tabs up to this many; more stack as a list with their icons. */
 export const ICON_TABS_MAX = 5
-/** More options than this are a long list: a dropdown for plain words, compact rows for options with pictures. */
-export const CHOICE_MAX_OPTIONS = 12
+/** More plain options than this become a dropdown (`select`); rich options stay a vertical `choice` list. */
+export const CHOICE_MAX_OPTIONS = 6
+/** Rich choices with pictures/swatches/notes longer than this use compact capped rows. */
+export const RICH_CHOICE_COMPACT_AFTER = 12
 /** How many compact rows a long list shows before it scrolls inside. */
 export const COMPACT_CAP = 6.5
 /** Free text longer than this, or with a line break, gets several lines. */
@@ -70,8 +73,21 @@ export const FONT_SIZE = {
   step: { px: 1, rem: 0.0625, em: 0.0625 } as Record<string, number>,
 }
 
-/** Font weight: 100 to 900, step 100. */
+/** Font weight: 100 to 900, step 100, with named weight snaps displayed inside the slider bar. */
 export const FONT_WEIGHT = { min: 100, max: 900, step: 100, keywords: { normal: 400, bold: 700 } as Record<string, number> }
+
+/** Named CSS font-weight steps shown inside a weight slider as the user scrubs from 100 to 900. */
+export const FONT_WEIGHT_SNAPS: Snap[] = [
+  { value: 100, name: "Thin", css: "100" },
+  { value: 200, name: "Extra Light", css: "200" },
+  { value: 300, name: "Light", css: "300" },
+  { value: 400, name: "Regular", css: "400" },
+  { value: 500, name: "Medium", css: "500" },
+  { value: 600, name: "Semibold", css: "600" },
+  { value: 700, name: "Bold", css: "700" },
+  { value: 800, name: "Extra Bold", css: "800" },
+  { value: 900, name: "Black", css: "900" },
+]
 
 /** Line height, unitless: 0.8 to 2, step 0.01. */
 export const LINE_HEIGHT = { min: 0.8, max: 2, step: 0.01 }
@@ -189,11 +205,18 @@ const NAMED_COLORS = new Set(
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
 const COLOR_FUNCTION = /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(.*\)$/is
 const COLOR_EXPRESSION = /^(?:color-mix|light-dark)\(.*\)$/is
+const GRADIENT_FUNCTION = /^(?:linear|radial)-gradient\(.*\)$/is
+const CUBIC_BEZIER_FUNCTION = /^cubic-bezier\(\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*,\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*,\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*,\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*\)$/i
 const CSS_VAR = /^var\(\s*--[\w-]+\s*(?:,.*)?\)$/s
+const CSS_TOKEN_NAME = /^--[A-Za-z0-9_-]+$/
 const DIMENSION = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)$/i
 const EASING_FUNCTION = /^(?:cubic-bezier|steps|linear)\(.*\)$/is
 const IMAGE_URL = /^url\(\s*(['"]?)(.*?)\1\s*\)$/is
 const IMAGE_FILE = /\.(?:png|jpe?g|gif|webp|avif|svg)(?:[?#].*)?$/i
+const BORDER_STYLE_WORD = /\b(?:solid|dashed|dotted)\b/i
+const BORDER_SHORTHAND = /^(?:(?:\d+\.?\d*(?:px|rem|em)?)\s+){1,4}(?:solid|dashed|dotted)\b/i
+const BORDER_MULTI_WIDTH = /^(?:\d+\.?\d*(?:px|rem|em)?\s+){2,4}(?:solid|dashed|dotted)\b/i
+const SHADOW_SHORTHAND = /^(?:inset\s+)?[+-]?\d+\.?\d*(?:px|rem|em)?\s+[+-]?\d+\.?\d*(?:px|rem|em)?(?:\s+[+-]?\d+\.?\d*(?:px|rem|em)?){0,2}\s+(?:#[0-9a-f]{3,8}|rgba?\(|hsla?\(|oklch\()/i
 
 const COLOR_PROPERTY = /(?:^|-)color$|^(?:fill|stroke|background)$/i
 const LENGTH_PROPERTY = new RegExp(
@@ -275,14 +298,29 @@ function choose(value: unknown, hints: ChooseControlHints): Control {
 
   if (typeof value === "string") {
     const text = value.trim()
+    if (GRADIENT_FUNCTION.test(text)) return { type: "gradient", value: text }
+    if ((property === "box-shadow" && text && text.toLowerCase() !== "none") || (!property && SHADOW_SHORTHAND.test(text))) {
+      return { type: "shadows", value: text }
+    }
+    const isBorderProp = property === "border" || /^border-(?:top|right|bottom|left)$/.test(property ?? "")
+    if ((isBorderProp && text && text.toLowerCase() !== "none" && BORDER_STYLE_WORD.test(text)) || (!property && BORDER_SHORTHAND.test(text))) {
+      const mode = BORDER_MULTI_WIDTH.test(text) ? "sides" : "all"
+      return { type: "border", value: text, mode }
+    }
     const color = colorFrom(text, property)
     if (color) return color
     if (property && COLOR_PROPERTY.test(property)) return { type: "color", value: text }
   }
 
-  // A timing function is a choice of the project's easings (the options, when given), then the named ones.
+  // A timing function: bare cubic-bezier(...) maps to the interactive cubic spring editor; named easings or project
+  // easing lists stay a choice.
   if (typeof value === "string") {
     const text = value.trim()
+    const bezier = !hints.options?.length ? CUBIC_BEZIER_FUNCTION.exec(text) : null
+    if (bezier) {
+      const curve: [number, number, number, number] = [Number(bezier[1]), Number(bezier[2]), Number(bezier[3]), Number(bezier[4])]
+      if (curve.every(Number.isFinite)) return { type: "spring", mode: "cubic", duration: 0.3, curve }
+    }
     const byProperty = property !== undefined && EASING_PROPERTY.test(property)
     if (byProperty || (!hints.options?.length && isEasing(text))) return easing(text, hints.options)
   }
@@ -350,6 +388,42 @@ function fromObject(object: Record<string, unknown>, hints: ChooseControlHints):
     throw new ChooseControlError(`FloatPrompt has no control of type ${object.type}.`)
   }
   const keys = Object.keys(object)
+  // Plain spring shorthand objects without an explicit `type` map directly to the unified `spring` editor.
+  if (
+    keys.every((k) => k === "visualDuration" || k === "bounce") &&
+    typeof object.visualDuration === "number" &&
+    Number.isFinite(object.visualDuration) &&
+    object.visualDuration > 0 &&
+    typeof object.bounce === "number" &&
+    Number.isFinite(object.bounce)
+  ) {
+    return { type: "spring", visualDuration: object.visualDuration, bounce: Math.min(0.95, Math.max(-0.95, object.bounce)) }
+  }
+  if (
+    keys.every((k) => k === "stiffness" || k === "damping" || k === "mass") &&
+    typeof object.stiffness === "number" &&
+    Number.isFinite(object.stiffness) &&
+    typeof object.damping === "number" &&
+    Number.isFinite(object.damping)
+  ) {
+    const mass = typeof object.mass === "number" && Number.isFinite(object.mass) ? object.mass : 1
+    return { type: "spring", mode: "physics", stiffness: object.stiffness, damping: object.damping, mass }
+  }
+  if (
+    keys.every((k) => k === "duration" || k === "curve") &&
+    typeof object.duration === "number" &&
+    Number.isFinite(object.duration) &&
+    Array.isArray(object.curve) &&
+    object.curve.length === 4 &&
+    object.curve.every((n) => typeof n === "number" && Number.isFinite(n))
+  ) {
+    return {
+      type: "spring",
+      mode: "cubic",
+      duration: object.duration,
+      curve: object.curve as [number, number, number, number],
+    }
+  }
   if (
     keys.length === 2 &&
     typeof object.x === "number" &&
@@ -423,7 +497,7 @@ function fromNumber(value: number, unit: string, property: string | undefined): 
   const u = unit.toLowerCase()
 
   if (property === "font-size") return fontSize(value, u || FONT_SIZE.defaultUnit)
-  if (property === "font-weight") return slider(value, FONT_WEIGHT.min, FONT_WEIGHT.max, FONT_WEIGHT.step, "")
+  if (property === "font-weight") return { ...slider(value, FONT_WEIGHT.min, FONT_WEIGHT.max, FONT_WEIGHT.step, ""), snaps: FONT_WEIGHT_SNAPS }
   if (property === "line-height" && !u) return slider(value, LINE_HEIGHT.min, LINE_HEIGHT.max, LINE_HEIGHT.step, "")
   if (property === "letter-spacing") return letterSpacing(value, u)
   if (property !== undefined && OPACITY_PROPERTY.test(property)) {
@@ -621,6 +695,18 @@ function fromOptions(value: unknown, options: NonNullable<ChooseControlHints["op
     throw new ChooseControlError(`A value of type ${typeof value} can't be one of these options. Ask the person.`)
   }
   if (property === "font-family") return fontFamily(current, options)
+  // Strict selection from bare CSS custom property names (`--space-4`, `--accent`) uses the inline `token` picker.
+  if (CSS_TOKEN_NAME.test(current) && labels.every((l) => CSS_TOKEN_NAME.test(l)) && labels.includes(current)) {
+    return {
+      type: "token",
+      value: current,
+      tokens: objects.map((o) => ({
+        name: valueOf(o),
+        value: o.desc ?? o.end ?? valueOf(o),
+        ...(o.swatch ? { swatch: o.swatch } : {}),
+      })),
+    }
+  }
   return listFrom(current, objects)
 }
 
@@ -664,9 +750,12 @@ function listFrom(value: string, options: ChoiceOptionObject[]): Control {
   if (options.length === TABS_OPTION_COUNT && !anyRich && !allIcons && options.every((o) => o.label.length <= TABS_MAX_LABEL_CHARS)) {
     return { type: "tabs", options: words, value }
   }
-  // Many plain options are a dropdown; many with pictures or notes are compact rows that scroll past their cap.
-  if (options.length > CHOICE_MAX_OPTIONS) {
-    if (!anyRich && !options.some((o) => o.icon)) return { type: "select", options: words, value }
+  // More than CHOICE_MAX_OPTIONS (6) plain options become a select dropdown.
+  if (options.length > CHOICE_MAX_OPTIONS && !anyRich && !options.some((o) => o.icon)) {
+    return { type: "select", options: words, value }
+  }
+  // Long rich lists (> CHOICE_MAX_OPTIONS with pictures/swatches/notes) use compact capped rows; icon-only grids stay unconstrained.
+  if (options.length > CHOICE_MAX_OPTIONS && anyRich) {
     return { type: "choice", layout: "compact", cap: COMPACT_CAP, options: options.map(plainOption), value }
   }
   // Three or more, or two with pictures or notes: a vertical list.

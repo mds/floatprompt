@@ -1294,7 +1294,7 @@
       ]
     },
     "pad": {
-      "description": "Draws a 2D draggable grid pad for coupled { x, y } numeric values (e.g. position, shadow offset, duration/bounce), with Shift axis-lock, double-click reset, and X/Y readouts.",
+      "description": "Draws a 2D draggable grid pad for coupled { x, y } spatial values (e.g. focal point, 2D tilt/rotate, light position, pan), with Shift axis-lock, double-click reset, and X/Y readouts.",
       "type": "object",
       "properties": {
         "value": {
@@ -1521,7 +1521,7 @@
       "unevaluatedProperties": false
     },
     "switchgroup": {
-      "description": "Draws a well with its switch (ui-switch) in the heading, for a group that's on or off, like a shadow that can be turned off. Off hides its rows and keeps their values.",
+      "description": "Draws a well with its switch (ui-switch) in the heading, for an optional custom feature that turns completely off (e.g. backdrop blur, outer glow, hover lift). Off hides its rows and keeps their values.",
       "type": "object",
       "properties": {
         "value": {

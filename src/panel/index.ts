@@ -43,7 +43,7 @@ import type { Corner } from "./parts/move.ts"
 import { notice } from "./render/controls.ts"
 import { fragment } from "./render/html.ts"
 import { adoptStyles } from "./styles/adopt.ts"
-import { healDeclaration } from "./heal.ts"
+import { healDeclaration, normalizeDeclaration } from "./heal.ts"
 import { checkDeclaration } from "./validate.ts"
 import { declareFrom, selectorFor } from "./declare-from.ts"
 import { mountSharedPanel, type SharedBackingController } from "./host.ts"
@@ -102,7 +102,7 @@ export type {
 } from "./floatprompt.ts"
 export { countWords, setAsDefaultWords, STATUS_WORDS } from "./render/header.ts"
 export { checkDeclaration, explainProblems } from "./validate.ts"
-export { healDeclaration } from "./heal.ts"
+export { healDeclaration, normalizeDeclaration } from "./heal.ts"
 export type { HealResult } from "./heal.ts"
 export { expandShortForms } from "./render/model.ts"
 export { sizer, defineSizer, SIZER_TAG } from "./parts/sizer.ts"
@@ -277,9 +277,10 @@ export function floatPrompt(name: string, declaration: Declaration | Record<stri
   const rawProblems = [...expandProblems, ...checkDeclaration(expanded)]
   if (rawProblems.length && options.strict) throw new FloatPromptError(rawProblems)
 
-  // Runtime auto-healing: fix common authoring slips (3+ text tabs -> choice, missing slider bounds,
-  // `default` -> `value`, unknown keys) and isolate any remaining broken control into a single-row notice instead of
-  // refusing to draw the entire panel. `strict: true` and `checkDeclaration()` remain strict.
+  // Runtime auto-healing + deterministic normalization: fix common authoring slips (3+ text tabs -> choice,
+  // missing slider bounds, `default` -> `value`, unknown keys), auto-upgrade sloppy control types, and auto-fold
+  // bare 3+ vertical choice lists into collapsible chevron wells on the right spine. `strict: true` and
+  // `checkDeclaration()` remain strict.
   let ready = expanded
   let problems = rawProblems
   if (rawProblems.length) {
@@ -289,6 +290,9 @@ export function floatPrompt(name: string, declaration: Declaration | Record<stri
     if (healed.heals.length) {
       console.warn(`FloatPrompt "${name}" auto-healed ${healed.heals.length} declaration issue${healed.heals.length === 1 ? "" : "s"}:\n${healed.heals.join("\n")}`)
     }
+  }
+  if (!options.strict && problems.length === 0) {
+    ready = normalizeDeclaration(ready).declaration
   }
 
   if (!options.root && typeof document === "undefined") {
