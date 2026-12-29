@@ -327,7 +327,12 @@ export function checkRules(declaration: unknown): RuleWarning[] {
         continue
       }
 
-      if (type === "note" || type === "hint" || type === "notice" || node.note !== undefined || node.hint !== undefined) {
+      const isRecoveryNotice =
+        type === "notice" &&
+        typeof node.text === "string" &&
+        node.text.startsWith('Skipped "') &&
+        typeof node.detail === "string"
+      if (!isRecoveryNotice && (type === "note" || type === "hint" || type === "notice" || node.note !== undefined || node.hint !== undefined)) {
         warn(path, "Omit prose notes and hints from normal panels unless explicitly requested (FloatPrompt rules.md).")
       }
       if (type === "readonly" || node.readonly === true || node.follows !== undefined || node.expr !== undefined) {
@@ -386,10 +391,15 @@ export function checkRules(declaration: unknown): RuleWarning[] {
 
       if (type === "text" && typeof node.value === "string") {
         const v = node.value.trim()
+        const prop = typeof node.property === "string" ? node.property.trim().toLowerCase() : ""
         if (/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v) || /^(?:rgba?|hsla?|oklch)\(/i.test(v)) {
           warn(path, 'Never use type: "text" for a color value; use type: "color".')
         } else if (/^(?:linear|radial)-gradient\(/i.test(v)) {
           warn(path, 'Never use type: "text" for a gradient; use type: "gradient".')
+        } else if (v && v.toLowerCase() !== "none" && (prop === "box-shadow" || (() => { try { return chooseControl(v).type === "shadows" } catch { return false } })())) {
+          warn(path, 'Never use type: "text" for a box-shadow; use type: "shadows".')
+        } else if (v && v.toLowerCase() !== "none" && (prop === "border" || /^(?:\d+(?:\.\d+)?px\s+){1,4}(?:solid|dashed|dotted)\s+\S/i.test(v))) {
+          warn(path, 'Never use type: "text" for a border; use type: "border".')
         } else if (/^-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em|deg|ms|s|%)$/i.test(v)) {
           warn(path, 'Never use type: "text" for a length or numeric value; use type: "slider" or "number".')
         }
@@ -407,6 +417,12 @@ export function checkRules(declaration: unknown): RuleWarning[] {
       if (type === "slider") {
         checkIconName(node.startIcon)
         checkIconName(node.endIcon)
+        const isFontWeight =
+          (typeof node.property === "string" && node.property.trim().toLowerCase() === "font-weight") ||
+          (typeof node.label === "string" && /^(?:font\s+)?weight$/i.test(node.label.trim()) && node.min === 100 && node.max === 900)
+        if (isFontWeight && !Array.isArray(node.snaps)) {
+          warn(path, "Attach named weight snaps (Thin..Black) to 100-900 font-weight sliders so users see named weights in the bar.")
+        }
       }
 
       leafControls++

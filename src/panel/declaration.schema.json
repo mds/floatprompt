@@ -53,7 +53,7 @@
       }
     },
     "modes": {
-      "description": "The panel's modes, each a CSS media query, like desktop and phone. Each mode keeps its own values. Two modes draw as two tabs; three or more as a vertical choice list.",
+      "description": "The panel's responsive modes, each mapped to a CSS media query (e.g. Desktop and Mobile). FloatPrompt matches the active query via matchMedia and scopes stored values and FloatData per mode.",
       "type": "object",
       "additionalProperties": {
         "type": "string",

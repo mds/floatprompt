@@ -1292,5 +1292,26 @@ describe("unified CLI init and build check", () => {
     })
     expect(warns).toEqual([])
   })
+
+  it("warns on text shadow/border and raw font-weight sliders while not flagging auto-isolated recovery notices", () => {
+    const warns = checkRules({
+      groups: [
+        {
+          label: "Card",
+          controls: {
+            sh: { type: "text", label: "Shadow", value: "0px 4px 16px 0px #00000022", property: "box-shadow" },
+            bd: { type: "text", label: "Border", value: "1px solid #333333", property: "border" },
+            wt: { type: "slider", label: "Weight", value: 600, min: 100, max: 900, step: 100, property: "font-weight" },
+            iso: { type: "notice", text: 'Skipped "Alien"', detail: "type: must be equal to one of the allowed values" },
+          },
+        },
+      ],
+    })
+    const joined = warns.map((w) => w.words).join("\n")
+    expect(joined).toContain('use type: "shadows"')
+    expect(joined).toContain('use type: "border"')
+    expect(joined).toContain("named weight snaps")
+    expect(joined).not.toContain("Omit prose notes")
+  })
 })
 
