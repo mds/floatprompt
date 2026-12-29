@@ -117,7 +117,8 @@
 [data-floatprompt]:not(:has(.floatprompt-band[data-filter-band]:not([hidden]))) .floatprompt-scroller .floatprompt-band:is([data-kind="group"], [data-kind="comments"]) > .floatprompt-headrow {
   top: calc(var(--fp-live-pin-top, 0px) + var(--fp-line-space));
 }
-[data-floatprompt]:not(:has(.floatprompt-band[data-filter-band]:not([hidden]))) .floatprompt-scroller .floatprompt-band:is([data-kind="group"], [data-kind="comments"]) > .floatprompt-headrow[data-pinned]::before {
+[data-floatprompt]:not(:has(.floatprompt-band[data-filter-band]:not([hidden]))) .floatprompt-scroller .floatprompt-band[data-line="hidden"]:is([data-kind="group"], [data-kind="comments"]) > .floatprompt-headrow::before,
+[data-floatprompt]:not(:has(.floatprompt-band[data-filter-band]:not([hidden]))) .floatprompt-scroller .floatprompt-band:is([data-kind="group"], [data-kind="comments"]) > .floatprompt-headrow:is([data-pinned], [data-stuck])::before {
   top: calc(-1 * var(--fp-line-space) - 2 * var(--fp-line-width));
 }
 [data-floatprompt] .floatprompt-band[data-end="open"] { padding-bottom: var(--fp-line-above); }

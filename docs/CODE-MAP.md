@@ -110,7 +110,7 @@ Total indexed source files: **105**
 | `src/panel/render/launcher.ts` | 285 | The floating launcher: hosts a panel with a header as FloatPrompt's corner ghost using UI SDK's popover: floatprompt-move... |
 | `src/panel/render/model.ts` | 215 | The declaration, made ready to draw: short forms expanded, every value control given its id and label, and the panel's sections listed in the... |
 | `src/panel/render/pad.ts` | 213 | Interactive 2D Slider Pad wiring. |
-| `src/panel/render/panel.ts` | 2081 | renderPanel: a declaration goes in, UI SDK parts come out, and every value goes into one store. State moves one way: a UI SDK change event carries... |
+| `src/panel/render/panel.ts` | 2085 | renderPanel: a declaration goes in, UI SDK parts come out, and every value goes into one store. State moves one way: a UI SDK change event carries... |
 | `src/panel/render/registry.ts` | 614 | Control Registry: one descriptor per value control type holding its FloatValue type, storage validity check (`fits`), read fallback, DOM event... |
 | `src/panel/render/rich-controls.ts` | 1227 | Four rich design-tool controls composed 100% from FloatPrompt UI SDK parts (floatprompt-*): 1. Figma-style Gradient editor (Linear / Radial... |
 | `src/panel/render/room.ts` | 28 | Expands a slider's range dynamically when a value is set past its bounds (via spacing grip, typed number, or undo). UI SDK's slider clamps to its... |

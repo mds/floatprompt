@@ -450,6 +450,7 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
     const tol = Math.max(0.75, k)
     const top = vr.top
     let pinned: HTMLElement | undefined
+    const stuck = new Set<HTMLElement>()
     let bottom = -Infinity
     if (viewport.scrollTop > 0.5) {
       pinned =
@@ -463,6 +464,7 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
         const line = top + (parseFloat(getComputedStyle(row).top) || 0) * k
         const start = row.parentElement?.getBoundingClientRect().top ?? r.top
         if (Math.abs(r.top - line) < tol && start < r.top - 0.5) {
+          stuck.add(row)
           pinned = row
           bottom = r.bottom
         }
@@ -470,6 +472,8 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
     }
     for (const el of surface.querySelectorAll<HTMLElement>("[data-pinned]")) if (el !== pinned) el.removeAttribute("data-pinned")
     pinned?.setAttribute("data-pinned", "")
+    for (const el of surface.querySelectorAll<HTMLElement>("[data-stuck]")) if (!stuck.has(el)) el.removeAttribute("data-stuck")
+    for (const el of stuck) el.setAttribute("data-stuck", "")
     const foot = surface.querySelector<HTMLElement>(':scope > [data-kind="foot"]')
     foot?.toggleAttribute("data-covering", viewport.scrollTop + viewport.clientHeight < viewport.scrollHeight - 0.5)
   }

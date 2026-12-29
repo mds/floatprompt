@@ -1346,3 +1346,83 @@ test("Compare eye beside section and footer resets hides changes on page and sub
     await browser?.close()
   }
 })
+
+test("Sticky group header keeps its backdrop sealed above nested sticky wells while scrolling", async () => {
+  let browser: Browser | undefined
+  try {
+    browser = await chromium.launch({ headless: true })
+    const page = await browser.newPage({ viewport: { width: 900, height: 700 } })
+    await page.goto(`file://${at("page.html")}`)
+    const res = await page.evaluate(async () => {
+      const w = window as unknown as { FloatPrompt: { floatPrompt: (n: string, d: unknown, o: unknown) => unknown } }
+      w.FloatPrompt.floatPrompt(
+        "sticky-bleed-test",
+        {
+          panel: "Settings",
+          header: true,
+          pick: true,
+          foot: { count: 0 },
+          groups: [
+            {
+              label: "Plan View",
+              open: true,
+              controls: {
+                sidebarGroup: {
+                  type: "group",
+                  label: "Sidebar",
+                  open: true,
+                  controls: [
+                    {
+                      id: "sidebar",
+                      name: "Sidebar",
+                      type: "choice",
+                      value: "a",
+                      options: ["Grouped + Calm", "Grouped + Color", "Current Flat", "Minimal", "Compact"],
+                    },
+                  ],
+                },
+                footerGroup: {
+                  type: "group",
+                  label: "Footer",
+                  open: true,
+                  controls: {
+                    a: { type: "switch", label: "One", value: true },
+                    b: { type: "switch", label: "Two", value: false },
+                    c: { type: "switch", label: "Three", value: true },
+                    d: { type: "switch", label: "Four", value: false },
+                  },
+                },
+              },
+            },
+          ],
+        },
+        { always: true, theme: "dark" },
+      )
+      const root = document.querySelector("[data-floatprompt]") as HTMLElement
+      const launcher = root.closest('[data-floatprompt="launcher"]') as HTMLElement
+      const vp = root.querySelector(".floatprompt-viewport") as HTMLElement
+      launcher.style.setProperty("--fp-live-height", "220px")
+      vp.scrollTop = 64
+      vp.dispatchEvent(new Event("scroll"))
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      const header = root.querySelector('[data-kind="header"]')!.getBoundingClientRect()
+      const groupHead = root.querySelector('[data-kind="group"]:not([hidden]) > .floatprompt-headrow') as HTMLElement
+      const wellHead = root.querySelector('[data-kind="group"]:not([hidden]) .floatprompt-well > .floatprompt-headrow') as HTMLElement
+      const groupR = groupHead.getBoundingClientRect()
+      const beforeTop = parseFloat(getComputedStyle(groupHead, "::before").top) || 0
+      return {
+        groupStuck: groupHead.hasAttribute("data-stuck"),
+        wellPinned: wellHead.hasAttribute("data-pinned"),
+        gap: Math.round((groupR.top - header.bottom) * 10) / 10,
+        beforeTop,
+        sealedTop: Math.round((groupR.top + beforeTop) * 10) / 10,
+        headerBottom: Math.round(header.bottom * 10) / 10,
+      }
+    })
+    expect(res.groupStuck).toBe(true)
+    expect(res.wellPinned).toBe(true)
+    expect(res.sealedTop).toBeLessThanOrEqual(res.headerBottom)
+  } finally {
+    await browser?.close()
+  }
+})
