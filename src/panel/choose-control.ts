@@ -73,8 +73,8 @@ export const FONT_SIZE = {
   step: { px: 1, rem: 0.0625, em: 0.0625 } as Record<string, number>,
 }
 
-/** Font weight: 100 to 900, step 100, with named weight snaps displayed inside the slider bar. */
-export const FONT_WEIGHT = { min: 100, max: 900, step: 100, keywords: { normal: 400, bold: 700 } as Record<string, number> }
+/** Font weight: 100 to 900 (step 100 for static weights, step 10 for variable-weight fonts), with named weight snaps. */
+export const FONT_WEIGHT = { min: 100, max: 900, step: 100, variableStep: 10, keywords: { normal: 400, bold: 700 } as Record<string, number> }
 
 /** Named CSS font-weight steps shown inside a weight slider as the user scrubs from 100 to 900. */
 export const FONT_WEIGHT_SNAPS: Snap[] = [
@@ -497,7 +497,10 @@ function fromNumber(value: number, unit: string, property: string | undefined): 
   const u = unit.toLowerCase()
 
   if (property === "font-size") return fontSize(value, u || FONT_SIZE.defaultUnit)
-  if (property === "font-weight") return { ...slider(value, FONT_WEIGHT.min, FONT_WEIGHT.max, FONT_WEIGHT.step, ""), snaps: FONT_WEIGHT_SNAPS }
+  if (property === "font-weight") {
+    const step = value % 100 !== 0 ? FONT_WEIGHT.variableStep : FONT_WEIGHT.step
+    return { ...slider(value, FONT_WEIGHT.min, FONT_WEIGHT.max, step, ""), snaps: FONT_WEIGHT_SNAPS }
+  }
   if (property === "line-height" && !u) return slider(value, LINE_HEIGHT.min, LINE_HEIGHT.max, LINE_HEIGHT.step, "")
   if (property === "letter-spacing") return letterSpacing(value, u)
   if (property !== undefined && OPACITY_PROPERTY.test(property)) {

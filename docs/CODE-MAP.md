@@ -37,11 +37,11 @@ Total indexed source files: **105**
 | --- | ---: | --- |
 | `src/panel/auto.ts` | 151 | floatprompt/auto: FloatPrompt for a dev page. floatPrompt() draws on local dev addresses in the top frame unless hidden for this site... |
 | `src/panel/bind.ts` | 750 | Values that drive the page: a value binds to a CSS property on an element with `target` and `property`, or to a CSS custom property. A bound value... |
-| `src/panel/choose-control.ts` | 791 | chooseControl: maps any value and hints to the right FloatPrompt control declaration, including short forms. Pick the control from what the value... |
+| `src/panel/choose-control.ts` | 794 | chooseControl: maps any value and hints to the right FloatPrompt control declaration, including short forms. Pick the control from what the value... |
 | `src/panel/cli.ts` | 889 | The `floatprompt` command (plain Node, no network, so an agent runs a rule instead of remembering it). bin/floatprompt.mjs runs main() from the... |
 | `src/panel/code-values.ts` | 141 | A declaration's code values, with nothing drawn and nothing else imported: what a panel that doesn't draw (no `?float`, or a production build)... |
 | `src/panel/css-shorthands.ts` | 97 | Which CSS properties set which: one shared table for the token probe, the rule finder and the source lookup. |
-| `src/panel/declare-from.ts` | 1304 | declareFrom(element): builds a panel declaration for a picked element from its computed styles, grouped like a design inspector (Content, Layout,... |
+| `src/panel/declare-from.ts` | 1351 | declareFrom(element): builds a panel declaration for a picked element from its computed styles, grouped like a design inspector (Content, Layout,... |
 | `src/panel/floatdata.ts` | 271 | FloatData: the structured record FloatPrompt writes for coding agents and captures, the FloatDefault record saved by Set as default, and the... |
 | `src/panel/floatprompt.ts` | 405 | FloatPrompt page-client bridge: a panel with a header acts as FloatPrompt's corner ghost, taking over the page client's indicator and reflecting... |
 | `src/panel/gate.ts` | 298 | On-and-off gating for FloatPrompt design tools (DialKit model): - On by default in development on local addresses (localhost, 0.0.0.0, 127.x.x.x,... |

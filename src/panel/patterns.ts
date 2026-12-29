@@ -90,7 +90,7 @@ const EX_REPLAY: Control = { type: "action", label: "Replay entrance" }
 const EX_ALIGN = iconTabs("Align", "left", [["Left", "left", "align-start"], ["Center", "center", "align-center"], ["Right", "right", "align-end"]])
 const EX_IMAGE: Control = { type: "image", label: "Image", value: 0, images: ["#9BE7FF", "#D2C4FF", "#FFD6C2"] }
 const EX_DENSITY: Control = { type: "tabs", label: "Density", value: "cozy", options: optWords([["Cozy", "cozy"], ["Tight", "tight"]]) }
-const EX_WEIGHT: Control = { type: "slider", label: "Weight", value: 600, min: 100, max: 900, step: 100, property: "font-weight", snaps: FONT_WEIGHT_SNAPS }
+const EX_WEIGHT: Control = { type: "slider", label: "Weight", value: 600, min: 100, max: 900, step: 10, property: "font-weight", snaps: FONT_WEIGHT_SNAPS }
 const EX_FONT_SELECT: Control = {
   type: "select",
   label: "Font",

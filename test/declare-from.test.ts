@@ -139,7 +139,7 @@ describe("declareFrom's rules", () => {
     expect(padding).not.toHaveProperty("value")
     expect(group(d, "Typography")?.color).toMatchObject({ type: "color" })
     expect(group(d, "Typography")?.color).not.toHaveProperty("value")
-    expect(group(d, "Typography")?.["font-weight"]).toMatchObject({ type: "slider", min: 100, max: 900, step: 100 })
+    expect(group(d, "Typography")?.["font-weight"]).toMatchObject({ type: "slider", min: 100, max: 900, step: 10 })
   })
 
   it("writes the value where the page's own form doesn't read back in the control's terms", () => {
@@ -410,9 +410,36 @@ describe("declareFrom's rules for other elements", () => {
       type: "slider",
       min: 100,
       max: 900,
-      step: 100,
+      step: 10,
       snaps: expect.arrayContaining([expect.objectContaining({ value: 400, name: "Regular", css: "400" })]),
     })
+
+    // Static font (Georgia) or loaded static @font-face keeps step: 100.
+    const staticFont = declarationFrom(snap({ ...CARD, "font-family": "Georgia, serif" }), ".x", "X", color)
+    expect(group(staticFont, "Typography")?.["font-weight"]).toMatchObject({ type: "slider", min: 100, max: 900, step: 100 })
+
+    const staticLoadedInter = declarationFrom(
+      { ...snap(CARD), fontCaps: { variable: false, weightVariable: false, openType: true } },
+      ".x",
+      "X",
+      color,
+    )
+    expect(group(staticLoadedInter, "Typography")?.["font-weight"]).toMatchObject({ type: "slider", min: 100, max: 900, step: 100 })
+
+    // Variable @font-face with custom weight range (200-800) uses step: 10 and clamps bounds + snaps to the face's range.
+    const rangedVar = declarationFrom(
+      { ...snap({ ...CARD, "font-family": '"CustomVar", sans-serif' }), fontCaps: { variable: true, weightVariable: true, weightRange: [200, 800], openType: true } },
+      ".x",
+      "X",
+      color,
+    )
+    const rangedWeight = group(rangedVar, "Typography")?.["font-weight"] as { min?: number; max?: number; step?: number; snaps?: Array<{ value: number }> }
+    expect(rangedWeight).toMatchObject({ type: "slider", min: 200, max: 800, step: 10 })
+    expect(rangedWeight.snaps?.map((sn) => sn.value)).toEqual([200, 300, 400, 500, 600, 700, 800])
+
+    // Non-100 computed weight (450) on an unrecognized font still unlocks step: 10.
+    const midWeight = declarationFrom(snap({ ...CARD, "font-family": '"MysterySans", sans-serif', "font-weight": "450" }), ".x", "X", color)
+    expect(group(midWeight, "Typography")?.["font-weight"]).toMatchObject({ type: "slider", min: 100, max: 900, step: 10 })
     // Multi-layer background-image with url() is skipped cleanly.
     const multi = declarationFrom(
       snap({ ...CARD, "background-image": 'linear-gradient(135deg, #fff, #000), url("/bg.png")' }),

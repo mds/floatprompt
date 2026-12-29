@@ -22,7 +22,7 @@ import { isUtilityClass } from "./utility-class.ts"
 import { colorFormat, lightDarkParts, readableColor, type Via } from "./token-format.ts"
 import { createTokenPolicy } from "./token-policy.ts"
 import { px, SIDES, TOKEN_LENGTH, tokenPx } from "./lengths.ts"
-import { chooseControl, ChooseControlError, type ChooseControlHints } from "./choose-control.ts"
+import { chooseControl, ChooseControlError, FONT_WEIGHT, type ChooseControlHints } from "./choose-control.ts"
 import type { ColorControl, Control, Declaration, NumberControl, PageToken, RuleRef, SidesMode, SliderControl, StyleSnapshot, TopGroup } from "./types.ts"
 export type { PageToken, StyleSnapshot } from "./types.ts"
 
@@ -711,10 +711,41 @@ export function declarationFrom(snap: StyleSnapshot, target: string, panel: stri
   // Typography: only for an element with words of its own, as a design tool shows it for a text layer.
   if (snap.ownText) {
     const family = s("font-family")
+    const primaryFont = family.split(",")[0]?.trim().replace(/^(["'])(.*)\1$/, "$2").toLowerCase() ?? ""
+    const isKnownVariable = /^(?:system-ui|-apple-system|blinkmacsystemfont|sf pro|inter|geist|roboto flex|fraunces|plus jakarta sans|instrument sans|newsreader|source sans|recursive|manrope|dm sans|bricolage)/i.test(primaryFont)
+    const isKnownOpenType = isKnownVariable || /^(?:ibm plex|jetbrains mono|fira code|monaspace|georgia|garamond|playfair|merriweather|lora|mona sans|hubot sans)/i.test(primaryFont)
+    const rawVar = s("font-variation-settings") || "normal"
+
     put("Typography", "font-family", controlFor("font-family", family, "Font", target, { hints: { options: snap.fonts }, value: "keep", ...(source("font-family") ? { source: source("font-family") } : {}) }))
     length("Typography", "font-size", "Size")
     const weight = s("font-weight")
-    if (NUMBER.test(weight)) put("Typography", "font-weight", controlFor("font-weight", weight, "Weight", target, source("font-weight") ? { source: source("font-weight") } : {}))
+    if (NUMBER.test(weight)) {
+      const weightCtrl = controlFor("font-weight", weight, "Weight", target, source("font-weight") ? { source: source("font-weight") } : {})
+      if (weightCtrl && weightCtrl.type === "slider") {
+        const weightNum = Number(weight)
+        const hasVariableWeight =
+          snap.fontCaps?.weightVariable !== undefined
+            ? snap.fontCaps.weightVariable
+            : Boolean(snap.fontCaps?.variable) ||
+              isKnownVariable ||
+              /["']wght["']/.test(rawVar) ||
+              (Number.isFinite(weightNum) && weightNum % 100 !== 0)
+        if (hasVariableWeight) {
+          weightCtrl.step = FONT_WEIGHT.variableStep
+          const range = snap.fontCaps?.weightRange
+          if (range) {
+            const min = Math.min(range[0], weightNum)
+            const max = Math.max(range[1], weightNum)
+            weightCtrl.min = min
+            weightCtrl.max = max
+            if (weightCtrl.snaps) {
+              weightCtrl.snaps = weightCtrl.snaps.filter((sn) => typeof sn.value === "number" && sn.value >= min && sn.value <= max)
+            }
+          }
+        }
+      }
+      put("Typography", "font-weight", weightCtrl)
+    }
     // Line height reads as a ratio of the font size, which the page's px doesn't give back; one
     // its rule writes as a length (`2rem`) stays a length, so a change never turns it unitless.
     const lh = px(s("line-height"))
@@ -740,9 +771,6 @@ export function declarationFrom(snap: StyleSnapshot, target: string, panel: stri
 
     // Typography subcategories: folded by default unless non-default, gated by detected font capabilities so only
     // relevant OpenType / Variable controls appear.
-    const primaryFont = family.split(",")[0]?.trim().replace(/^(["'])(.*)\1$/, "$2").toLowerCase() ?? ""
-    const isKnownVariable = /^(?:system-ui|-apple-system|blinkmacsystemfont|sf pro|inter|geist|roboto flex|fraunces|plus jakarta sans|instrument sans|newsreader|source sans|recursive|manrope|dm sans|bricolage)/i.test(primaryFont)
-    const isKnownOpenType = isKnownVariable || /^(?:ibm plex|jetbrains mono|fira code|monaspace|georgia|garamond|playfair|merriweather|lora|mona sans|hubot sans)/i.test(primaryFont)
 
     const selectControl = (
       property: string,
@@ -906,7 +934,6 @@ export function declarationFrom(snap: StyleSnapshot, target: string, panel: stri
     }
 
     // 3. Variable: Optical size, Style (icon tabs), and Stretch (shown when variable font capabilities or variation settings exist).
-    const rawVar = s("font-variation-settings") || "normal"
     const rawOpsz = s("font-optical-sizing") || "auto"
     const rawFontStyle = s("font-style") || "normal"
     const fontStyleVal = rawFontStyle.startsWith("oblique") ? "oblique" : rawFontStyle === "italic" ? "italic" : "normal"
@@ -1172,10 +1199,30 @@ export function declareFrom(element: Element, options: DeclareFromOptions = {}):
   const fonts = [...new Set(faceList.map((f) => f.family.replace(/^(["'])(.*)\1$/, "$2")))]
   const activeFamily = computed.fontFamily.split(",")[0]?.trim().replace(/^(["'])(.*)\1$/, "$2").toLowerCase() ?? ""
   const matchingFaces = faceList.filter((f) => f.family.replace(/^(["'])(.*)\1$/, "$2").toLowerCase() === activeFamily)
+  const weightRanges = matchingFaces
+    .map((f) => {
+      const m = /^(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)$/.exec(f.weight.trim())
+      if (!m?.[1] || !m[2]) return undefined
+      const a = Math.max(1, Math.min(1000, Number(m[1])))
+      const b = Math.max(1, Math.min(1000, Number(m[2])))
+      return a < b ? ([a, b] as [number, number]) : undefined
+    })
+    .filter((r): r is [number, number] => r !== undefined)
   const fontCaps =
     matchingFaces.length > 0
       ? {
-          variable: matchingFaces.some((f) => /\s/.test(f.weight.trim()) || /\s/.test(f.stretch.trim()) || /oblique\s+\S+\s+\S+/i.test(f.style)),
+          variable:
+            weightRanges.length > 0 ||
+            matchingFaces.some((f) => /\s/.test(f.weight.trim()) || /\s/.test(f.stretch.trim()) || /oblique\s+\S+\s+\S+/i.test(f.style)),
+          weightVariable: weightRanges.length > 0 || matchingFaces.some((f) => /\s/.test(f.weight.trim())),
+          ...(weightRanges.length > 0
+            ? {
+                weightRange: [
+                  Math.min(...weightRanges.map((r) => r[0])),
+                  Math.max(...weightRanges.map((r) => r[1])),
+                ] as [number, number],
+              }
+            : {}),
           openType: matchingFaces.some((f) => f.status === "loaded"),
         }
       : undefined
@@ -1198,7 +1245,7 @@ function snapOf(
   index: ReturnType<typeof indexTokens> | undefined,
   computed: CSSStyleDeclaration,
   fonts: string[],
-  fontCaps?: { variable?: boolean; openType?: boolean },
+  fontCaps?: StyleSnapshot["fontCaps"],
 ): StyleSnapshot {
   const doc = element.ownerDocument
   const win = doc.defaultView as Window

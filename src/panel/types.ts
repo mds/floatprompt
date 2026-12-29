@@ -563,7 +563,7 @@ export interface StyleSnapshot {
   /** The font families the page loads, for the font choice. */
   fonts: string[]
   /** Detected variable / OpenType capabilities of the element's active font. */
-  fontCaps?: { variable?: boolean; openType?: boolean }
+  fontCaps?: { variable?: boolean; weightVariable?: boolean; weightRange?: [number, number]; openType?: boolean }
   /** Parent container layout context, when the element sits inside a flex or grid container. */
   parent?: { flex: boolean; grid: boolean; direction?: string }
   /** Visible in-flow direct children of a flex container, for container-level Items (Hug / Fill) sizing. */

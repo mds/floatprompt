@@ -145,13 +145,21 @@ describe("a font size is a slider, px or rem", () => {
 })
 
 describe("a font weight is a slider from 100 to 900 with named weight snaps", () => {
-  it("step 100 with Thin..Black snaps", () => {
+  it("step 100 with Thin..Black snaps, and step 10 for intermediate variable weights", () => {
     expect(choose(600, { property: "font-weight" })).toEqual({
       type: "slider",
       value: 600,
       min: FONT_WEIGHT.min,
       max: FONT_WEIGHT.max,
       step: FONT_WEIGHT.step,
+      snaps: FONT_WEIGHT_SNAPS,
+    })
+    expect(choose(450, { property: "font-weight" })).toEqual({
+      type: "slider",
+      value: 450,
+      min: FONT_WEIGHT.min,
+      max: FONT_WEIGHT.max,
+      step: FONT_WEIGHT.variableStep,
       snaps: FONT_WEIGHT_SNAPS,
     })
   })
