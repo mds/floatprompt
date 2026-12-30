@@ -281,6 +281,27 @@ export function startGrips(doc: Document, options: GripsOptions): Grips {
   let measured: Element | undefined
   let lastTarget: EventTarget | null = null
   let followFrame = 0
+  let idleTimer = 0
+  let idleHidden = false
+  let lastX = Number.NaN
+  let lastY = Number.NaN
+  const IDLE_MS = 1200
+  const clearIdle = () => {
+    if (!idleTimer) return
+    win?.clearTimeout(idleTimer)
+    idleTimer = 0
+  }
+  const bumpIdle = () => {
+    clearIdle()
+    if (!win) return
+    idleTimer = win.setTimeout(() => {
+      idleTimer = 0
+      if (dragging || lit.length) return
+      idleHidden = true
+      lastTarget = null
+      show(undefined)
+    }, IDLE_MS)
+  }
 
   /** Draws the bands for an element, or clears them. */
   const show = (el: Element | undefined) => {
@@ -353,15 +374,47 @@ export function startGrips(doc: Document, options: GripsOptions): Grips {
   }
 
   const move = (e: Event) => {
-    if (dragging) return
-    const target = (e as PointerEvent).target
-    if (target === lastTarget) return
-    lastTarget = target
-    if (isElement(target, win) && target.closest(`[data-floatprompt="${GRIPS_ROOT}"]`)) return
+    if (dragging) {
+      clearIdle()
+      idleHidden = false
+      return
+    }
+    const pe = e as PointerEvent
+    const hasCoords = typeof pe.clientX === "number" && typeof pe.clientY === "number"
+    const movedEnough = !hasCoords || !Number.isFinite(lastX) || Math.hypot(pe.clientX - lastX, pe.clientY - lastY) >= 2
+    if (idleHidden) {
+      if (!movedEnough) return
+      idleHidden = false
+    }
+    const target = pe.target
+    if (isElement(target, win) && target.closest(`[data-floatprompt="${GRIPS_ROOT}"]`)) {
+      if (movedEnough) {
+        if (hasCoords) (lastX = pe.clientX), (lastY = pe.clientY)
+        bumpIdle()
+      }
+      return
+    }
     const el = elementAt(target, win)
     // Over the panel with bands lit from it, they stay.
-    if (!el && lit.length) return
+    if (!el) {
+      clearIdle()
+      idleHidden = false
+      lastTarget = target
+      if (lit.length) return
+      if (over !== undefined) show(undefined)
+      return
+    }
+    if (target === lastTarget && el === over) {
+      if (movedEnough) {
+        if (hasCoords) (lastX = pe.clientX), (lastY = pe.clientY)
+        bumpIdle()
+      }
+      return
+    }
+    if (hasCoords) (lastX = pe.clientX), (lastY = pe.clientY)
+    lastTarget = target
     if (el !== over) show(el)
+    bumpIdle()
   }
   const follow = () => {
     if (dragging || !over) return
@@ -376,6 +429,7 @@ export function startGrips(doc: Document, options: GripsOptions): Grips {
     }
   }
   const leave = () => {
+    clearIdle()
     lastTarget = null
     if (!dragging && !lit.length) show(undefined)
   }
@@ -437,6 +491,7 @@ export function startGrips(doc: Document, options: GripsOptions): Grips {
             ? SIDES.map((s) => `${targets[0]}-${s}`)
             : targets
         dragging = { id: prop, ids: activeIds, grow }
+        clearIdle()
         doc.documentElement.setAttribute("data-floatprompt-gripping", grow === "left" || grow === "right" ? "x" : "y")
         show(el)
       },
@@ -495,6 +550,7 @@ export function startGrips(doc: Document, options: GripsOptions): Grips {
   ]
   for (const [target, type, fn, opts] of listeners) target.addEventListener(type, fn, opts)
   const stop = () => {
+    clearIdle()
     if (followFrame) {
       win?.cancelAnimationFrame(followFrame)
       followFrame = 0

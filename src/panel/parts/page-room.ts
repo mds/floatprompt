@@ -60,6 +60,7 @@ interface Room {
   /** True while FloatPrompt dispatches its own synthetic `resize` so our resize listener ignores it. */
   telling: boolean
   observer?: MutationObserver
+  bodyAttrObserver?: MutationObserver
   rescanTimer?: number
   resizeFrame?: number
   onResize?: () => void
@@ -127,11 +128,16 @@ function hasFixedContainingAncestor(el: Element, doc: Document, win: Window): bo
     const cs = win.getComputedStyle(p)
     if (
       cs.transform !== "none" ||
+      (cs.translate && cs.translate !== "none") ||
+      (cs.scale && cs.scale !== "none") ||
+      (cs.rotate && cs.rotate !== "none") ||
       cs.filter !== "none" ||
       cs.perspective !== "none" ||
       (cs.backdropFilter && cs.backdropFilter !== "none") ||
       cs.contain.includes("paint") ||
       cs.contain.includes("layout") ||
+      cs.contain.includes("strict") ||
+      cs.contain.includes("content") ||
       cs.willChange.includes("transform")
     ) return true
   }
@@ -142,18 +148,24 @@ function collectPinnedCandidates(doc: Document, win: Window): Array<{ el: Elemen
   const body = doc.body
   if (!body) return []
   const out: Array<{ el: Element; pos: "fixed" | "sticky" }> = []
-  const stack: Element[] = []
-  for (let child = body.lastElementChild; child; child = child.previousElementSibling) stack.push(child)
+  const stack: Array<{ el: Element; inFixed: boolean }> = []
+  for (let child = body.lastElementChild; child; child = child.previousElementSibling) {
+    stack.push({ el: child, inFixed: false })
+  }
   while (stack.length > 0) {
-    const el = stack.pop()!
+    const { el, inFixed } = stack.pop()!
     if (SKIP_TAGS.has(el.tagName) || isOwnNode(el) || el.hasAttribute(IGNORE_ATTR)) continue
     const cs = win.getComputedStyle(el)
     if (cs.display === "none") continue
-    if (cs.position === "fixed" || cs.position === "sticky") {
-      if (cs.visibility !== "hidden") out.push({ el, pos: cs.position })
+    const isFixed = cs.position === "fixed"
+    // Always descend into fixed subtrees because a nested position:fixed element without a transformed ancestor
+    // still anchors to the viewport (e.g. a fixed brand logo nested inside a fixed sidebar).
+    if (isFixed || (!inFixed && cs.position === "sticky")) {
+      if (cs.visibility !== "hidden") out.push({ el, pos: cs.position as "fixed" | "sticky" })
     }
-    if (cs.position !== "fixed") {
-      for (let child = el.lastElementChild; child; child = child.previousElementSibling) stack.push(child)
+    const nextInFixed = inFixed || isFixed
+    for (let child = el.lastElementChild; child; child = child.previousElementSibling) {
+      stack.push({ el: child, inFixed: nextInFixed })
     }
   }
   return out
@@ -200,6 +212,7 @@ function scanPinnedHeaders(doc: Document, win: Window, room: Room, insets: Activ
       top: parseFloat(cs.top),
       left: parseFloat(cs.left),
       right: parseFloat(cs.right),
+      maxWidth: parseFloat(cs.maxWidth),
     }
   })
 
@@ -258,20 +271,24 @@ function scanPinnedHeaders(doc: Document, win: Window, room: Room, insets: Activ
         if ((hasLeft || hasRight) && !ownsX) {
           const gapLeft = Math.max(0, round(rect.left))
           const gapRight = Math.max(0, round(vw - rect.right))
+          const maxW =
+            Number.isFinite(base.maxWidth) && base.maxWidth > 0
+              ? `min(${round(base.maxWidth)}px, calc(100% - var(--fp-canvas-left) - var(--fp-canvas-right)))`
+              : "calc(100% - var(--fp-canvas-left) - var(--fp-canvas-right))"
           if (gapLeft <= 64 && gapRight <= 64 && rect.width >= vw * 0.6) {
             // Full-width or symmetric edge-inset bar (top navbars, bottom docks/footers, width: 100vw).
             decls.push(
               imp("left", `calc(${gapLeft}px + var(--fp-canvas-left))`),
               imp("right", `calc(${gapRight}px + var(--fp-canvas-right))`),
               imp("width", "auto"),
-              imp("max-width", "calc(100% - var(--fp-canvas-left) - var(--fp-canvas-right))"),
+              imp("max-width", maxW),
             )
           } else if (Math.abs((rect.left + rect.right) / 2 - vw / 2) <= 2 && gapLeft > 2 && gapRight > 2) {
             // Horizontally centered floating pill or max-width bar.
             if (Number.isFinite(base.left) && Math.abs(base.left - vw / 2) <= 2) {
               decls.push(
                 imp("left", "calc(50% + (var(--fp-canvas-left) - var(--fp-canvas-right)) / 2)"),
-                imp("max-width", "calc(100% - var(--fp-canvas-left) - var(--fp-canvas-right))"),
+                imp("max-width", maxW),
               )
             } else if (
               Number.isFinite(base.left) &&
@@ -282,12 +299,12 @@ function scanPinnedHeaders(doc: Document, win: Window, room: Room, insets: Activ
               decls.push(
                 imp("left", `calc(${round(base.left)}px + var(--fp-canvas-left))`),
                 imp("right", `calc(${round(base.right)}px + var(--fp-canvas-right))`),
-                imp("max-width", "calc(100% - var(--fp-canvas-left) - var(--fp-canvas-right))"),
+                imp("max-width", maxW),
               )
             } else {
               decls.push(
                 imp("left", `calc(${gapLeft}px + (var(--fp-canvas-left) - var(--fp-canvas-right)) / 2)`),
-                imp("max-width", "calc(100% - var(--fp-canvas-left) - var(--fp-canvas-right))"),
+                imp("max-width", maxW),
               )
             }
           } else if (gapLeft <= gapRight) {
@@ -332,6 +349,16 @@ function attachWatchers(doc: Document, win: Window & typeof globalThis, room: Ro
     win.addEventListener("resize", room.onResize)
   }
   if (!room.observer && doc.body && typeof win.MutationObserver === "function") {
+    const scheduleRescan = () => {
+      if (room.rescanTimer) win.clearTimeout(room.rescanTimer)
+      room.rescanTimer = win.setTimeout(() => {
+        room.rescanTimer = undefined
+        if (rooms.get(doc) !== room) return
+        const insets = computeInsets(doc, room)
+        if (insets.canvasTop <= 0 && insets.canvasLeft <= 0 && insets.canvasRight <= 0) return
+        scanPinnedHeaders(doc, win, room, insets)
+      }, 60)
+    }
     const observer = new win.MutationObserver((records: MutationRecord[]) => {
       let needsRescan = false
       for (const rec of records) {
@@ -353,19 +380,23 @@ function attachWatchers(doc: Document, win: Window & typeof globalThis, room: Ro
         }
         if (needsRescan) break
       }
-      if (!needsRescan) return
-      if (room.rescanTimer) win.clearTimeout(room.rescanTimer)
-      room.rescanTimer = win.setTimeout(() => {
-        room.rescanTimer = undefined
-        if (rooms.get(doc) !== room) return
-        const insets = computeInsets(doc, room)
-        if (insets.canvasTop <= 0 && insets.canvasLeft <= 0 && insets.canvasRight <= 0) return
-        scanPinnedHeaders(doc, win, room, insets)
-      }, 60)
+      if (needsRescan) scheduleRescan()
     })
     observer.observe(doc.body, { childList: true, subtree: true })
     observer.observe(doc.documentElement, { attributes: true })
     room.observer = observer
+
+    const bodyAttrObserver = new win.MutationObserver((records: MutationRecord[]) => {
+      for (const rec of records) {
+        const attr = rec.attributeName ?? ""
+        if (attr && !attr.startsWith("data-floatprompt") && attr !== "style") {
+          scheduleRescan()
+          return
+        }
+      }
+    })
+    bodyAttrObserver.observe(doc.body, { attributes: true })
+    room.bodyAttrObserver = bodyAttrObserver
   }
 }
 
@@ -384,6 +415,8 @@ function detachWatchers(win: Window, room: Room): void {
   }
   room.observer?.disconnect()
   room.observer = undefined
+  room.bodyAttrObserver?.disconnect()
+  room.bodyAttrObserver = undefined
 }
 
 function ensureRoom(doc: Document, win: Window & typeof globalThis): Room | undefined {

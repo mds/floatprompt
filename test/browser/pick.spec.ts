@@ -3729,13 +3729,15 @@ test("Page room shifts fixed and sticky chrome cleanly across top, bottom, and c
         body { min-height: 2000px; }
         .t-fixed-vw { position: fixed; top: 0; left: 0; width: 100vw; height: 48px; background: #222; z-index: 10; }
         .t-pill-tx { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: 320px; height: 40px; background: #333; z-index: 11; }
-        .t-pill-auto { position: fixed; top: 64px; left: 0; right: 0; margin: 0 auto; width: 300px; height: 36px; background: #444; z-index: 11; }
+        .t-pill-auto { position: fixed; top: 64px; left: 0; right: 0; margin: 0 auto; width: 100%; max-width: 300px; height: 36px; background: #444; z-index: 11; }
         .t-chip-left { position: fixed; top: 16px; left: 16px; width: 80px; height: 32px; background: #555; z-index: 12; }
         .t-chip-right { position: fixed; top: 16px; right: 16px; width: 80px; height: 32px; background: #666; z-index: 12; }
         .t-sticky { position: sticky; top: 0; height: 40px; background: #2a2; z-index: 9; }
         .t-backdrop { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
         .t-bottom { position: fixed; bottom: 0; left: 0; right: 0; height: 40px; background: #777; z-index: 10; }
         .t-bubble { position: fixed; bottom: 28px; left: 28px; width: 112px; height: 112px; border-radius: 50%; background: #234; z-index: 10; }
+        .t-fixed-side { position: fixed; top: 58px; left: 0; bottom: 0; width: 168px; background: #181818; z-index: 10; }
+        .t-nested-fixed { position: fixed; top: 18px; left: 28px; width: 20px; height: 20px; background: #fff; z-index: 11; }
         .t-aware { position: fixed; top: var(--fp-canvas-top, 0px); left: 120px; width: 100px; height: 32px; background: #888; z-index: 12; }
       `,
     })
@@ -3749,6 +3751,9 @@ test("Page room shifts fixed and sticky chrome cleanly across top, bottom, and c
       for (const cls of ["t-fixed-vw", "t-pill-tx", "t-pill-auto", "t-chip-left", "t-chip-right", "t-backdrop", "t-bottom", "t-bubble", "t-aware"]) {
         document.body.append(mk(cls))
       }
+      const side = mk("t-fixed-side")
+      side.append(mk("t-nested-fixed"))
+      document.body.append(side)
     })
 
     const snap = () =>
@@ -3786,6 +3791,7 @@ test("Page room shifts fixed and sticky chrome cleanly across top, bottom, and c
           backdrop: r(".t-backdrop"),
           bottom: r(".t-bottom"),
           bubble: r(".t-bubble"),
+          nestedFixed: r(".t-nested-fixed"),
           aware: r(".t-aware"),
         }
       })
@@ -3838,11 +3844,12 @@ test("Page room shifts fixed and sticky chrome cleanly across top, bottom, and c
     expect(leftDocked.canvasLeft).toBe(`${leftInset}px`)
     expect(leftDocked.fixedVw).toMatchObject({ top: 20, left: leftInset, width: leftDocked.vw - leftInset, inline: "" })
     expect(leftDocked.pillTx).toMatchObject({ top: 36, center: Math.round((leftInset + leftDocked.vw) / 2), inline: "" })
-    expect(leftDocked.pillAuto).toMatchObject({ top: 84, center: Math.round((leftInset + leftDocked.vw) / 2), inline: "" })
+    expect(leftDocked.pillAuto).toMatchObject({ top: 84, width: 300, center: Math.round((leftInset + leftDocked.vw) / 2), inline: "" })
     expect(leftDocked.chipLeft).toMatchObject({ top: 36, left: leftInset + 16, inline: "" })
     expect(leftDocked.chipRight).toMatchObject({ top: 36, right: leftDocked.vw - 16, inline: "" })
     expect(leftDocked.bottom).toMatchObject({ bottom: leftDocked.vh, left: leftInset, right: leftDocked.vw, center: Math.round((leftInset + leftDocked.vw) / 2) })
     expect(leftDocked.bubble).toMatchObject({ bottom: leftDocked.vh - 28, left: leftInset + 28 })
+    expect(leftDocked.nestedFixed).toMatchObject({ top: 38, left: leftInset + 28 })
     expect(leftDocked.aware.top).toBe(20)
 
     // Late-mounted fixed header appended while room is active is caught automatically.
@@ -3899,6 +3906,86 @@ test("Page room shifts fixed and sticky chrome cleanly across top, bottom, and c
     expect(after.backdrop).toEqual(before.backdrop)
     expect(after.bottom).toEqual(before.bottom)
     expect(after.bubble).toEqual(before.bubble)
+    expect(after.nestedFixed).toEqual(before.nestedFixed)
+  })
+})
+
+test("Target hover clears when stationary; selection outlines show during canvas/panel edits and clear when mousing off, clicking neutral panel space, or pausing", async () => {
+  await withLocal(async (open) => {
+    const page = await open(PAGE)
+    await drawPicker(page)
+    await page.locator('[data-floatprompt] .floatprompt-modebox[data-mode="target"] button').click()
+    await frames(page)
+
+    const card = (await page.locator(".card").first().boundingBox())!
+    // 1. Hovering a card's padded edge (where both pick-outline and spacing grips render) clears cleanly when stationary >1.2s.
+    await page.mouse.move(card.x + 12, card.y + 12)
+    await frames(page)
+    await expect(page.locator('[data-floatprompt="pick-outline"]')).toBeVisible()
+    await page.waitForTimeout(1400)
+    await expect(page.locator('[data-floatprompt="pick-outline"]')).toBeHidden()
+    expect(await page.locator('[data-floatprompt="grips"] .floatprompt-grip').count()).toBe(0)
+    // Moving again brings it right back.
+    await page.mouse.move(card.x + 56, card.y + 44)
+    await frames(page)
+    await expect(page.locator('[data-floatprompt="pick-outline"]')).toBeVisible()
+
+    // 2. Clicking picks the card and shows selection outlines initially.
+    await page.mouse.click(card.x + 56, card.y + 44)
+    await frames(page)
+    expect(await page.locator('[data-floatprompt="pick-selection"]:not([hidden])').count()).toBeGreaterThan(0)
+
+    // 3. Hovering and adjusting a control inside the picked element's panel section keeps selection outlines visible.
+    const widthSlider = page.locator('[data-floatprompt] .floatprompt-band[data-element] floatprompt-slider[data-id="width"]').first()
+    const sliderBox = (await widthSlider.boundingBox())!
+    await page.mouse.move(sliderBox.x + sliderBox.width / 2, sliderBox.y + sliderBox.height / 2)
+    await frames(page)
+    expect(await page.locator('[data-floatprompt="pick-selection"]:not([hidden])').count()).toBeGreaterThan(0)
+
+    // Dragging the slider keeps selection outlines visible throughout the drag.
+    await page.mouse.down()
+    await page.mouse.move(sliderBox.x + sliderBox.width / 2 + 12, sliderBox.y + sliderBox.height / 2)
+    await frames(page)
+    expect(await page.locator('[data-floatprompt="pick-selection"]:not([hidden])').count()).toBeGreaterThan(0)
+    await page.mouse.up()
+    await frames(page)
+
+    // 4. Mousing off the picked element's section (onto the panel header) hides selection outlines immediately.
+    const header = page.locator('[data-floatprompt] .floatprompt-band[data-kind="header"]').first()
+    const headerBox = (await header.boundingBox())!
+    await page.mouse.move(headerBox.x + headerBox.width / 2, headerBox.y + headerBox.height / 2)
+    await frames(page)
+    expect(await page.locator('[data-floatprompt="pick-selection"]:not([hidden])').count()).toBe(0)
+
+    // 5. Moving back onto the picked element's control restores selection outlines; clicking neutral panel space clears them immediately.
+    await page.mouse.move(sliderBox.x + sliderBox.width / 2, sliderBox.y + sliderBox.height / 2)
+    await frames(page)
+    expect(await page.locator('[data-floatprompt="pick-selection"]:not([hidden])').count()).toBeGreaterThan(0)
+    const neutralLabel = page.locator('[data-floatprompt] .floatprompt-band[data-element] .floatprompt-row:has(floatprompt-slider[data-id="width"]) .floatprompt-labeltext').first()
+    const labelBox = (await neutralLabel.boundingBox())!
+    await page.mouse.click(labelBox.x + labelBox.width / 2, labelBox.y + labelBox.height / 2)
+    await frames(page)
+    expect(await page.locator('[data-floatprompt="pick-selection"]:not([hidden])').count()).toBe(0)
+
+    // 6. Moving back onto the picked element's control and pausing >1.2s clears selection outlines cleanly.
+    await page.mouse.move(sliderBox.x + sliderBox.width / 2 + 4, sliderBox.y + sliderBox.height / 2)
+    await frames(page)
+    expect(await page.locator('[data-floatprompt="pick-selection"]:not([hidden])').count()).toBeGreaterThan(0)
+    await page.waitForTimeout(1400)
+    expect(await page.locator('[data-floatprompt="pick-selection"]:not([hidden])').count()).toBe(0)
+
+    // 7. Physically grabbing a spacing grip on the canvas shows both the selection outline and the active spacing band.
+    await page.mouse.move(card.x + 12, card.y + 40)
+    await frames(page)
+    const grip = page.locator('[data-floatprompt="grips"] .floatprompt-grip[data-id="padding-left"]').first()
+    const gripBox = (await grip.boundingBox())!
+    await page.mouse.move(gripBox.x + gripBox.width / 2, gripBox.y + gripBox.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(gripBox.x + gripBox.width / 2 + 12, gripBox.y + gripBox.height / 2)
+    await frames(page)
+    expect(await page.locator('[data-floatprompt="pick-selection"]:not([hidden])').count()).toBeGreaterThan(0)
+    expect(await page.locator('[data-floatprompt="grips"] .floatprompt-grip[data-active]').count()).toBeGreaterThan(0)
+    await page.mouse.up()
   })
 })
 

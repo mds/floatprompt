@@ -631,6 +631,16 @@ function createSinglePanel(
         redrawNow()
       },
       onHoverPromoted: (pScope) => hoverPromoted(pScope),
+      onSelectionVisible: (visible, hold = false) => {
+        if (!chosen || current?.pick !== true) return
+        if (!visible) {
+          select(false)
+          return
+        }
+        select(true)
+        if (hold) clearSelectionIdle()
+        else bumpSelectionIdle()
+      },
       onCloseEmptyPromoted: (pScope) => {
         if (ledger.dropIfClean(pScope)) redrawNow()
       },
@@ -905,8 +915,26 @@ function createSinglePanel(
     ]
     unselect = () => stops.forEach((stop) => stop())
   }
+  const SELECTION_IDLE_MS = 1200
+  let selectionIdleTimer = 0
+  const clearSelectionIdle = () => {
+    if (!selectionIdleTimer) return
+    doc.defaultView?.clearTimeout(selectionIdleTimer)
+    selectionIdleTimer = 0
+  }
+  const bumpSelectionIdle = () => {
+    clearSelectionIdle()
+    const win = doc.defaultView
+    if (!win) return
+    selectionIdleTimer = win.setTimeout(() => {
+      selectionIdleTimer = 0
+      if (doc.documentElement.hasAttribute("data-floatprompt-gripping")) return
+      select(false)
+    }, SELECTION_IDLE_MS)
+  }
   /** Shows or hides the blue selection on the element picked now. */
   const select = (on: boolean) => {
+    if (!on) clearSelectionIdle()
     if (on === selectionShown) return
     selectionShown = on
     unselect()
@@ -954,12 +982,15 @@ function createSinglePanel(
       has: (id) => store.has(id),
       linked: (id) => view?.linkedTo(id),
       preview: (id, raw) => {
+        clearSelectionIdle()
+        if (current?.pick === true) select(true)
         const value = pulled(id, raw)
         if (!view?.previewValue(id, value)) store.preview(id, value, "person")
       },
       commit: (id, raw) => {
         const value = pulled(id, raw)
         if (!view?.applyValue(id, value)) store.set(id, value, "person")
+        if (current?.pick === true) bumpSelectionIdle()
       },
     })
   }
@@ -980,6 +1011,7 @@ function createSinglePanel(
   const unpick = (always = false) => {
     if (!chosen || destroyed || (gripping && !always)) return
     cancelSameFrame()
+    clearSelectionIdle()
     clearStoredHeight(doc.defaultView)
     leaveView()
     unselect()
@@ -1084,7 +1116,9 @@ function createSinglePanel(
     selectionShown = targetPicking
     if (targetPicking) {
       showPicked()
+      bumpSelectionIdle()
     } else {
+      clearSelectionIdle()
       unselect()
       unselect = () => {}
     }
@@ -1096,6 +1130,7 @@ function createSinglePanel(
     if (!ledger.onRouteChange(expanded.pick === true)) return
     cancelSameFrame()
     cancelUnpickFrame()
+    clearSelectionIdle()
     unselect()
     unselect = () => {}
     selectionShown = false
@@ -2570,6 +2605,7 @@ function createSinglePanel(
       clearPendingGetApp()
       cancelSameFrame()
       cancelUnpickFrame()
+      clearSelectionIdle()
       doc.defaultView?.removeEventListener("keydown", undoKey, true)
       stopRouteWatch()
       unfollow()

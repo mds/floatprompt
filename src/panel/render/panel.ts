@@ -150,6 +150,8 @@ export interface RenderOptions {
   onResetPromoted?: (scope: string) => void
   /** Pointer entered or left a promoted edited-element row's header. */
   onHoverPromoted?: (scope: string | undefined) => void
+  /** Shows or hides the active picked element's canvas selection outline; `hold` pauses idle auto-hide during drags. */
+  onSelectionVisible?: (visible: boolean, hold?: boolean) => void
   /** A promoted edited-element row folded after all of its controls returned to code. */
   onCloseEmptyPromoted?: (scope: string) => void
 }
@@ -1127,21 +1129,77 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
     })
   }
 
+  const PANEL_INTERACTIVE =
+    'button, input, textarea, select, a[href], [role="slider"], [role="switch"], [role="radio"], [role="tab"], [role="checkbox"], [role="combobox"], floatprompt-slider, floatprompt-switch, floatprompt-toggle, floatprompt-button, floatprompt-tabs, floatprompt-select, floatprompt-input, floatprompt-color-picker, .floatprompt-colorfield, .floatprompt-head'
+  const PROMOTED_IDLE_MS = 1200
+  let promotedIdleTimer = 0
+  const clearPromotedIdle = () => {
+    if (!promotedIdleTimer) return
+    win?.clearTimeout(promotedIdleTimer)
+    promotedIdleTimer = 0
+  }
+  const bumpPromotedIdle = () => {
+    clearPromotedIdle()
+    if (!win) return
+    promotedIdleTimer = win.setTimeout(() => {
+      promotedIdleTimer = 0
+      if (heldPromoted) return
+      hoveredPromoted = undefined
+      syncPromotedHover()
+    }, PROMOTED_IDLE_MS)
+  }
+  if (options.onHoverPromoted) cleanups.push(clearPromotedIdle)
+
   for (const section of surface.querySelectorAll<HTMLElement>('.floatprompt-band[data-promoted]')) {
     const scope = section.dataset.promoted
     if (!scope) continue
     if (options.onHoverPromoted) {
-      listen(section, "pointerenter", () => {
+      let lastPromotedX = Number.NaN
+      let lastPromotedY = Number.NaN
+      listen(section, "pointerenter", (e) => {
+        const pe = e as PointerEvent
+        lastPromotedX = pe.clientX
+        lastPromotedY = pe.clientY
         hoveredPromoted = scope
         syncPromotedHover()
+        if (!heldPromoted) bumpPromotedIdle()
+      })
+      listen(section, "pointermove", (e) => {
+        const pe = e as PointerEvent
+        const movedEnough = !Number.isFinite(lastPromotedX) || Math.hypot(pe.clientX - lastPromotedX, pe.clientY - lastPromotedY) >= 2
+        if (!movedEnough) return
+        lastPromotedX = pe.clientX
+        lastPromotedY = pe.clientY
+        hoveredPromoted = scope
+        syncPromotedHover()
+        if (!heldPromoted) bumpPromotedIdle()
       })
       listen(section, "pointerleave", () => {
         if (hoveredPromoted === scope) hoveredPromoted = undefined
+        if (!heldPromoted) clearPromotedIdle()
         syncPromotedHover()
       })
-      listen(section, "pointerdown", () => {
-        heldPromoted = scope
+      listen(section, "pointerdown", (e) => {
+        const pe = e as PointerEvent
+        lastPromotedX = pe.clientX
+        lastPromotedY = pe.clientY
+        const target = e.target instanceof Element ? e.target : null
+        if (target?.closest(PANEL_INTERACTIVE)) {
+          heldPromoted = scope
+          hoveredPromoted = scope
+          clearPromotedIdle()
+          syncPromotedHover()
+        } else {
+          if (hoveredPromoted === scope) hoveredPromoted = undefined
+          heldPromoted = undefined
+          clearPromotedIdle()
+          syncPromotedHover()
+        }
+      })
+      listen(section, "keydown", () => {
+        hoveredPromoted = scope
         syncPromotedHover()
+        if (!heldPromoted) bumpPromotedIdle()
       })
     }
     if (options.onCloseEmptyPromoted) {
@@ -1158,10 +1216,87 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
       })
     }
   }
+  if (declaration.picked && options.onSelectionVisible) {
+    const elementBand = surface.querySelector<HTMLElement>(".floatprompt-band[data-element]")
+    let activeControlDrag = false
+    let insideBand = false
+    let lastSelX = Number.NaN
+    let lastSelY = Number.NaN
+    listen(surface, "pointermove", (e) => {
+      const pe = e as PointerEvent
+      const hasCoords = typeof pe.clientX === "number" && typeof pe.clientY === "number"
+      const movedEnough = !hasCoords || !Number.isFinite(lastSelX) || Math.hypot(pe.clientX - lastSelX, pe.clientY - lastSelY) >= 2
+      const inBand = Boolean(elementBand && e.target instanceof Node && elementBand.contains(e.target))
+      if (activeControlDrag) {
+        insideBand = inBand
+        options.onSelectionVisible?.(true, true)
+        return
+      }
+      if (!inBand) {
+        if (insideBand || movedEnough) {
+          insideBand = false
+          options.onSelectionVisible?.(false)
+        }
+        if (hasCoords) (lastSelX = pe.clientX), (lastSelY = pe.clientY)
+        return
+      }
+      if (insideBand && !movedEnough) return
+      insideBand = true
+      if (hasCoords) (lastSelX = pe.clientX), (lastSelY = pe.clientY)
+      options.onSelectionVisible?.(true, false)
+    })
+    listen(surface, "pointerdown", (e) => {
+      const pe = e as PointerEvent
+      if (typeof pe.clientX === "number" && typeof pe.clientY === "number") {
+        lastSelX = pe.clientX
+        lastSelY = pe.clientY
+      }
+      const target = e.target instanceof Element ? e.target : null
+      const inBand = Boolean(elementBand && target && elementBand.contains(target))
+      const isControl = Boolean(inBand && target?.closest(PANEL_INTERACTIVE))
+      if (isControl) {
+        activeControlDrag = true
+        insideBand = true
+        options.onSelectionVisible?.(true, true)
+      } else {
+        activeControlDrag = false
+        insideBand = inBand
+        options.onSelectionVisible?.(false)
+      }
+    })
+    listen(surface, "pointerleave", () => {
+      if (activeControlDrag) return
+      insideBand = false
+      options.onSelectionVisible?.(false)
+    })
+    if (elementBand) {
+      listen(elementBand, "keydown", () => {
+        options.onSelectionVisible?.(true, false)
+      })
+    }
+    if (win) {
+      const endControlDrag = (e: Event) => {
+        if (!activeControlDrag) return
+        activeControlDrag = false
+        const pe = e as PointerEvent
+        const overNow =
+          typeof pe.clientX === "number" && typeof pe.clientY === "number"
+            ? surface.ownerDocument.elementFromPoint(pe.clientX, pe.clientY)
+            : (e.target instanceof Element ? e.target : null)
+        const stillInBand = Boolean(elementBand && overNow && elementBand.contains(overNow))
+        insideBand = stillInBand
+        if (stillInBand) options.onSelectionVisible?.(true, false)
+        else options.onSelectionVisible?.(false)
+      }
+      listen(win, "pointerup", endControlDrag)
+      listen(win, "pointercancel", endControlDrag)
+    }
+  }
   if (options.onHoverPromoted && win) {
     listen(win, "pointerup", () => {
       if (!heldPromoted) return
       heldPromoted = undefined
+      if (hoveredPromoted) bumpPromotedIdle()
       syncPromotedHover()
     })
   }

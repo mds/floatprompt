@@ -194,6 +194,28 @@ export function startPicking(doc: Document, options: PickOptions): () => void {
   let pendingFrame = 0
   let dirty = false
   let dirtyInstant = false
+  let idleTimer = 0
+  let idleHidden = false
+  let lastX = Number.NaN
+  let lastY = Number.NaN
+  const IDLE_MS = 1200
+  const clearIdle = () => {
+    if (!idleTimer) return
+    win?.clearTimeout(idleTimer)
+    idleTimer = 0
+  }
+  const bumpIdle = () => {
+    clearIdle()
+    if (!win) return
+    idleTimer = win.setTimeout(() => {
+      idleTimer = 0
+      if (doc.documentElement.hasAttribute("data-floatprompt-gripping")) return
+      idleHidden = true
+      lastTarget = null
+      over = undefined
+      show(true)
+    }, IDLE_MS)
+  }
   const show = (instant = false) => {
     // The element already picked has its own stroke and tag; the outline never doubles it.
     if (!over || !over.isConnected || over === options.selected?.()) {
@@ -255,15 +277,45 @@ export function startPicking(doc: Document, options: PickOptions): () => void {
     return t && !isOwnEvent(e, t) ? pickedFrom(t) : undefined
   }
   const move = (e: Event) => {
+    const pe = e as PointerEvent
+    const hasCoords = typeof pe.clientX === "number" && typeof pe.clientY === "number"
+    const movedEnough = !hasCoords || !Number.isFinite(lastX) || Math.hypot(pe.clientX - lastX, pe.clientY - lastY) >= 2
+    if (idleHidden) {
+      if (!movedEnough) return
+      idleHidden = false
+    }
     // Over a spacing grip, the element under it stays the one outlined (grips.ts).
     const t = rawTargetOf(e)
-    if (t === lastTarget) return
-    lastTarget = t ?? null
-    if (t && t.closest('[data-floatprompt="grips"]')) return
+    if (t && t.closest('[data-floatprompt="grips"]')) {
+      if (movedEnough) {
+        if (hasCoords) (lastX = pe.clientX), (lastY = pe.clientY)
+        bumpIdle()
+      }
+      return
+    }
     const next = targetOf(e)
-    if (next === over && !outline.hidden) return
+    if (!next) {
+      clearIdle()
+      idleHidden = false
+      lastTarget = t ?? null
+      if (over !== undefined || !outline.hidden) {
+        over = undefined
+        scheduleShow(false)
+      }
+      return
+    }
+    if (t === lastTarget && next === over && !outline.hidden) {
+      if (movedEnough) {
+        if (hasCoords) (lastX = pe.clientX), (lastY = pe.clientY)
+        bumpIdle()
+      }
+      return
+    }
+    if (hasCoords) (lastX = pe.clientX), (lastY = pe.clientY)
+    lastTarget = t ?? null
     over = next
     scheduleShow(false)
+    bumpIdle()
   }
   let touchTap: { x: number; y: number; target: Element } | null = null
   const cancelTouch = () => {
@@ -321,6 +373,7 @@ export function startPicking(doc: Document, options: PickOptions): () => void {
     stop()
   }
   const leave = () => {
+    clearIdle()
     lastTarget = null
     over = undefined
     show()
@@ -342,6 +395,7 @@ export function startPicking(doc: Document, options: PickOptions): () => void {
   function stop(): void {
     if (stopped) return
     stopped = true
+    clearIdle()
     if (pendingFrame) {
       win?.cancelAnimationFrame(pendingFrame)
       pendingFrame = 0

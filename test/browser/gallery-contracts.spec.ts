@@ -61,6 +61,13 @@ test("gallery-wide primitive contracts hold on every mounted control", async () 
         }
         const iw = ind.getBoundingClientRect().width
         if (iw <= 0) broken.push(`zero-width indicator on ${sc.getAttribute("aria-label") || sc.className}`)
+        for (const tab of sc.querySelectorAll<HTMLElement>('[data-slot="segmented-control-item"]')) {
+          if (tab.querySelector("svg")) continue
+          const cs = getComputedStyle(tab)
+          if (parseFloat(cs.paddingLeft) < 8 || parseFloat(cs.paddingRight) < 8 || cs.textOverflow !== "ellipsis") {
+            broken.push(`tight text tab padding on ${sc.getAttribute("aria-label") || tab.textContent?.trim()}`)
+          }
+        }
       }
       return { checkedCount, broken }
     })

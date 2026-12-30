@@ -89,7 +89,15 @@
   text-overflow: ellipsis;
   pointer-events: none;
 }
-[data-floatprompt] [data-slot="slider"] > .floatprompt-token,
+[data-floatprompt] [data-slot="slider"] > .floatprompt-token {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--fp-field-pad-x);
+  display: block;
+  max-width: 50%;
+  line-height: var(--fp-row);
+}
 [data-floatprompt] [data-slot="slider"] > .floatprompt-slider-icon {
   position: absolute;
   top: 0;
@@ -324,11 +332,11 @@
   text-overflow: ellipsis;
   cursor: default;
 }
-/* Text tabs need block layout so text-overflow: ellipsis triggers while keeping tight side padding so 2-tab labels
-   like "Column" and "No wrap" fit cleanly at 236px. */
+/* Text tabs need block layout so text-overflow: ellipsis triggers while preserving full --fp-field-pad-x horizontal
+   padding integrity even when the panel narrows and labels truncate. */
 [data-floatprompt] [data-slot="segmented-control-item"]:not(:has(svg)) {
   display: block;
-  padding: 0 var(--fp-space-075);
+  padding: 0 var(--fp-field-pad-x);
   line-height: var(--fp-row);
   text-align: center;
 }
@@ -637,10 +645,12 @@
   gap: var(--fp-space-15);
   width: 100%;
   height: var(--fp-button);
-  padding: 0;
+  padding: 0 var(--fp-field-pad-x);
+  overflow: hidden;
   border: 0;
   border-radius: var(--fp-control-radius);
   background: var(--fp-control);
+  white-space: nowrap;
   cursor: default;
   transition: background-color var(--fp-fast);
 }
@@ -651,6 +661,7 @@
   justify-content: flex-start;
   gap: var(--fp-space-3);
   height: calc(var(--fp-thumb-height) + 2 * var(--fp-space-075));
+  padding-right: 0;
   padding-left: var(--fp-field-pad-x);
   background: none;
   text-align: left;
