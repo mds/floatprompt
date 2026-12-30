@@ -84,7 +84,7 @@ Total indexed source files: **105**
 | `src/panel/comment-anchors.ts` | 202 | Anchoring, persistence, and DOM re-attachment for page comments (selectors, text quotes, and area boxes). |
 | `src/panel/comment-data.ts` | 86 | Schema types, validation, and copy formatting for page review comments (floatprompt-review/1). |
 | `src/panel/comments.ts` | 1194 | Interactive Comment mode overlay: pin placement, text/area dragging, popovers, and SPA route sync. |
-| `src/panel/grid.ts` | 1003 | Page layout guide overlay (top-level Grid section): draws a uniform viewport pixel grid ("grid"), Figma-style vertical column bands ("columns"),... |
+| `src/panel/grid.ts` | 1038 | Page layout guide overlay (top-level Grid section): draws a uniform viewport pixel grid ("grid"), Figma-style vertical column bands ("columns"),... |
 | `src/panel/grips.ts` | 607 | On-page spacing grips for padding, margin, and flex/grid gaps. With Target on, hovering an element shows its padding and margin as interactive... |
 | `src/panel/motion.ts` | 452 | Non-invasive page motion detection and playback control. Watches CSS @keyframes animations, WAAPI el.animate(), playing <video> elements, and... |
 | `src/panel/pick.ts` | 584 | Element picking overlay on the page: while picking, the element under the pointer gets an aria-hidden overlay box marked data-floatprompt-overlay... |
@@ -139,7 +139,7 @@ Total indexed source files: **105**
 | File | LOC | Purpose |
 | --- | ---: | --- |
 | `src/panel/parts/move.ts` | 1807 | floatprompt-move: moving, resizing, throwing, and docking the floating launcher. UI SDK's createMove places keyed objects inside fixed `bounds`,... |
-| `src/panel/parts/page-room.ts` | 65 | Room for a docked panel: the page's <html> is padded by the panel's width, so the page lays out beside it. The padding lives in its own... |
+| `src/panel/parts/page-room.ts` | 159 | Room for a docked panel and Grid rulers: the page's <html> is padded by the docked panel's width and (when Rulers are on) the top/left ruler size,... |
 | `src/panel/parts/sizer.ts` | 150 | floatprompt-sizer: the edge under a long list that sets the list's height (choice.md, "Long lists: compact rows"). UI SDK ships no part that grows... |
 | `src/panel/parts/ui.ts` | 787 | FloatPrompt's prefixed UI SDK custom elements (`floatprompt-*`): Registers every UI SDK primitive FloatPrompt uses under `floatprompt-*` tags via... |
 

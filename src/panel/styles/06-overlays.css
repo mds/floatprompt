@@ -243,8 +243,8 @@ html[data-floatprompt-xray] body [data-floatprompt-xray-media]:not([data-floatpr
 html[data-floatprompt-xray] body :is(img, video)[data-floatprompt-xray-media]:not([data-floatprompt], [data-floatprompt] *, [data-floatprompt-overlay], [data-floatprompt-overlay] *) {
   object-position: 100000px 0 !important;
 }
-/* Only the Y ruler and its readout clear the panel.
-   The X ruler and both guides stay anchored to the viewport. */
+/* The 0 corner, X ruler, and Y ruler all frame the page canvas beside a left-docked panel,
+   while ::before fills the left 0..inset strip with --fp-surface so no site background bleeds through. */
 [data-floatprompt="grid-overlay"] {
   --fp-ruler-size: var(--fp-play-size);
   --fp-guide-hit: var(--fp-edge-grab);
@@ -256,11 +256,23 @@ html[data-floatprompt-xray] body :is(img, video)[data-floatprompt-xray-media]:no
   inset: 0;
   pointer-events: none;
 }
+[data-floatprompt="grid-overlay"] .floatprompt-rulers::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  width: var(--fp-live-ruler-inset, 0px);
+  background: var(--fp-surface);
+  pointer-events: none;
+  content: "";
+}
 [data-floatprompt="grid-overlay"] .floatprompt-ruler-corner {
   position: absolute;
   top: 0;
   left: 0;
   z-index: 2;
+  translate: var(--fp-live-ruler-inset, 0) 0;
   display: grid;
   place-items: center;
   color: var(--fp-secondary);
@@ -286,7 +298,7 @@ html[data-floatprompt-xray] body :is(img, video)[data-floatprompt-xray-media]:no
 [data-floatprompt="grid-overlay"] .floatprompt-ruler[data-axis="x"] {
   top: 0;
   right: 0;
-  left: var(--fp-ruler-size);
+  left: calc(var(--fp-live-ruler-inset, 0px) + var(--fp-ruler-size));
   height: var(--fp-ruler-size);
   border-bottom: var(--fp-line-width) solid var(--fp-line);
   cursor: ns-resize;

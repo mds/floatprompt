@@ -7,6 +7,7 @@ import { bindDrag } from "@ui-sdk/core"
 import { OWN, PICKABLE } from "./bind.ts"
 import { isOwn } from "./pick.ts"
 import { PANEL_UI_CLASS } from "./gate.ts"
+import { clearRulerRoom, getRoomInset, makeRulerRoom } from "./parts/page-room.ts"
 import type { GridAlign, GridGuide, GridSettings } from "./settings.ts"
 
 export const GRID_OVERLAY = "grid-overlay"
@@ -360,7 +361,9 @@ export function detectPageGrid(doc: Document): Partial<GridSettings> | undefined
   const win = doc.defaultView
   if (!win || !doc.body) return undefined
   const vw = viewportWidth(doc)
-  if (vw < 100) return undefined
+  const inset = getRoomInset(doc)
+  const canvasW = Math.max(0, vw - inset.left - inset.right)
+  if (canvasW < 100) return undefined
 
   interface GridCandidate {
     count: number
@@ -374,7 +377,7 @@ export function detectPageGrid(doc: Document): Partial<GridSettings> | undefined
   const bySig = new Map<string, GridCandidate>()
   let bestContainer: { contentW: number } | undefined
 
-  const minWidth = Math.min(320, vw * 0.4)
+  const minWidth = Math.min(320, canvasW * 0.4)
   for (const el of pageElements(doc.body)) {
     // Size rules out most elements, so read it before the costlier styles.
     const r = el.getBoundingClientRect()
@@ -396,8 +399,8 @@ export function detectPageGrid(doc: Document): Partial<GridSettings> | undefined
         if (avg >= 24 && cols.every((c) => Math.abs(c - avg) <= tol)) {
           const trackSize = Math.max(8, Math.round(avg))
           const gutter = Math.max(0, Math.round(parseFloat(cs.columnGap) || 0))
-          const leftMargin = Math.max(0, Math.round(contentL))
-          const rightMargin = Math.max(0, Math.round(vw - contentR))
+          const leftMargin = Math.max(0, Math.round(contentL - inset.left))
+          const rightMargin = Math.max(0, Math.round(vw - inset.right - contentR))
           const sig = `${cols.length}:${trackSize}:${gutter}:${leftMargin}:${rightMargin}`
           const prev = bySig.get(sig)
           if (prev) {
@@ -414,9 +417,9 @@ export function detectPageGrid(doc: Document): Partial<GridSettings> | undefined
     const maxW = /^(\d+(?:\.\d+)?)px$/.exec(cs.maxWidth)
     if (maxW && r.height >= 200) {
       const limit = Number(maxW[1])
-      const leftMargin = Math.round(contentL)
-      const rightMargin = Math.round(vw - contentR)
-      if (limit >= 360 && limit <= vw - 32 && leftMargin >= 16 && Math.abs(leftMargin - rightMargin) <= 6) {
+      const leftMargin = Math.round(contentL - inset.left)
+      const rightMargin = Math.round(vw - inset.right - contentR)
+      if (limit >= 360 && limit <= canvasW - 32 && leftMargin >= 16 && Math.abs(leftMargin - rightMargin) <= 6) {
         if (!bestContainer || contentW > bestContainer.contentW) bestContainer = { contentW }
       }
     }
@@ -469,13 +472,22 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
     return raw === "light" ? "light" : "dark"
   }
 
-  // The launcher reports the visible left inset during docking and resizing.
-  // Moving the Y ruler never changes the X canvas, the page or stored guides.
+  // The launcher reports the visible left inset during docking and resizing so the 0 corner, both rulers, and the
+  // left backdrop strip track the docked panel smoothly.
   const launcher = options.before
   let leftInset = launcher?.getAttribute("data-dock") === "left" ? launcher.getBoundingClientRect().width : 0
+  let rulerRoomOwner: Element | undefined
   const onInset = (event: Event) => {
     leftInset = (event as CustomEvent<number>).detail
-    root?.style.setProperty("--fp-live-ruler-inset", `${leftInset}px`)
+    if (!root) return
+    root.style.setProperty("--fp-live-ruler-inset", `${leftInset}px`)
+    const xCanvas = root.querySelector<HTMLCanvasElement>('.floatprompt-ruler[data-axis="x"] canvas')
+    if (xCanvas) drawRuler(xCanvas, "x", root)
+    for (const g of root.querySelectorAll<HTMLElement>('.floatprompt-guide[data-axis="x"]')) {
+      const at = parseFloat(g.style.getPropertyValue("--fp-live-guide-at"))
+      const tag = g.querySelector<HTMLElement>(".floatprompt-guide-tag")
+      if (tag && Number.isFinite(at)) tag.textContent = guideLabelPx("x", at)
+    }
   }
   launcher?.addEventListener("dockinset", onInset)
 
@@ -495,15 +507,17 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
 
   const appendBands = (host: ParentNode, s: GridSettings) => {
     if (!win) return
+    const inset = getRoomInset(doc)
     const axis = s.type === "rows" ? "row" : "col"
-    const span = axis === "row" ? win.innerHeight : viewportWidth(doc)
+    const origin = axis === "row" ? inset.top : inset.left
+    const span = Math.max(0, axis === "row" ? win.innerHeight - inset.top : viewportWidth(doc) - inset.left - inset.right)
     const tracks = computeGuideTracks(span, s.count, s.align, s.trackSize, s.margin, s.gutter)
     for (const track of tracks) {
       if (track.size <= 0) continue
       const band = doc.createElement("div")
       band.className = "floatprompt-gridband"
       band.dataset.axis = axis
-      band.style.setProperty("--fp-live-grid-at", `${track.at}px`)
+      band.style.setProperty("--fp-live-grid-at", `${track.at + origin}px`)
       band.style.setProperty("--fp-live-grid-span", `${track.size}px`)
       host.append(band)
     }
@@ -567,7 +581,7 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
 
   const drawRuler = (canvas: HTMLCanvasElement, axis: "x" | "y", host: HTMLElement) => {
     if (!win) return
-    const span = Math.max(0, (axis === "x" ? viewportWidth(doc) : win.innerHeight) - RULER_SIZE)
+    const span = Math.max(0, (axis === "x" ? viewportWidth(doc) - leftInset : win.innerHeight) - RULER_SIZE)
     const w = axis === "x" ? span : RULER_SIZE
     const h = axis === "x" ? RULER_SIZE : span
     if (w <= 0 || h <= 0) return
@@ -587,10 +601,10 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
     ctx.lineWidth = 1
     ctx.font = `500 9px ${fontFamily}`
     ctx.textBaseline = "top"
-    const maxPx = span + RULER_SIZE
+    // Page content begins at (leftInset + RULER_SIZE, RULER_SIZE), so canvas pos 0 is page 0.
     ctx.beginPath()
-    for (let px = 100; px <= maxPx; px += 100) {
-      const pos = px - RULER_SIZE + 0.5
+    for (let px = 100; px <= span; px += 100) {
+      const pos = px + 0.5
       const len = 11
       if (axis === "x") {
         ctx.moveTo(pos, RULER_SIZE - len)
@@ -601,8 +615,8 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
       }
     }
     ctx.stroke()
-    for (let px = 100; px <= maxPx; px += 100) {
-      const pos = px - RULER_SIZE
+    for (let px = 100; px <= span; px += 100) {
+      const pos = px
       if (axis === "x") {
         ctx.fillText(String(px), pos + 3, 2)
       } else {
@@ -615,6 +629,12 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
     }
   }
 
+  const guideLabelPx = (axis: "x" | "y", at: number): string => {
+    const s = options.settings()
+    const origin = s.rulers ? (axis === "x" ? leftInset + RULER_SIZE : RULER_SIZE) : 0
+    return fmtGuidePx(Math.max(0, at - origin))
+  }
+
   const makeGuideEl = (axis: "x" | "y", at: number, index: number | null): HTMLElement => {
     const el = doc.createElement("div")
     el.className = "floatprompt-guide"
@@ -624,7 +644,7 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
     line.className = "floatprompt-guide-line"
     const tag = doc.createElement("span")
     tag.className = "floatprompt-guide-tag"
-    tag.textContent = fmtGuidePx(at)
+    tag.textContent = guideLabelPx(axis, at)
     el.append(line, tag)
     if (index !== null) {
       el.addEventListener("pointerdown", (e) => {
@@ -674,7 +694,7 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
       guideEl.style.setProperty("--fp-live-guide-at", `${at}px`)
       if (next.snapped) guideEl.dataset.snapped = "true"
       else delete guideEl.dataset.snapped
-      tagEl.textContent = fmtGuidePx(at)
+      tagEl.textContent = guideLabelPx(axis, at)
     }
     guideEl.setAttribute("data-active", "")
     doc.documentElement.setAttribute("data-floatprompt-guiding", axis)
@@ -960,12 +980,23 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
       stopDrag?.()
       setListening("none")
       clearXray()
+      if (rulerRoomOwner) {
+        clearRulerRoom(rulerRoomOwner)
+        rulerRoomOwner = undefined
+      }
       root?.remove()
       root = undefined
       return
     }
     const wasConnected = Boolean(root?.isConnected)
     const host = ensureRoot()
+    if (s.rulers) {
+      rulerRoomOwner = host
+      makeRulerRoom(host, RULER_SIZE, RULER_SIZE)
+    } else if (rulerRoomOwner) {
+      clearRulerRoom(rulerRoomOwner)
+      rulerRoomOwner = undefined
+    }
     if (refreshOpts?.bandsOnly && wasConnected) {
       if (s.on && s.type === "grid") host.style.setProperty("--fp-live-grid-size", `${s.size}px`)
       else host.style.removeProperty("--fp-live-grid-size")
@@ -995,6 +1026,10 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
       stopDrag?.()
       setListening("none")
       clearXray()
+      if (rulerRoomOwner) {
+        clearRulerRoom(rulerRoomOwner)
+        rulerRoomOwner = undefined
+      }
       root?.remove()
       root = undefined
     },

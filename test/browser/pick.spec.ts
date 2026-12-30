@@ -3265,12 +3265,12 @@ test("Target pushes declared sections down and promotes edited elements to the t
   })
 })
 
-test("Grid Rulers keep the viewport origin across real dock changes and preserve guides with rulers off", async () => {
+test("Grid Rulers frame the page canvas across dock changes and preserve guides with rulers off", async () => {
   await withLocal(async (open) => {
     const page = await open(PAGE)
     await drawPicker(page)
 
-    // Turn Grid on via header button: Rulers default ON with Grid.
+    // Turn Grid on via header button: Rulers default ON with Grid and pad the page on top and left.
     await page.locator('[data-floatprompt] [data-foot="grid"] button').click()
     await frames(page)
     const rulersSwitch = page.locator('[data-floatprompt] floatprompt-switch[data-id="floatprompt-grid-rulers"]')
@@ -3282,19 +3282,23 @@ test("Grid Rulers keep the viewport origin across real dock changes and preserve
     await expect(topRuler).toBeVisible()
     await expect(leftRuler).toBeVisible()
 
-    // Drag a horizontal guide down from the top ruler and a vertical guide right from the left ruler.
+    // Drag a horizontal guide down from the top ruler and a vertical guide right from the left ruler (Alt disables magnetic snap).
     const topBox = (await topRuler.boundingBox())!
     await page.mouse.move(topBox.x + 120, topBox.y + 10)
     await page.mouse.down()
+    await page.keyboard.down("Alt")
     await page.mouse.move(topBox.x + 120, 140, { steps: 4 })
     await page.mouse.up()
+    await page.keyboard.up("Alt")
     await frames(page)
 
     const leftBox = (await leftRuler.boundingBox())!
     await page.mouse.move(leftBox.x + 10, leftBox.y + 100)
     await page.mouse.down()
+    await page.keyboard.down("Alt")
     await page.mouse.move(220, leftBox.y + 100, { steps: 4 })
     await page.mouse.up()
+    await page.keyboard.up("Alt")
     await frames(page)
 
     const guidesAfterDrag = await page.evaluate(() =>
@@ -3313,17 +3317,18 @@ test("Grid Rulers keep the viewport origin across real dock changes and preserve
     const tickCanvas = await topRuler.locator("canvas").elementHandle()
     const initial = await overlay.boundingBox()
     await expect(overlay.locator(".floatprompt-ruler-corner")).toHaveText("0")
-    const before = await topRuler.boundingBox()
     const guide = overlay.locator('.floatprompt-guide[data-axis="x"]')
+    await expect(guide.first().locator(".floatprompt-guide-tag")).toHaveText("200px")
     await dockPanel(page, "left")
+    const dockW = (await launcher.boundingBox())!.width
     expect(await overlay.boundingBox()).toEqual(initial)
-    expect(await topRuler.boundingBox()).toEqual(before)
+    expect((await topRuler.boundingBox())!.x).toBeCloseTo(dockW + 20, 0)
+    expect((await overlay.locator(".floatprompt-ruler-corner").boundingBox())!.x).toBeCloseTo(dockW, 0)
     expect(await tickCanvas!.evaluate((el) => el.isConnected)).toBe(true)
-    await expect(guide.first().locator(".floatprompt-guide-tag")).toHaveText("220px")
     const left = (await leftRuler.boundingBox())!
-    expect(left.x).toBeCloseTo((await launcher.boundingBox())!.width, 0)
+    expect(left.x).toBeCloseTo(dockW, 0)
 
-    // A guide pulled out of the side ruler reads 300px from the viewport.
+    // A guide pulled out of the side ruler to window 300px reads cleanly relative to the page's canvas left edge.
     await page.mouse.move(left.x + 10, 100)
     await page.mouse.down()
     await page.keyboard.down("Alt")
@@ -3332,7 +3337,7 @@ test("Grid Rulers keep the viewport origin across real dock changes and preserve
     await page.keyboard.up("Alt")
     await frames(page)
     const added = guide.nth(1)
-    await expect(added.locator(".floatprompt-guide-tag")).toHaveText("300px")
+    await expect(added.locator(".floatprompt-guide-tag")).toHaveText(`${Math.round(300 - (dockW + 20))}px`)
     const at300 = await added.boundingBox()
     expect(at300!.x + at300!.width / 2).toBeCloseTo(300, 1)
     const rulerAfterEdit = await topRuler.locator("canvas").elementHandle()
@@ -3346,7 +3351,7 @@ test("Grid Rulers keep the viewport origin across real dock changes and preserve
     for (const side of [null, "left", "right"] as const) {
       await dockPanel(page, side)
       expect(await added.boundingBox()).toEqual(at300)
-      expect(await topRuler.boundingBox()).toEqual(before)
+      expect((await topRuler.boundingBox())!.x).toBeCloseTo(side === "left" ? 480 : 20, 0)
       expect(await rulerAfterEdit!.evaluate((el) => el.isConnected)).toBe(true)
       expect((await leftRuler.boundingBox())!.x).toBeCloseTo(side === "left" ? 460 : 0, 0)
     }
@@ -3529,21 +3534,41 @@ test("Grid Rulers draw 100px-only ticks, magnetically snap to edges/baselines/mi
     await frames(page)
     await expect(page.locator('[data-floatprompt] floatprompt-switch[data-id="floatprompt-grid-rulers"]')).toHaveAttribute("data-checked", "")
 
-    // 1. Top ruler draws ticks ONLY at 100px intervals (no 10px or 50px hash marks).
+    // 1. Top ruler draws ticks ONLY at 100px intervals from the page's (0, 0) canvas edge (no 10px or 50px hash marks),
+    // and Rulers reserve 20px of top and left page room just like docking.
     const tickInk = await page.evaluate(() => {
       const canvas = document.querySelector<HTMLCanvasElement>('[data-floatprompt="grid-overlay"] .floatprompt-ruler[data-axis="x"] canvas')!
       const ctx = canvas.getContext("2d")!
       const dpr = Math.max(1, window.devicePixelRatio || 1)
       const hasInkAt = (pxOnPage: number) => {
-        const x = Math.round((pxOnPage - 20) * dpr)
+        const x = Math.round(pxOnPage * dpr)
         const y = Math.round(14 * dpr)
         const data = ctx.getImageData(Math.max(0, x - 1), y, 3, 4).data
         for (let i = 3; i < data.length; i += 4) if (data[i]! > 0) return true
         return false
       }
-      return { at30: hasInkAt(30), at50: hasInkAt(50), at100: hasInkAt(100), at200: hasInkAt(200) }
+      const cs = getComputedStyle(document.documentElement)
+      return {
+        at30: hasInkAt(30),
+        at50: hasInkAt(50),
+        at100: hasInkAt(100),
+        at200: hasInkAt(200),
+        padTop: cs.paddingTop,
+        padLeft: cs.paddingLeft,
+        rulerTopVar: cs.getPropertyValue("--fp-ruler-top").trim(),
+        rulerLeftVar: cs.getPropertyValue("--fp-ruler-left").trim(),
+      }
     })
-    expect(tickInk).toEqual({ at30: false, at50: false, at100: true, at200: true })
+    expect(tickInk).toEqual({
+      at30: false,
+      at50: false,
+      at100: true,
+      at200: true,
+      padTop: "20px",
+      padLeft: "20px",
+      rulerTopVar: "20px",
+      rulerLeftVar: "20px",
+    })
 
     // 2. Magnetic snapping to card left edge, gap midpoint, and card bottom edge.
     const boxes = await page.evaluate(() => {
@@ -3610,7 +3635,40 @@ test("Grid Rulers draw 100px-only ticks, magnetically snap to edges/baselines/mi
       const now = await geometry()
       expect(now.center).toBeCloseTo(original.center + shift, 0)
       expect({ ...now, center: 0 }).toEqual({ ...original, center: 0 })
+      if (side === "left") {
+        // When docked left with Rulers on, 0-corner and X ruler shift right beside the panel, page padding stacks
+        // (panel + 20px), and .floatprompt-rulers::before fills the 0..panel strip in --fp-surface with zero bleed.
+        const dockedRulers = await page.evaluate(() => {
+          const corner = document.querySelector('[data-floatprompt="grid-overlay"] .floatprompt-ruler-corner')!.getBoundingClientRect()
+          const xBar = document.querySelector('[data-floatprompt="grid-overlay"] .floatprompt-ruler[data-axis="x"]')!.getBoundingClientRect()
+          const rulers = document.querySelector('[data-floatprompt="grid-overlay"] .floatprompt-rulers')!
+          const before = getComputedStyle(rulers, "::before")
+          const cs = getComputedStyle(document.documentElement)
+          return {
+            cornerLeft: Math.round(corner.left),
+            xBarLeft: Math.round(xBar.left),
+            padLeft: Math.round(parseFloat(cs.paddingLeft)),
+            padTop: Math.round(parseFloat(cs.paddingTop)),
+            backdropW: Math.round(parseFloat(before.width)),
+            backdropBg: before.backgroundColor,
+          }
+        })
+        expect(dockedRulers.cornerLeft).toBe(Math.round(panel))
+        expect(dockedRulers.xBarLeft).toBe(Math.round(panel) + 20)
+        expect(dockedRulers.padLeft).toBe(Math.round(panel) + 20)
+        expect(dockedRulers.padTop).toBe(20)
+        expect(dockedRulers.backdropW).toBe(Math.round(panel))
+        expect(dockedRulers.backdropBg).not.toBe("rgba(0, 0, 0, 0)")
+      }
     }
+    // Turning Rulers off restores padding-top and padding-left to 0 cleanly.
+    await page.locator('[data-floatprompt] floatprompt-switch[data-id="floatprompt-grid-rulers"]').click()
+    await frames(page)
+    const afterRulersOff = await page.evaluate(() => {
+      const cs = getComputedStyle(document.documentElement)
+      return { top: cs.paddingTop, left: cs.paddingLeft }
+    })
+    expect(afterRulersOff).toEqual({ top: "0px", left: "0px" })
   })
 })
 
