@@ -41,7 +41,7 @@ Total indexed source files: **105**
 | `src/panel/cli.ts` | 889 | The `floatprompt` command (plain Node, no network, so an agent runs a rule instead of remembering it). bin/floatprompt.mjs runs main() from the... |
 | `src/panel/code-values.ts` | 141 | A declaration's code values, with nothing drawn and nothing else imported: what a panel that doesn't draw (no `?float`, or a production build)... |
 | `src/panel/css-shorthands.ts` | 97 | Which CSS properties set which: one shared table for the token probe, the rule finder and the source lookup. |
-| `src/panel/declare-from.ts` | 1356 | declareFrom(element): builds a panel declaration for a picked element from its computed styles, grouped like a design inspector (Content, Layout,... |
+| `src/panel/declare-from.ts` | 1360 | declareFrom(element): builds a panel declaration for a picked element from its computed styles, grouped like a design inspector (Content, Layout,... |
 | `src/panel/floatdata.ts` | 271 | FloatData: the structured record FloatPrompt writes for coding agents and captures, the FloatDefault record saved by Set as default, and the... |
 | `src/panel/floatprompt.ts` | 405 | FloatPrompt page-client bridge: a panel with a header acts as FloatPrompt's corner ghost, taking over the page client's indicator and reflecting... |
 | `src/panel/gate.ts` | 298 | On-and-off gating for FloatPrompt design tools (DialKit model): - On by default in development on local addresses (localhost, 0.0.0.0, 127.x.x.x,... |
@@ -139,7 +139,7 @@ Total indexed source files: **105**
 | File | LOC | Purpose |
 | --- | ---: | --- |
 | `src/panel/parts/move.ts` | 1807 | floatprompt-move: moving, resizing, throwing, and docking the floating launcher. UI SDK's createMove places keyed objects inside fixed `bounds`,... |
-| `src/panel/parts/page-room.ts` | 159 | Room for a docked panel and Grid rulers: the page's <html> is padded by the docked panel's width and (when Rulers are on) the top/left ruler size,... |
+| `src/panel/parts/page-room.ts` | 508 | Room for a docked panel and Grid rulers: the page's <html> is padded by the docked panel's width and (when Rulers are on) the top/left ruler size,... |
 | `src/panel/parts/sizer.ts` | 150 | floatprompt-sizer: the edge under a long list that sets the list's height (choice.md, "Long lists: compact rows"). UI SDK ships no part that grows... |
 | `src/panel/parts/ui.ts` | 787 | FloatPrompt's prefixed UI SDK custom elements (`floatprompt-*`): Registers every UI SDK primitive FloatPrompt uses under `floatprompt-*` tags via... |
 

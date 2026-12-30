@@ -16,6 +16,7 @@
 
 import { CORNER_SHAPE_PROPERTY, cornerShapePercent, isOwn, readColor, TEXT_PROPERTY, wordsOf, wordsOnly } from "./bind.ts"
 import { parseTracks } from "./grid.ts"
+import { withoutPageRoom } from "./parts/page-room.ts"
 import { INHERITED, indexTokens, isScaleStep, linkFor, reachOf, ruleFor, stepPrefix, suspendStates, type TokenIndex } from "./token-probe.ts"
 import { LONGHANDS, moduleClass, shorthandsOf } from "./css-shorthands.ts"
 import { isUtilityClass } from "./utility-class.ts"
@@ -1231,14 +1232,17 @@ export function declareFrom(element: Element, options: DeclareFromOptions = {}):
       : undefined
   // One pass over the page's rules for the whole pick, shared by the token probe and the rule finder.
   const index = options.tokens === false ? undefined : indexTokens(doc)
-  // Read at rest, from the first reading on: the rules that match only because the pointer is over it (it was just
-  // clicked), token-only ones too, set aside until the reading's done, and put back exactly.
-  const resume = index ? suspendStates(element, index) : () => {}
-  try {
-    return declarationAtRest(element, options, snapOf(element, options, index, computed, fonts, fontCaps))
-  } finally {
-    resume()
-  }
+  // Read at rest and without FloatPrompt's temporary pinned-header overrides: the rules that match only because the
+  // pointer is over it (it was just clicked), token-only ones, and temporary fixed-header room rules are set aside
+  // synchronously until the reading's done, then put back cleanly before paint.
+  return withoutPageRoom(doc, () => {
+    const resume = index ? suspendStates(element, index) : () => {}
+    try {
+      return declarationAtRest(element, options, snapOf(element, options, index, computed, fonts, fontCaps))
+    } finally {
+      resume()
+    }
+  })
 }
 
 /** The element's snapshot: what the browser computes for it, and the page's tokens and rules as they apply to it. */

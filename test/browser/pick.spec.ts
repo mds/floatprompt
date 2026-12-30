@@ -3720,6 +3720,170 @@ test("Docking narrows the page: selection follows, picking never moves it, and p
   })
 })
 
+test("Page room shifts fixed and sticky top headers cleanly without touching modals, bottom bars, or inline styles", async () => {
+  await withLocal(async (open) => {
+    const page = await open(PAGE)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.addStyleTag({
+      content: `
+        body { min-height: 2000px; }
+        .t-fixed-vw { position: fixed; top: 0; left: 0; width: 100vw; height: 48px; background: #222; z-index: 10; }
+        .t-pill-tx { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: 320px; height: 40px; background: #333; z-index: 11; }
+        .t-pill-auto { position: fixed; top: 64px; left: 0; right: 0; margin: 0 auto; width: 300px; height: 36px; background: #444; z-index: 11; }
+        .t-chip-left { position: fixed; top: 16px; left: 16px; width: 80px; height: 32px; background: #555; z-index: 12; }
+        .t-chip-right { position: fixed; top: 16px; right: 16px; width: 80px; height: 32px; background: #666; z-index: 12; }
+        .t-sticky { position: sticky; top: 0; height: 40px; background: #2a2; z-index: 9; }
+        .t-backdrop { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
+        .t-bottom { position: fixed; bottom: 0; left: 0; right: 0; height: 40px; background: #777; z-index: 10; }
+        .t-aware { position: fixed; top: var(--fp-canvas-top, 0px); left: 120px; width: 100px; height: 32px; background: #888; z-index: 12; }
+      `,
+    })
+    await page.evaluate(() => {
+      const mk = (cls: string) => {
+        const el = document.createElement("div")
+        el.className = cls
+        return el
+      }
+      document.body.prepend(mk("t-sticky"))
+      for (const cls of ["t-fixed-vw", "t-pill-tx", "t-pill-auto", "t-chip-left", "t-chip-right", "t-backdrop", "t-bottom", "t-aware"]) {
+        document.body.append(mk(cls))
+      }
+    })
+
+    const snap = () =>
+      page.evaluate(() => {
+        const vw = document.documentElement.clientWidth
+        const vh = window.innerHeight
+        const r = (sel: string) => {
+          const el = document.querySelector(sel)!
+          const b = el.getBoundingClientRect()
+          return {
+            top: Math.round(b.top),
+            left: Math.round(b.left),
+            right: Math.round(b.right),
+            bottom: Math.round(b.bottom),
+            width: Math.round(b.width),
+            center: Math.round(b.left + b.width / 2),
+            inline: el.getAttribute("style") ?? "",
+          }
+        }
+        const cs = getComputedStyle(document.documentElement)
+        return {
+          vw,
+          vh,
+          canvasTop: cs.getPropertyValue("--fp-canvas-top").trim(),
+          canvasLeft: cs.getPropertyValue("--fp-canvas-left").trim(),
+          canvasRight: cs.getPropertyValue("--fp-canvas-right").trim(),
+          overflow: document.documentElement.scrollWidth > window.innerWidth,
+          tagged: document.querySelectorAll("[data-fp-room]").length,
+          fixedVw: r(".t-fixed-vw"),
+          pillTx: r(".t-pill-tx"),
+          pillAuto: r(".t-pill-auto"),
+          chipLeft: r(".t-chip-left"),
+          chipRight: r(".t-chip-right"),
+          sticky: r(".t-sticky"),
+          backdrop: r(".t-backdrop"),
+          bottom: r(".t-bottom"),
+          aware: r(".t-aware"),
+        }
+      })
+
+    const before = await snap()
+    await drawPicker(page)
+
+    // Turn Grid + Rulers on (floating panel).
+    await page.locator('[data-floatprompt] [data-foot="grid"] button').click()
+    await frames(page)
+    const floating = await snap()
+    expect(floating.canvasTop).toBe("20px")
+    expect(floating.canvasLeft).toBe("20px")
+    expect(floating.canvasRight).toBe("0px")
+    expect(floating.fixedVw).toMatchObject({ top: 20, left: 20, width: floating.vw - 20, inline: "" })
+    expect(floating.pillTx).toMatchObject({ top: 36, center: Math.round((20 + floating.vw) / 2), inline: "" })
+    expect(floating.pillAuto).toMatchObject({ top: 84, center: Math.round((20 + floating.vw) / 2), inline: "" })
+    expect(floating.chipLeft).toMatchObject({ top: 36, left: 36, inline: "" })
+    expect(floating.chipRight).toMatchObject({ top: 36, right: floating.vw - 16, inline: "" })
+    // Self-aware element uses --fp-canvas-top directly and must NOT double-shift to 40px.
+    expect(floating.aware.top).toBe(20)
+    // Non-targets (full-screen backdrop & bottom bar) stay untouched.
+    expect(floating.backdrop).toMatchObject({ top: 0, left: 0, width: floating.vw, bottom: floating.vh })
+    expect(floating.bottom).toMatchObject({ bottom: floating.vh, left: 0 })
+
+    // Scroll down 300px: sticky top header must stay pinned at y = 20 right below the top ruler.
+    await page.evaluate(() => window.scrollTo(0, 300))
+    await frames(page)
+    expect((await snap()).sticky.top).toBe(20)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await frames(page)
+
+    // Dock Left + Rulers ON: full-width narrows, pills re-center, chips clear, zero overflow.
+    await dockPanel(page, "left")
+    const panelW = Math.round((await page.locator('[data-floatprompt="launcher"]').boundingBox())!.width)
+    const leftDocked = await snap()
+    const leftInset = panelW + 20
+    expect(leftDocked.overflow).toBe(false)
+    expect(leftDocked.canvasLeft).toBe(`${leftInset}px`)
+    expect(leftDocked.fixedVw).toMatchObject({ top: 20, left: leftInset, width: leftDocked.vw - leftInset, inline: "" })
+    expect(leftDocked.pillTx).toMatchObject({ top: 36, center: Math.round((leftInset + leftDocked.vw) / 2), inline: "" })
+    expect(leftDocked.pillAuto).toMatchObject({ top: 84, center: Math.round((leftInset + leftDocked.vw) / 2), inline: "" })
+    expect(leftDocked.chipLeft).toMatchObject({ top: 36, left: leftInset + 16, inline: "" })
+    expect(leftDocked.chipRight).toMatchObject({ top: 36, right: leftDocked.vw - 16, inline: "" })
+    expect(leftDocked.aware.top).toBe(20)
+
+    // Late-mounted fixed header appended while room is active is caught automatically.
+    await page.evaluate(() => {
+      const late = document.createElement("div")
+      late.className = "t-late-fixed"
+      late.style.cssText = "position:fixed;top:0;left:0;right:0;height:44px;background:#922;z-index:13"
+      document.body.append(late)
+    })
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const b = document.querySelector(".t-late-fixed")!.getBoundingClientRect()
+          return { top: Math.round(b.top), left: Math.round(b.left), right: Math.round(b.right) }
+        }),
+      )
+      .toEqual({ top: 20, left: leftInset, right: leftDocked.vw })
+
+    // Dock Right + Rulers ON: right chip clears right dock, full-width narrows on both sides, pills re-center.
+    await dockPanel(page, "right")
+    const rightDocked = await snap()
+    expect(rightDocked.overflow).toBe(false)
+    expect(rightDocked.canvasLeft).toBe("20px")
+    expect(rightDocked.canvasRight).toBe(`${panelW}px`)
+    expect(rightDocked.fixedVw).toMatchObject({ top: 20, left: 20, right: rightDocked.vw - panelW, width: rightDocked.vw - 20 - panelW })
+    expect(rightDocked.pillTx).toMatchObject({ top: 36, center: Math.round((20 + rightDocked.vw - panelW) / 2) })
+    expect(rightDocked.chipRight).toMatchObject({ top: 36, right: rightDocked.vw - panelW - 16 })
+
+    // Target mode declareFrom on the shifted fixed header reads clean styles without mutating inline style.
+    const picked = await page.evaluate(() => {
+      const w = window as unknown as { FloatPrompt: { declareFrom: (el: Element) => { panel?: string } } }
+      const el = document.querySelector(".t-fixed-vw")!
+      const decl = w.FloatPrompt.declareFrom(el)
+      return { hasPanel: Boolean(decl.panel), inline: el.getAttribute("style") ?? "" }
+    })
+    expect(picked).toEqual({ hasPanel: true, inline: "" })
+
+    // Teardown: undock + turn Rulers off restores exact original geometry and removes all [data-fp-room] attrs.
+    await dockPanel(page, null)
+    await page.locator('[data-floatprompt] floatprompt-switch[data-id="floatprompt-grid-rulers"]').click()
+    await frames(page)
+    const after = await snap()
+    expect(after.tagged).toBe(0)
+    expect(after.canvasTop).toBe("")
+    expect(after.canvasLeft).toBe("")
+    expect(after.canvasRight).toBe("")
+    expect(after.fixedVw).toEqual(before.fixedVw)
+    expect(after.pillTx).toEqual(before.pillTx)
+    expect(after.pillAuto).toEqual(before.pillAuto)
+    expect(after.chipLeft).toEqual(before.chipLeft)
+    expect(after.chipRight).toEqual(before.chipRight)
+    expect(after.backdrop).toEqual(before.backdrop)
+    expect(after.bottom).toEqual(before.bottom)
+  })
+})
+
 test("Color picker layout: HSB default with channel inputs, format switcher, alpha slider, contrast bar, and AA autocorrect", async () => {
   await withLocal(async (open) => {
     const page = await open(PAGE)
