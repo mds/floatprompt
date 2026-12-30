@@ -9,12 +9,17 @@ import { bindScrubSlider } from "../primitives/index.ts"
 /** Set while every section opens or closes at once (a Cmd-click, the header's double click): no section scrolls itself into view. */
 let openingAll = false
 
+const SETTINGS_CONTAINER = ".floatprompt-settings-band[data-appearance], .floatprompt-inlinesettings[data-appearance]"
+
+/** Whether an element sits inside FloatPrompt's own Settings UI (never matches host-page `data-appearance`). */
+const inSettings = (el: Element): boolean => Boolean(el.closest(SETTINGS_CONTAINER))
+
 /** Opens or folds every section (UI SDK collapsibles) in a surface, excluding built-in Settings wells. */
 export function openAll(surface: ParentNode, open: boolean, event?: Event): void {
   openingAll = true
   try {
     for (const c of surface.querySelectorAll("floatprompt-collapsible")) {
-      if (c.closest("[data-appearance]")) continue
+      if (inSettings(c)) continue
       c.api?.setOpen?.(open, event ? { event } : undefined)
     }
   } finally {
@@ -38,7 +43,7 @@ export function collapsiblePath(c: Element): string {
 export function applyKeptGroups(scope: ParentNode, kept: Record<string, boolean>): void {
   if (!Object.keys(kept).length) return
   for (const c of scope.querySelectorAll<HTMLElement>("floatprompt-collapsible")) {
-    if (c.dataset.kind === "wait" || c.hasAttribute("data-promoted") || c.closest("[data-appearance]")) continue
+    if (c.dataset.kind === "wait" || c.hasAttribute("data-promoted") || inSettings(c)) continue
     const path = collapsiblePath(c)
     if (!path || !(path in kept)) continue
     const open = kept[path] === true
@@ -129,7 +134,7 @@ export function bindGroups(surface: HTMLElement, listen: Listen, onDestroy: (fn:
       const to = detailOf(e).value ? 1 : 0
       const from = at
       const ms = reduced() ? 0 : fast(c)
-      if (e.target === c && (c as HTMLElement).dataset.kind !== "wait" && !(c as HTMLElement).hasAttribute("data-promoted") && !c.closest("[data-appearance]") && persist && !persist.isSuppressed?.()) {
+      if (e.target === c && (c as HTMLElement).dataset.kind !== "wait" && !(c as HTMLElement).hasAttribute("data-promoted") && !inSettings(c) && persist && !persist.isSuppressed?.()) {
         const path = collapsiblePath(c)
         if (path) persist.onToggle(path, to === 1)
       }

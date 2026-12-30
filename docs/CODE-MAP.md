@@ -41,7 +41,7 @@ Total indexed source files: **105**
 | `src/panel/cli.ts` | 889 | The `floatprompt` command (plain Node, no network, so an agent runs a rule instead of remembering it). bin/floatprompt.mjs runs main() from the... |
 | `src/panel/code-values.ts` | 141 | A declaration's code values, with nothing drawn and nothing else imported: what a panel that doesn't draw (no `?float`, or a production build)... |
 | `src/panel/css-shorthands.ts` | 97 | Which CSS properties set which: one shared table for the token probe, the rule finder and the source lookup. |
-| `src/panel/declare-from.ts` | 1351 | declareFrom(element): builds a panel declaration for a picked element from its computed styles, grouped like a design inspector (Content, Layout,... |
+| `src/panel/declare-from.ts` | 1356 | declareFrom(element): builds a panel declaration for a picked element from its computed styles, grouped like a design inspector (Content, Layout,... |
 | `src/panel/floatdata.ts` | 271 | FloatData: the structured record FloatPrompt writes for coding agents and captures, the FloatDefault record saved by Set as default, and the... |
 | `src/panel/floatprompt.ts` | 405 | FloatPrompt page-client bridge: a panel with a header acts as FloatPrompt's corner ghost, taking over the page client's indicator and reflecting... |
 | `src/panel/gate.ts` | 298 | On-and-off gating for FloatPrompt design tools (DialKit model): - On by default in development on local addresses (localhost, 0.0.0.0, 127.x.x.x,... |
@@ -68,7 +68,7 @@ Total indexed source files: **105**
 | `src/panel/token-format.ts` | 123 | A token's own form, kept when FloatPrompt writes it back (preserving oklch gamut/precision and shadcn bare HSL channel tokens like `222 47% 11%`... |
 | `src/panel/token-policy.ts` | 85 | Token policy: resolves which page CSS custom properties back a computed value and how a control binds or snaps to them. declareFrom lays controls... |
 | `src/panel/token-probe.ts` | 782 | Resolves which page CSS custom properties feed a computed property by asking the browser directly rather than re-implementing CSS resolution. One... |
-| `src/panel/types.ts` | 599 | The declaration's types, written by hand to match declaration.schema.json. The schema is the contract; the schema tests check that what... |
+| `src/panel/types.ts` | 601 | The declaration's types, written by hand to match declaration.schema.json. The schema is the contract; the schema tests check that what... |
 | `src/panel/utility-class.ts` | 108 | The utility class to change on an element when its value came from one (Tailwind's `.p-4`), for the agent to change the className in source rather... |
 | `src/panel/validate.ts` | 46 | Checks a declaration against declaration.schema.json before anything draws, and says what's wrong in plain words. The validator is compiled from... |
 | `src/panel/vendor/ghost-live.js` | 61 | Vendored animated FloatPrompt ghost mark. Wrapped as a scoped function by scripts/build.mjs (?scoped import) and driven through... |
@@ -96,7 +96,7 @@ Total indexed source files: **105**
 | `src/panel/render/bands.ts` | 87 | Spacing as state: the renderer stamps each section's state, and a handful of CSS rules map each state to its spacing so no rule guesses structure... |
 | `src/panel/render/bind-comments.ts` | 161 | Panel-side Comments collapsible list markup and event bindings (eye toggle, clear, copy, row focus). |
 | `src/panel/render/bind-foot.ts` | 288 | Foot wiring: Values count, fold persistence, Copy, Reset, Set as default, Undo, and notices. |
-| `src/panel/render/bind-groups.ts` | 286 | Groups, long-list sizer, playback, slider typing, and label column sizing. |
+| `src/panel/render/bind-groups.ts` | 291 | Groups, long-list sizer, playback, slider typing, and label column sizing. |
 | `src/panel/render/bind-launcher.ts` | 449 | Header status, Get the app, Appearance theme, and launcher wiring. |
 | `src/panel/render/bind-picking.ts` | 299 | Edit / Pick mode, waiting state, Spacing mode, Units/Increments, Edit all instances, and spacing band lighting. |
 | `src/panel/render/bind-settings.ts` | 805 | Built-in Settings wiring: Snapping (lock, step, scope), Targeting (grips, padding, margin, element tag, outline), and page Grid overlay (regular... |
@@ -108,7 +108,7 @@ Total indexed source files: **105**
 | `src/panel/render/html.ts` | 20 | Markup helpers. Every string from a declaration is page content: escaped before it reaches the markup, never run. |
 | `src/panel/render/icons.ts` | 431 | Every icon the panel draws. Icons are drawn, never typed: Lucide's own drawings at the sizes the component files name, and FloatPrompt's small... |
 | `src/panel/render/launcher.ts` | 285 | The floating launcher: hosts a panel with a header as FloatPrompt's corner ghost using UI SDK's popover: floatprompt-move... |
-| `src/panel/render/model.ts` | 215 | The declaration, made ready to draw: short forms expanded, every value control given its id and label, and the panel's sections listed in the... |
+| `src/panel/render/model.ts` | 218 | The declaration, made ready to draw: short forms expanded, every value control given its id and label, and the panel's sections listed in the... |
 | `src/panel/render/pad.ts` | 213 | Interactive 2D Slider Pad wiring. |
 | `src/panel/render/panel.ts` | 2085 | renderPanel: a declaration goes in, UI SDK parts come out, and every value goes into one store. State moves one way: a UI SDK change event carries... |
 | `src/panel/render/registry.ts` | 614 | Control Registry: one descriptor per value control type holding its FloatValue type, storage validity check (`fits`), read fallback, DOM event... |

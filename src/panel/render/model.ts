@@ -86,7 +86,10 @@ export function expandShortForms(declaration: unknown, problems: string[]): unkn
 export function listControls(set: ControlSet | undefined): Control[] {
   if (!set) return []
   if (Array.isArray(set)) return set.map((c) => ({ ...c }))
-  return Object.entries(set).map(([key, c]) => ({ ...c, id: c.id ?? key, label: c.label ?? key }) as Control)
+  return Object.entries(set).map(([key, c]) => {
+    const unlabeledChoice = c.type === "choice" && Boolean((c as { name?: string }).name) && c.label === undefined
+    return { ...c, id: c.id ?? key, ...(unlabeledChoice ? {} : { label: c.label ?? key }) } as Control
+  })
 }
 
 /** Fills in ids, labels and nested lists, so the renderer never guesses. */

@@ -26,6 +26,9 @@ import { chooseControl, ChooseControlError, FONT_WEIGHT, type ChooseControlHints
 import type { ColorControl, Control, Declaration, NumberControl, PageToken, RuleRef, SidesMode, SliderControl, StyleSnapshot, TopGroup } from "./types.ts"
 export type { PageToken, StyleSnapshot } from "./types.ts"
 
+/** Replaced elements honor CSS width and height even when computed `display` is `"inline"`. */
+const REPLACED_TAGS = new Set(["svg", "img", "video", "canvas", "iframe", "object", "embed"])
+
 /** Inspector groups in canonical display order. */
 export const DECLARE_GROUPS = ["Content", "Layout", "Spacing", "Typography", "Fill", "Stroke", "Effects"] as const
 type GroupName = (typeof DECLARE_GROUPS)[number]
@@ -405,7 +408,7 @@ export function declarationFrom(snap: StyleSnapshot, target: string, panel: stri
   }
 
   const display = s("display")
-  const inline = display === "inline"
+  const inline = display === "inline" && !snap.replaced
   const flex = /(?:^|-)flex$/.test(display)
   const grid = /(?:^|-)grid$/.test(display)
 
@@ -432,7 +435,7 @@ export function declarationFrom(snap: StyleSnapshot, target: string, panel: stri
     // Non-flex elements get a 3-icon Sizing switcher (Fill / Hug / Fixed) at the top of Layout so constrained elements
     // like `h1 { max-width: 540px }` snap full width or hug content in one click.
     const fixedValue = `${Math.round(widthPx)}px`
-    const inlineBox = display.startsWith("inline-")
+    const inlineBox = display === "inline" || display.startsWith("inline-")
     const initialSizing = maxWidthPx !== undefined ? fixedValue : inlineBox ? "fit-content" : "100%"
     tabsOf(
       "Layout",
@@ -1270,9 +1273,11 @@ function snapOf(
         }
       })()
     : undefined
+  const replaced = REPLACED_TAGS.has(element.tagName.toLowerCase())
   const snap: StyleSnapshot = {
     style: (p) => computed.getPropertyValue(p),
     rootFontSize: parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || 16,
+    ...(replaced ? { replaced } : {}),
     ownText: [...element.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? "").trim() !== ""),
     ...(wordsOnly(element) ? { text: wordsOf(element) } : {}),
     fonts,

@@ -244,6 +244,35 @@ describe("icon-only choice tile grid", () => {
     expect(markup).toContain('<span class="floatprompt-label" aria-hidden="true"></span>')
     expect(markup).toContain('data-id="variant"')
   })
+
+  it("keeps object-form name-only choice unlabeled instead of stamping the camelCase object key as label", () => {
+    const problems: string[] = []
+    const model = buildModel(
+      {
+        groups: [
+          {
+            label: "Capsule",
+            controls: {
+              sizeGroup: {
+                type: "group",
+                label: "Size",
+                controls: {
+                  capsuleSize: { type: "choice", name: "Size", value: "medium", options: ["Small", "Medium", "Large"] },
+                },
+              },
+            },
+          },
+        ],
+      },
+      problems,
+    )
+    expect(problems).toEqual([])
+    const groupSec = model.sections.find((s) => s.kind === "group")
+    const sizeGroup = groupSec && groupSec.kind === "group" ? groupSec.group.controls[0] : undefined
+    const inner = sizeGroup && sizeGroup.type === "group" && Array.isArray(sizeGroup.controls) ? sizeGroup.controls[0] : undefined
+    expect(inner?.id).toBe("capsuleSize")
+    expect(inner?.label).toBeUndefined()
+  })
 })
 
 describe("border longhands and SSR safety", () => {

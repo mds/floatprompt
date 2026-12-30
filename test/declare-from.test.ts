@@ -440,6 +440,25 @@ describe("declareFrom's rules for other elements", () => {
     // Non-100 computed weight (450) on an unrecognized font still unlocks step: 10.
     const midWeight = declarationFrom(snap({ ...CARD, "font-family": '"MysterySans", sans-serif', "font-weight": "450" }), ".x", "X", color)
     expect(group(midWeight, "Typography")?.["font-weight"]).toMatchObject({ type: "slider", min: 100, max: 900, step: 10 })
+
+    // Replaced elements (svg, img, canvas, video) expose Width and Height in Layout even when display is "inline".
+    const inlineSvg = declarationFrom(
+      { ...snap({ ...CARD, display: "inline", width: "18px", height: "20px" }), replaced: true, ownText: false },
+      "svg",
+      "svg",
+      color,
+    )
+    expect(group(inlineSvg, "Layout")?.width).toMatchObject({ type: "slider", label: "Width", unit: "px" })
+    expect(group(inlineSvg, "Layout")?.height).toMatchObject({ type: "slider", label: "Height", unit: "px" })
+    // Non-replaced inline spans still omit Width and Height.
+    const inlineSpan = declarationFrom(
+      { ...snap({ ...CARD, display: "inline", width: "18px", height: "20px" }), replaced: false },
+      "span",
+      "span",
+      color,
+    )
+    expect(group(inlineSpan, "Layout")).not.toHaveProperty("width")
+    expect(group(inlineSpan, "Layout")).not.toHaveProperty("height")
     // Multi-layer background-image with url() is skipped cleanly.
     const multi = declarationFrom(
       snap({ ...CARD, "background-image": 'linear-gradient(135deg, #fff, #000), url("/bg.png")' }),

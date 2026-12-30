@@ -553,6 +553,8 @@ export interface StyleSnapshot {
   style: (property: string) => string
   /** The page's root font size in px, for rem tokens. */
   rootFontSize: number
+  /** True when the element is a replaced element (svg, img, video, canvas, iframe, object, embed) that honors CSS width/height even when display is inline. */
+  replaced?: boolean
   /** Whether the element holds words of its own (a text node child), so Typography belongs to it. */
   ownText: boolean
   /**

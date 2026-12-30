@@ -1545,7 +1545,7 @@ export function renderPanel(target: HTMLElement, declaration: Declaration, store
     const savedOpen = new Map<Collapsible, boolean>()
     const collapsibles = (): Collapsible[] =>
       [...surface.querySelectorAll<Collapsible>("floatprompt-collapsible")].filter(
-        (el) => el.dataset.kind !== "wait" && el.dataset.kind !== "foot" && el.dataset.kind !== "comments" && !el.closest("[data-appearance]"),
+        (el) => el.dataset.kind !== "wait" && el.dataset.kind !== "foot" && el.dataset.kind !== "comments" && !el.closest(".floatprompt-settings-band[data-appearance], .floatprompt-inlinesettings[data-appearance]"),
       )
     const rowWords = (el: HTMLElement): string => {
       const label = el.querySelector(".floatprompt-labeltext")?.textContent?.trim()

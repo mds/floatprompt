@@ -1426,3 +1426,74 @@ test("Sticky group header keeps its backdrop sealed above nested sticky wells wh
     await browser?.close()
   }
 })
+
+test("Cmd+click expands and collapses all sections even when the host page sets data-appearance on body", async () => {
+  let browser: Browser | undefined
+  try {
+    browser = await chromium.launch({ headless: true })
+    const page = await browser.newPage({ viewport: { width: 900, height: 700 } })
+    await page.goto(`file://${at("page.html")}`)
+    await page.evaluate(() => {
+      document.body.setAttribute("data-appearance", "dark")
+      const w = window as unknown as { FloatPrompt: { floatPrompt: (n: string, d: unknown, o: unknown) => unknown } }
+      w.FloatPrompt.floatPrompt(
+        "cmd-click-appearance-test",
+        {
+          panel: "Capsule",
+          header: true,
+          pick: true,
+          foot: { count: 0 },
+          groups: [
+            {
+              label: "Stop Mark",
+              open: true,
+              controls: {
+                tuning: { type: "group", label: "Tuning", open: false, controls: { a: { type: "switch", label: "Hover", value: false } } },
+              },
+            },
+            {
+              label: "Capsule",
+              open: false,
+              controls: {
+                sizeGroup: {
+                  type: "group",
+                  label: "Size",
+                  open: true,
+                  controls: {
+                    capsuleSize: { type: "choice", name: "Size", value: "medium", options: ["Small", "Medium", "Large"] },
+                  },
+                },
+              },
+            },
+          ],
+        },
+        { always: true, theme: "dark" },
+      )
+    })
+
+    const states = () =>
+      page.evaluate(() => {
+        const out: Record<string, boolean> = {}
+        for (const c of document.querySelectorAll<HTMLElement & { api?: { isOpen?: () => boolean } }>("[data-floatprompt] floatprompt-collapsible")) {
+          if (c.hidden || c.closest(".floatprompt-settings-band[data-appearance], .floatprompt-inlinesettings[data-appearance]")) continue
+          const name = c.querySelector(":scope > .floatprompt-headrow .floatprompt-headname")?.textContent?.trim()
+          if (name) out[name] = Boolean(c.api?.isOpen?.())
+        }
+        return out
+      })
+
+    // Cmd+click closed "Capsule" opens every section and nested well.
+    await page.locator("[data-floatprompt] .floatprompt-head", { hasText: "Capsule" }).click({ modifiers: ["Meta"] })
+    await expect.poll(states).toEqual({ "Stop Mark": true, Tuning: true, Capsule: true, Size: true })
+
+    // Verify object-form name-only choice (`capsuleSize`) renders cleanly with no raw key text in the label column.
+    const rawKeyText = await page.locator('[data-floatprompt] .floatprompt-row:has([data-id="capsuleSize"]) .floatprompt-label').textContent()
+    expect(rawKeyText?.trim()).toBe("")
+
+    // Cmd+click open "Capsule" collapses every section and nested well.
+    await page.locator("[data-floatprompt] .floatprompt-head", { hasText: "Capsule" }).click({ modifiers: ["Meta"] })
+    await expect.poll(states).toEqual({ "Stop Mark": false, Tuning: false, Capsule: false, Size: false })
+  } finally {
+    await browser?.close()
+  }
+})
