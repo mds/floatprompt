@@ -259,15 +259,15 @@
 /* The open panel's edges and corners, for sizing it (move.ts): an invisible 8px strip along each side (4px outside,
    4px inside) and a 12px square at each corner, cursor-only with no visible grip pill. */
 [data-floatprompt="launcher"] > .floatprompt-edge { position: absolute; z-index: var(--fp-chip-layer); display: block; }
-[data-floatprompt="launcher"] > .floatprompt-edge:is([data-resize="n"], [data-resize="s"]) { left: var(--fp-edge-x); right: var(--fp-edge-x); height: var(--fp-edge-span); cursor: ns-resize; }
-[data-floatprompt="launcher"] > .floatprompt-edge:is([data-resize="e"], [data-resize="w"]) { top: var(--fp-edge-y); bottom: var(--fp-edge-y); width: var(--fp-edge-span); cursor: ew-resize; }
+[data-floatprompt="launcher"] > .floatprompt-edge:is([data-resize="n"], [data-resize="s"]) { left: var(--fp-edge-x); right: var(--fp-edge-x); height: var(--fp-edge-span); cursor: var(--fp-cursor-ns); }
+[data-floatprompt="launcher"] > .floatprompt-edge:is([data-resize="e"], [data-resize="w"]) { top: var(--fp-edge-y); bottom: var(--fp-edge-y); width: var(--fp-edge-span); cursor: var(--fp-cursor-ew); }
 [data-floatprompt="launcher"] > .floatprompt-edge[data-resize="n"] { top: var(--fp-edge-out); }
 [data-floatprompt="launcher"] > .floatprompt-edge[data-resize="s"] { bottom: var(--fp-edge-out); }
 [data-floatprompt="launcher"] > .floatprompt-edge[data-resize="e"] { right: var(--fp-edge-out); }
 [data-floatprompt="launcher"] > .floatprompt-edge[data-resize="w"] { left: var(--fp-edge-out); }
 [data-floatprompt="launcher"] > .floatprompt-edge:is([data-resize="nw"], [data-resize="ne"], [data-resize="se"], [data-resize="sw"]) { width: var(--fp-radius); height: var(--fp-radius); }
-[data-floatprompt="launcher"] > .floatprompt-edge:is([data-resize="nw"], [data-resize="se"]) { cursor: nwse-resize; }
-[data-floatprompt="launcher"] > .floatprompt-edge:is([data-resize="ne"], [data-resize="sw"]) { cursor: nesw-resize; }
+[data-floatprompt="launcher"] > .floatprompt-edge:is([data-resize="nw"], [data-resize="se"]) { cursor: var(--fp-cursor-nwse); }
+[data-floatprompt="launcher"] > .floatprompt-edge:is([data-resize="ne"], [data-resize="sw"]) { cursor: var(--fp-cursor-nesw); }
 [data-floatprompt="launcher"] > .floatprompt-edge[data-resize="nw"] { top: var(--fp-edge-out); left: var(--fp-edge-out); }
 [data-floatprompt="launcher"] > .floatprompt-edge[data-resize="ne"] { top: var(--fp-edge-out); right: var(--fp-edge-out); }
 [data-floatprompt="launcher"] > .floatprompt-edge[data-resize="se"] { bottom: var(--fp-edge-out); right: var(--fp-edge-out); }
@@ -325,7 +325,7 @@
   z-index: var(--fp-chip-layer);
   display: none;
   width: var(--fp-dock-strip);
-  cursor: ew-resize;
+  cursor: var(--fp-cursor-ew);
   touch-action: none;
 }
 [data-floatprompt="launcher"][data-dock-line]:not([data-collapsed]) > .floatprompt-dockedge { display: block; }
@@ -344,9 +344,9 @@
 [data-floatprompt="launcher"][data-dock="right"] > .floatprompt-dockedge::after { left: var(--fp-dock-strip-half); }
 [data-floatprompt="launcher"][data-dock="left"] > .floatprompt-dockedge::after { right: var(--fp-dock-strip-half); }
 [data-floatprompt="launcher"] > .floatprompt-dockedge:is(:hover, [data-active])::after { background: var(--fp-dock-line-active); }
-html[data-floatprompt-picking] [data-floatprompt="launcher"] > .floatprompt-dockedge { cursor: ew-resize !important; }
+html[data-floatprompt-picking] [data-floatprompt="launcher"] > .floatprompt-dockedge { cursor: var(--fp-cursor-ew) !important; }
 html[data-floatprompt-dock-drag], html[data-floatprompt-dock-drag] * { user-select: none !important; cursor: grabbing !important; }
-html[data-floatprompt-dock-resize], html[data-floatprompt-dock-resize] * { user-select: none !important; cursor: ew-resize !important; }
+html[data-floatprompt-dock-resize], html[data-floatprompt-dock-resize] * { user-select: none !important; cursor: var(--fp-cursor-ew) !important; }
 
 /* The chip: the trigger, its box in the launcher's corner, above the panel. Closed, it draws its own ground, a 28px circle
    in the box's middle, its edge the launcher's shadow; open, the panel is its ground, and only the ghost in it takes the

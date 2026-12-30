@@ -45,8 +45,8 @@
   translate: var(--fp-live-grip-x) var(--fp-live-grip-y);
 }
 /* Plain two-way resize cursor along the grip axis so drag direction is always unambiguous. */
-[data-floatprompt] .floatprompt-grip[data-axis="x"] { cursor: ew-resize; }
-[data-floatprompt] .floatprompt-grip[data-axis="y"] { cursor: ns-resize; }
+[data-floatprompt] .floatprompt-grip[data-axis="x"] { cursor: var(--fp-cursor-ew); }
+[data-floatprompt] .floatprompt-grip[data-axis="y"] { cursor: var(--fp-cursor-ns); }
 /* While picking or commenting, the page is all one arrow; FloatPrompt's own panel, pins, and grips keep their cursors.
    Comment mode never shows spacing grips. A grip's drag, below, comes later and wins. */
 html[data-floatprompt-picking],
@@ -56,9 +56,9 @@ html[data-floatprompt-commenting] :where(:not([data-floatprompt], [data-floatpro
 html[data-floatprompt-commenting] :is([data-floatprompt="grips"], [data-floatprompt="grips-outline"]) { display: none !important; }
 /* While dragging a spacing grip or ruler guide, the page keeps the resize cursor wherever the pointer goes. */
 html:is([data-floatprompt-gripping="x"], [data-floatprompt-guiding="x"]),
-html:is([data-floatprompt-gripping="x"], [data-floatprompt-guiding="x"]) * { cursor: ew-resize !important; }
+html:is([data-floatprompt-gripping="x"], [data-floatprompt-guiding="x"]) * { cursor: var(--fp-cursor-ew) !important; }
 html:is([data-floatprompt-gripping="y"], [data-floatprompt-guiding="y"]),
-html:is([data-floatprompt-gripping="y"], [data-floatprompt-guiding="y"]) * { cursor: ns-resize !important; }
+html:is([data-floatprompt-gripping="y"], [data-floatprompt-guiding="y"]) * { cursor: var(--fp-cursor-ns) !important; }
 /* Band colors by spacing kind: padding uses grip pink, margin uses pick blue. Declared on the band so a margin band's
    local --fp-grip override drives its tint, stripes, and edges. */
 [data-floatprompt] .floatprompt-grip {
@@ -301,7 +301,7 @@ html[data-floatprompt-xray] body :is(img, video)[data-floatprompt-xray-media]:no
   left: calc(var(--fp-live-ruler-inset, 0px) + var(--fp-ruler-size));
   height: var(--fp-ruler-size);
   border-bottom: var(--fp-line-width) solid var(--fp-line);
-  cursor: ns-resize;
+  cursor: var(--fp-cursor-ns);
 }
 [data-floatprompt="grid-overlay"] .floatprompt-ruler[data-axis="y"] {
   top: var(--fp-ruler-size);
@@ -310,7 +310,7 @@ html[data-floatprompt-xray] body :is(img, video)[data-floatprompt-xray-media]:no
   translate: var(--fp-live-ruler-inset, 0) 0;
   width: var(--fp-ruler-size);
   border-right: var(--fp-line-width) solid var(--fp-line);
-  cursor: ew-resize;
+  cursor: var(--fp-cursor-ew);
 }
 [data-floatprompt="grid-overlay"] .floatprompt-ruler canvas {
   display: block;
@@ -330,7 +330,7 @@ html[data-floatprompt-xray] body :is(img, video)[data-floatprompt-xray-media]:no
   left: 0;
   width: var(--fp-guide-hit);
   margin-left: var(--fp-guide-half);
-  cursor: ew-resize;
+  cursor: var(--fp-cursor-ew);
   translate: var(--fp-live-guide-at) 0;
 }
 [data-floatprompt="grid-overlay"] .floatprompt-guide[data-axis="y"] {
@@ -339,7 +339,7 @@ html[data-floatprompt-xray] body :is(img, video)[data-floatprompt-xray-media]:no
   left: 0;
   height: var(--fp-guide-hit);
   margin-top: var(--fp-guide-half);
-  cursor: ns-resize;
+  cursor: var(--fp-cursor-ns);
   translate: 0 var(--fp-live-guide-at);
 }
 [data-floatprompt="grid-overlay"] .floatprompt-guide-line {

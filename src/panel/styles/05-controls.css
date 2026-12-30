@@ -504,10 +504,10 @@
   flex-direction: column;
   gap: var(--fp-gap);
   min-width: 0;
-  cursor: ew-resize;
+  cursor: var(--fp-cursor-ew);
   touch-action: none;
 }
-[data-floatprompt] .floatprompt-padnum:not(:focus) { cursor: ew-resize; }
+[data-floatprompt] .floatprompt-padnum:not(:focus) { cursor: var(--fp-cursor-ew); }
 [data-floatprompt] .floatprompt-padcell > .floatprompt-padaxis {
   padding-left: var(--fp-space-15);
   line-height: var(--fp-line-height);
