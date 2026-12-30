@@ -38,7 +38,7 @@ Total indexed source files: **105**
 | `src/panel/auto.ts` | 151 | floatprompt/auto: FloatPrompt for a dev page. floatPrompt() draws on local dev addresses in the top frame unless hidden for this site... |
 | `src/panel/bind.ts` | 750 | Values that drive the page: a value binds to a CSS property on an element with `target` and `property`, or to a CSS custom property. A bound value... |
 | `src/panel/choose-control.ts` | 794 | chooseControl: maps any value and hints to the right FloatPrompt control declaration, including short forms. Pick the control from what the value... |
-| `src/panel/cli.ts` | 889 | The `floatprompt` command (plain Node, no network, so an agent runs a rule instead of remembering it). bin/floatprompt.mjs runs main() from the... |
+| `src/panel/cli.ts` | 909 | The `floatprompt` command (plain Node, no network, so an agent runs a rule instead of remembering it). bin/floatprompt.mjs runs main() from the... |
 | `src/panel/code-values.ts` | 141 | A declaration's code values, with nothing drawn and nothing else imported: what a panel that doesn't draw (no `?float`, or a production build)... |
 | `src/panel/css-shorthands.ts` | 97 | Which CSS properties set which: one shared table for the token probe, the rule finder and the source lookup. |
 | `src/panel/declare-from.ts` | 1360 | declareFrom(element): builds a panel declaration for a picked element from its computed styles, grouped like a design inspector (Content, Layout,... |
@@ -54,7 +54,7 @@ Total indexed source files: **105**
 | `src/panel/ledger.ts` | 1732 | One unified page ledger for FloatPrompt: holds the declared panel's values and every picked element's values together, backed by one layered... |
 | `src/panel/lengths.ts` | 27 | Lengths as FloatPrompt reads them, in one place (handling uppercase units like `16PX` and scientific notation like `1e1px` consistently across... |
 | `src/panel/pad.ts` | 90 | Pure 2D Pad value & axis helpers (zero DOM / UI SDK imports so production.ts stays tiny). |
-| `src/panel/patterns.ts` | 544 | Canonical FloatPrompt UI component routing and section blueprints: one source of truth for deterministic component selection, CLI section/catalog... |
+| `src/panel/patterns.ts` | 548 | Canonical FloatPrompt UI component routing and section blueprints: one source of truth for deterministic component selection, CLI section/catalog... |
 | `src/panel/persist.ts` | 91 | Persistence across page reloads: stores FloatValues and Set as default records per page in localStorage. Only values are stored here; panel layout... |
 | `src/panel/production.ts` | 35 | FloatPrompt production entrypoint ("production" export condition of floatprompt/auto): draws nothing and bundles zero UI code. floatPrompt()... |
 | `src/panel/related.ts` | 451 | Matches declared controls that affect a picked element: 1. Controls whose CSS custom property (`property: "--foo"`) is referenced by rules or... |
@@ -84,7 +84,7 @@ Total indexed source files: **105**
 | `src/panel/comment-anchors.ts` | 202 | Anchoring, persistence, and DOM re-attachment for page comments (selectors, text quotes, and area boxes). |
 | `src/panel/comment-data.ts` | 86 | Schema types, validation, and copy formatting for page review comments (floatprompt-review/1). |
 | `src/panel/comments.ts` | 1194 | Interactive Comment mode overlay: pin placement, text/area dragging, popovers, and SPA route sync. |
-| `src/panel/grid.ts` | 1038 | Page layout guide overlay (top-level Grid section): draws a uniform viewport pixel grid ("grid"), Figma-style vertical column bands ("columns"),... |
+| `src/panel/grid.ts` | 1055 | Page layout guide overlay (top-level Grid section): draws a uniform viewport pixel grid ("grid"), Figma-style vertical column bands ("columns"),... |
 | `src/panel/grips.ts` | 607 | On-page spacing grips for padding, margin, and flex/grid gaps. With Target on, hovering an element shows its padding and margin as interactive... |
 | `src/panel/motion.ts` | 452 | Non-invasive page motion detection and playback control. Watches CSS @keyframes animations, WAAPI el.animate(), playing <video> elements, and... |
 | `src/panel/pick.ts` | 584 | Element picking overlay on the page: while picking, the element under the pointer gets an aria-hidden overlay box marked data-floatprompt-overlay... |
@@ -102,7 +102,7 @@ Total indexed source files: **105**
 | `src/panel/render/bind-settings.ts` | 805 | Built-in Settings wiring: Snapping (lock, step, scope), Targeting (grips, padding, margin, element tag, outline), and page Grid overlay (regular... |
 | `src/panel/render/bind-versions.ts` | 269 | Built-in collapsible Versions section: Heading "Versions" with + icon beside the chevron, borderless version list (active row filled, zero hover... |
 | `src/panel/render/color-picker.ts` | 1155 | Color picker popover: WCAG contrast header with auto-fix + boundary curve canvas, 2D HSB area, existing eyedropper beside stacked Hue & Opacity... |
-| `src/panel/render/controls.ts` | 717 | Each control's markup: UI SDK's parts, named, with FloatPrompt's own classes and state attributes for the stylesheet. Composable markup helpers... |
+| `src/panel/render/controls.ts` | 719 | Each control's markup: UI SDK's parts, named, with FloatPrompt's own classes and state attributes for the stylesheet. Composable markup helpers... |
 | `src/panel/render/ghost.ts` | 203 | The real ghost: FloatPrompt's own moving ghost (src/vendor/ghost-live.js, from FloatPrompt's brand assets), drawn into every [data-ghost-live]... |
 | `src/panel/render/header.ts` | 644 | The header and the foot: the panel's first and last bands. |
 | `src/panel/render/html.ts` | 20 | Markup helpers. Every string from a declaration is page content: escaped before it reaches the markup, never run. |
@@ -129,7 +129,7 @@ Total indexed source files: **105**
 | `src/panel/primitives/option-list.ts` | 59 | Reusable option row and option list primitives for choice lists, Design Tokens, and Color Picker Tokens tab. |
 | `src/panel/primitives/scrub-slider.ts` | 174 | Reusable scrub slider primitive combining <floatprompt-slider> markup with bindTyping double-click type-in. |
 | `src/panel/primitives/segmented.ts` | 59 | Reusable segmented control primitive + hidden-mount / popover-open indicator sync. |
-| `src/panel/primitives/swatch.ts` | 87 | Color swatch primitive: rounded-square for raw colors, circular for design tokens, with WCAG-adaptive inner edges. |
+| `src/panel/primitives/swatch.ts` | 92 | Color swatch primitive: rounded-square for raw colors, circular for design tokens, with WCAG-adaptive inner edges. |
 | `src/panel/primitives/thumbnail.ts` | 100 | Shared square previews for navigation actions and choices. Only the preview's CSS crop changes. |
 | `src/panel/primitives/token-pill.ts` | 22 | Bound design token stadium pill primitive: compact pill with optional 8x8 circular color swatch. |
 | `src/panel/primitives/tooltip.ts` | 23 | Reusable tooltip primitive wrapping any trigger element in FloatPrompt's UI SDK tooltip parts. |
@@ -139,7 +139,7 @@ Total indexed source files: **105**
 | File | LOC | Purpose |
 | --- | ---: | --- |
 | `src/panel/parts/move.ts` | 1807 | floatprompt-move: moving, resizing, throwing, and docking the floating launcher. UI SDK's createMove places keyed objects inside fixed `bounds`,... |
-| `src/panel/parts/page-room.ts` | 508 | Room for a docked panel and Grid rulers: the page's <html> is padded by the docked panel's width and (when Rulers are on) the top/left ruler size,... |
+| `src/panel/parts/page-room.ts` | 525 | Room for a docked panel and Grid rulers: the page's <html> is padded by the docked panel's width and (when Rulers are on) the top/left ruler size,... |
 | `src/panel/parts/sizer.ts` | 150 | floatprompt-sizer: the edge under a long list that sets the list's height (choice.md, "Long lists: compact rows"). UI SDK ships no part that grows... |
 | `src/panel/parts/ui.ts` | 787 | FloatPrompt's prefixed UI SDK custom elements (`floatprompt-*`): Registers every UI SDK primitive FloatPrompt uses under `floatprompt-*` tags via... |
 

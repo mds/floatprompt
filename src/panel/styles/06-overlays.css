@@ -159,6 +159,7 @@ html:is([data-floatprompt-gripping], [data-floatprompt-guiding]) * { user-select
   background-image:
     linear-gradient(to right, color-mix(in srgb, var(--fp-grid-ink) var(--fp-grip-stripe-soft), transparent) var(--fp-line-width), transparent var(--fp-line-width)),
     linear-gradient(to bottom, color-mix(in srgb, var(--fp-grid-ink) var(--fp-grip-stripe-soft), transparent) var(--fp-line-width), transparent var(--fp-line-width));
+  background-position: var(--fp-canvas-left, 0px) var(--fp-canvas-top, 0px);
   background-size: var(--fp-live-grid-size) var(--fp-live-grid-size);
 }
 [data-floatprompt] .floatprompt-gridband {
@@ -168,7 +169,7 @@ html:is([data-floatprompt-gripping], [data-floatprompt-guiding]) * { user-select
   pointer-events: none;
 }
 [data-floatprompt] .floatprompt-gridband[data-axis="col"] {
-  top: 0;
+  top: var(--fp-canvas-top, 0px);
   bottom: 0;
   left: 0;
   width: var(--fp-live-grid-span);
@@ -176,8 +177,8 @@ html:is([data-floatprompt-gripping], [data-floatprompt-guiding]) * { user-select
 }
 [data-floatprompt] .floatprompt-gridband[data-axis="row"] {
   top: 0;
-  right: 0;
-  left: 0;
+  right: var(--fp-canvas-right, 0px);
+  left: var(--fp-canvas-left, 0px);
   height: var(--fp-live-grid-span);
   translate: 0 var(--fp-live-grid-at);
 }

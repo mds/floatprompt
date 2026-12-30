@@ -915,8 +915,13 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
   }
 
   let areaDirty = false
-  const areaKey = () => (win ? `${viewportWidth(doc)}x${win.innerHeight}` : "")
-  let drawnArea = areaKey()
+  const viewportKey = () => (win ? `${viewportWidth(doc)}x${win.innerHeight}` : "")
+  const insetKey = () => {
+    const inset = getRoomInset(doc)
+    return `${inset.top},${inset.left},${inset.right}`
+  }
+  let drawnViewport = viewportKey()
+  let drawnInset = insetKey()
   const scheduleRedraw = (areaChanged = false) => {
     if (areaChanged) areaDirty = true
     if (!win || frame) return
@@ -927,12 +932,20 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
       if (checkArea) options.onAreaChange?.()
       const s = options.settings()
       if ((!s.on && !s.pageGrids) || !root?.isConnected) return
-      // A docked panel moves the page inside the same window. Rulers, bands and guides measure from the window, so
-      // only layers drawn from the page's own elements need to be drawn again.
-      const area = areaKey()
+      const vp = viewportKey()
+      const ins = insetKey()
+      const vpChanged = vp !== drawnViewport
+      const insChanged = ins !== drawnInset
       const followsPage = s.pageGrids || s.xray || s.guides.some((g) => g.ref === "content")
-      if (checkArea && area === drawnArea && !followsPage) return
-      drawnArea = area
+      if (checkArea && !vpChanged && !insChanged && !followsPage) return
+      drawnViewport = vp
+      drawnInset = ins
+      // When only the docked/ruler room inset changed (not the window size), update column/row bands in place
+      // unless page-following layers (Page grids, X-Ray, content-relative guides) also need a full redraw.
+      if (checkArea && !vpChanged && insChanged && !followsPage) {
+        if (!s.gridHidden && s.on && (s.type === "columns" || s.type === "rows")) updateBands(root, s)
+        return
+      }
       renderLayers(root, s)
     })
   }
@@ -1000,6 +1013,8 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
     if (refreshOpts?.bandsOnly && wasConnected) {
       if (s.on && s.type === "grid") host.style.setProperty("--fp-live-grid-size", `${s.size}px`)
       else host.style.removeProperty("--fp-live-grid-size")
+      drawnViewport = viewportKey()
+      drawnInset = insetKey()
       updateBands(host, s)
       return
     }
@@ -1012,6 +1027,8 @@ export function startGrid(doc: Document, options: GridOptions): GridOverlay {
     if (s.on && s.type === "grid") host.style.setProperty("--fp-live-grid-size", `${s.size}px`)
     else host.style.removeProperty("--fp-live-grid-size")
     syncXray(host, s)
+    drawnViewport = viewportKey()
+    drawnInset = insetKey()
     renderLayers(host, s)
     const needsResize = s.rulers || (s.guides.length > 0 && !s.guidesHidden) || (s.on && (s.type === "columns" || s.type === "rows"))
     setListening(s.pageGrids || s.xray ? "scroll" : needsResize ? "resize" : "none")

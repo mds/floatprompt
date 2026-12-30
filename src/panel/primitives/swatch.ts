@@ -21,6 +21,11 @@ export function swatchEdge(color: string): SwatchEdge {
   const s = color.trim().toLowerCase()
   if (!s) return ""
   if (s === "transparent") return "alpha"
+  // For CSS gradients, sample the first hex or rgb(a) stop so dark/light gradients keep a crisp 1px inner edge.
+  if (/^(?:repeating-)?(?:linear|radial|conic)-gradient\(/i.test(s)) {
+    const firstStop = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{4}|[0-9a-f]{3})\b|rgba?\([^)]+\)/i.exec(s)?.[0]
+    return firstStop ? swatchEdge(firstStop) : ""
+  }
   let r = 0
   let g = 0
   let b = 0

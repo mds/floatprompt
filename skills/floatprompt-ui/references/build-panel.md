@@ -127,7 +127,8 @@ Every control accepts: `id` (implicit when using an object map), `label` (plain 
 - **Independent collapsible well on the `108px` right spine:** Whenever a 3+ vertical `choice` list sits alongside sibling controls, wrap it in its own collapsible chevron well (`type: "group"`). Inside its own chevron well, omit `label` and pass `id` + `name` so the well heading is the only title; FloatPrompt locks every `choice` onto the `108px` right spine automatically and auto-folds bare 3+ choices at runtime.
 - **Clean, short option naming:** Use short, plain 1-to-2 word labels (`Standard`, `Save 25%`, `Inline`, `Stacked`) that fit cleanly on the right-hand spine. Never prefix options with letters, numbers, or colons (`A: ...`, `B: ...`, `1. ...`). Put short secondary qualifiers in `"end"` (right-aligned quiet note) or `"desc"` (second line) only when they fit without crowding.
 - **Icon pickers:** Always pass `icon` (a built-in name from `OPTION_ICONS` below or a safe inline `<svg>`) on every option instead of text-only names. When every option in a `choice` has `icon` and no `desc`/`end`/`thumb`/`swatch`, FloatPrompt automatically renders a compact icon-only tile grid with tooltips (ideal for 6+ icons or any icon picker).
-- Options support `swatch` (`"#F6F5F2"`), `desc` (second line), `end` (right-aligned quiet note), `thumb`, `icon`, and `disabled`.
+- **Visual fill & gradient presets:** Whenever a `choice` picks between visual fills (gradients, backdrops, themes, color palettes, surface tones), pass `swatch` (a CSS color `"#F6F5F2"` or CSS gradient `"linear-gradient(135deg, #9be7ff, #ffc2dc)"`) on every option so each row shows a 12px preview square beside its label.
+- Options also support `desc` (second line), `end` (right-aligned quiet note), `thumb`, `icon`, and `disabled`.
 
 ### `select`
 ```json

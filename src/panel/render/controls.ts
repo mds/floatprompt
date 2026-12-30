@@ -126,8 +126,10 @@ export const plainLabel = (c: Control): string => label({ ...c, reason: undefine
 const rowAttrs = (c: Control, place: Place, tone: "open" | "closed" = "open", extra = ""): string =>
   `${attr("data-depth", place.depth)}${attr("data-tone", tone)}${flag("data-dimmed", c.reason)}${c.state ? attr("data-force", c.state) : ""}${c.source ? attr("data-review-loc", c.source) : ""}${extra}`
 
-/** A CSS color written as one: a hex, or a color function. */
-const isColorWord = (text: string): boolean => /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(text) || /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i.test(text)
+/** A CSS color or gradient written as one: a hex, color function, or CSS gradient. */
+const isColorWord = (text: string): boolean =>
+  /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(text) ||
+  /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|(?:repeating-)?(?:linear|radial|conic)-gradient)\(/i.test(text)
 
 /** A swatch: 12px, 3px corners, adaptive inner edge when blending into the field. */
 const swatch = (color: string): string => swatchMarkup(color, { shape: "square", mode: "data" })

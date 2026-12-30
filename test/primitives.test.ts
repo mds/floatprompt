@@ -63,12 +63,14 @@ describe("primitives/tooltip", () => {
 })
 
 describe("primitives/swatch", () => {
-  it("classifies dark, light, alpha, and neutral swatch edges", () => {
+  it("classifies dark, light, alpha, gradient, and neutral swatch edges", () => {
     expect(swatchEdge("#000000")).toBe("dark")
     expect(swatchEdge("#ffffff")).toBe("light")
     expect(swatchEdge("transparent")).toBe("alpha")
     expect(swatchEdge("#3d5afe40")).toBe("alpha")
     expect(swatchEdge("#3d5afe")).toBe("")
+    expect(swatchEdge("linear-gradient(155deg, #10131a, #151923)")).toBe("dark")
+    expect(swatchEdge("linear-gradient(135deg, #ffe5d4, #ffc7d4)")).toBe("light")
   })
 
   it("renders rounded-square swatches by default and circular swatches for design tokens", () => {

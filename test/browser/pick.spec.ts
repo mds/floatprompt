@@ -3720,7 +3720,7 @@ test("Docking narrows the page: selection follows, picking never moves it, and p
   })
 })
 
-test("Page room shifts fixed and sticky top headers cleanly without touching modals, bottom bars, or inline styles", async () => {
+test("Page room shifts fixed and sticky chrome cleanly across top, bottom, and corners without touching backdrops or inline styles", async () => {
   await withLocal(async (open) => {
     const page = await open(PAGE)
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -3735,6 +3735,7 @@ test("Page room shifts fixed and sticky top headers cleanly without touching mod
         .t-sticky { position: sticky; top: 0; height: 40px; background: #2a2; z-index: 9; }
         .t-backdrop { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
         .t-bottom { position: fixed; bottom: 0; left: 0; right: 0; height: 40px; background: #777; z-index: 10; }
+        .t-bubble { position: fixed; bottom: 28px; left: 28px; width: 112px; height: 112px; border-radius: 50%; background: #234; z-index: 10; }
         .t-aware { position: fixed; top: var(--fp-canvas-top, 0px); left: 120px; width: 100px; height: 32px; background: #888; z-index: 12; }
       `,
     })
@@ -3745,7 +3746,7 @@ test("Page room shifts fixed and sticky top headers cleanly without touching mod
         return el
       }
       document.body.prepend(mk("t-sticky"))
-      for (const cls of ["t-fixed-vw", "t-pill-tx", "t-pill-auto", "t-chip-left", "t-chip-right", "t-backdrop", "t-bottom", "t-aware"]) {
+      for (const cls of ["t-fixed-vw", "t-pill-tx", "t-pill-auto", "t-chip-left", "t-chip-right", "t-backdrop", "t-bottom", "t-bubble", "t-aware"]) {
         document.body.append(mk(cls))
       }
     })
@@ -3784,6 +3785,7 @@ test("Page room shifts fixed and sticky top headers cleanly without touching mod
           sticky: r(".t-sticky"),
           backdrop: r(".t-backdrop"),
           bottom: r(".t-bottom"),
+          bubble: r(".t-bubble"),
           aware: r(".t-aware"),
         }
       })
@@ -3805,9 +3807,10 @@ test("Page room shifts fixed and sticky top headers cleanly without touching mod
     expect(floating.chipRight).toMatchObject({ top: 36, right: floating.vw - 16, inline: "" })
     // Self-aware element uses --fp-canvas-top directly and must NOT double-shift to 40px.
     expect(floating.aware.top).toBe(20)
-    // Non-targets (full-screen backdrop & bottom bar) stay untouched.
+    // Full-screen backdrop stays untouched; bottom dock and bottom-left bubble keep their Y edge and clear left ruler.
     expect(floating.backdrop).toMatchObject({ top: 0, left: 0, width: floating.vw, bottom: floating.vh })
-    expect(floating.bottom).toMatchObject({ bottom: floating.vh, left: 0 })
+    expect(floating.bottom).toMatchObject({ bottom: floating.vh, left: 20, right: floating.vw, center: Math.round((20 + floating.vw) / 2) })
+    expect(floating.bubble).toMatchObject({ bottom: floating.vh - 28, left: 48 })
 
     // Scroll down 300px: sticky top header must stay pinned at y = 20 right below the top ruler.
     await page.evaluate(() => window.scrollTo(0, 300))
@@ -3816,11 +3819,21 @@ test("Page room shifts fixed and sticky top headers cleanly without touching mod
     await page.evaluate(() => window.scrollTo(0, 0))
     await frames(page)
 
-    // Dock Left + Rulers ON: full-width narrows, pills re-center, chips clear, zero overflow.
+    // Dock Left + Rulers ON: full-width narrows, pills re-center, chips clear, centered column grid re-centers, zero overflow.
+    await page.locator('[data-id="floatprompt-grid-type"] floatprompt-segmented-control-item[value="columns"]').click()
+    await frames(page)
     await dockPanel(page, "left")
     const panelW = Math.round((await page.locator('[data-floatprompt="launcher"]').boundingBox())!.width)
     const leftDocked = await snap()
     const leftInset = panelW + 20
+    const colCenterLeft = await page.evaluate(() => {
+      const cols = [...document.querySelectorAll<HTMLElement>('[data-floatprompt="grid-overlay"] .floatprompt-gridband[data-axis="col"]')]
+      if (!cols.length) return -1
+      const first = cols[0]!.getBoundingClientRect()
+      const last = cols[cols.length - 1]!.getBoundingClientRect()
+      return Math.round((first.left + last.right) / 2)
+    })
+    expect(colCenterLeft).toBe(Math.round((leftInset + leftDocked.vw) / 2))
     expect(leftDocked.overflow).toBe(false)
     expect(leftDocked.canvasLeft).toBe(`${leftInset}px`)
     expect(leftDocked.fixedVw).toMatchObject({ top: 20, left: leftInset, width: leftDocked.vw - leftInset, inline: "" })
@@ -3828,6 +3841,8 @@ test("Page room shifts fixed and sticky top headers cleanly without touching mod
     expect(leftDocked.pillAuto).toMatchObject({ top: 84, center: Math.round((leftInset + leftDocked.vw) / 2), inline: "" })
     expect(leftDocked.chipLeft).toMatchObject({ top: 36, left: leftInset + 16, inline: "" })
     expect(leftDocked.chipRight).toMatchObject({ top: 36, right: leftDocked.vw - 16, inline: "" })
+    expect(leftDocked.bottom).toMatchObject({ bottom: leftDocked.vh, left: leftInset, right: leftDocked.vw, center: Math.round((leftInset + leftDocked.vw) / 2) })
+    expect(leftDocked.bubble).toMatchObject({ bottom: leftDocked.vh - 28, left: leftInset + 28 })
     expect(leftDocked.aware.top).toBe(20)
 
     // Late-mounted fixed header appended while room is active is caught automatically.
@@ -3855,6 +3870,8 @@ test("Page room shifts fixed and sticky top headers cleanly without touching mod
     expect(rightDocked.fixedVw).toMatchObject({ top: 20, left: 20, right: rightDocked.vw - panelW, width: rightDocked.vw - 20 - panelW })
     expect(rightDocked.pillTx).toMatchObject({ top: 36, center: Math.round((20 + rightDocked.vw - panelW) / 2) })
     expect(rightDocked.chipRight).toMatchObject({ top: 36, right: rightDocked.vw - panelW - 16 })
+    expect(rightDocked.bottom).toMatchObject({ bottom: rightDocked.vh, left: 20, right: rightDocked.vw - panelW, center: Math.round((20 + rightDocked.vw - panelW) / 2) })
+    expect(rightDocked.bubble).toMatchObject({ bottom: rightDocked.vh - 28, left: 48 })
 
     // Target mode declareFrom on the shifted fixed header reads clean styles without mutating inline style.
     const picked = await page.evaluate(() => {
@@ -3881,6 +3898,7 @@ test("Page room shifts fixed and sticky top headers cleanly without touching mod
     expect(after.chipRight).toEqual(before.chipRight)
     expect(after.backdrop).toEqual(before.backdrop)
     expect(after.bottom).toEqual(before.bottom)
+    expect(after.bubble).toEqual(before.bubble)
   })
 })
 

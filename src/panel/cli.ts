@@ -442,8 +442,20 @@ export function checkRules(declaration: unknown): RuleWarning[] {
 
       const isIconPickerLabel = (text: unknown): boolean =>
         typeof text === "string" && /(?:^|\s)icons?$/i.test(text.trim())
+      const isVisualSwatchLabel = (text: unknown): boolean =>
+        typeof text === "string" && /\b(?:backdrop|background|gradient|palette|theme|surface|tint|swatch(?:es)?)\b/i.test(text.trim())
+      const isVisualFillWord = (text: string): boolean =>
+        /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(text) ||
+        /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|(?:repeating-)?(?:linear|radial|conic)-gradient)\(/i.test(text)
       const optHasIcon = (o: unknown): boolean =>
         typeof o === "object" && o !== null && typeof (o as Record<string, unknown>).icon === "string" && ((o as Record<string, unknown>).icon as string).trim().length > 0
+      const optHasVisual = (o: unknown): boolean => {
+        if (typeof o === "string") return isVisualFillWord(o.trim())
+        if (typeof o !== "object" || o === null) return false
+        const obj = o as Record<string, unknown>
+        if (obj.swatch || obj.thumb) return true
+        return typeof obj.value === "string" && isVisualFillWord(obj.value.trim())
+      }
 
       if (type === "choice") {
         if (node.layout === "scroll") {
@@ -456,11 +468,19 @@ export function checkRules(declaration: unknown): RuleWarning[] {
         const hasHeading = opts.length !== rawOpts.length
         const allIcons = opts.length > 0 && opts.every(optHasIcon)
         const anyRich = opts.some(optIsRich)
+        const anyVisual = opts.some(optHasVisual)
         if (isOnOffPair(opts)) {
           warn(path, 'Use type: "switch" instead of a 2-option On/Off choice.')
         }
         if (isIconPickerLabel(node.label) && opts.length > 0 && !allIcons) {
           warn(path, 'Icon selection controls must pass an "icon" (icon name or inline <svg>) on every option so FloatPrompt renders the actual icons instead of text names.')
+        }
+        const visualNamed =
+          isVisualSwatchLabel(node.label) ||
+          isVisualSwatchLabel(node.name) ||
+          (!node.label && isVisualSwatchLabel(parentWellLabel))
+        if (visualNamed && opts.length > 0 && !anyVisual && !allIcons) {
+          warn(path, 'Visual fill choices (backdrops, gradients, palettes, themes) should pass a "swatch" (CSS color or gradient) on each option so each row shows a preview square.')
         }
         if (!allIcons) {
           for (const o of opts) {

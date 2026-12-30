@@ -949,7 +949,7 @@
               "$ref": "#/$defs/thumb"
             },
             "swatch": {
-              "description": "A 12px color swatch before the name.",
+              "description": "A 12px color or CSS gradient preview square before the name (e.g. \"#F6F5F2\" or \"linear-gradient(135deg, #9be7ff, #ffc2dc)\"). Pass on every option for color, gradient, backdrop, theme, or palette choices.",
               "type": "string",
               "minLength": 1
             },

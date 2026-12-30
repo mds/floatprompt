@@ -238,22 +238,28 @@ function scanPinnedHeaders(doc: Document, win: Window, room: Room, insets: Activ
       }
     } else {
       const { rect } = base
-      const isTopBar =
+      const isFullBackdrop = rect.width >= vw - 2 && rect.height >= vh - 2
+      const isFixedItem =
         rect.width > 0 &&
         rect.height > 0 &&
-        rect.height < vh * 0.5 &&
-        rect.top >= -2 &&
-        rect.top < TOP_PIN_MAX &&
+        !isFullBackdrop &&
         !hasFixedContainingAncestor(base.el, doc, win)
-      if (isTopBar) {
-        if (hasTop && !ownsTop && Number.isFinite(base.top) && base.top >= 0) {
+      if (isFixedItem) {
+        // Vertical (top): only elements pinned near the top edge move down for the top ruler.
+        const isTopPinned =
+          rect.top >= -2 &&
+          rect.top < TOP_PIN_MAX &&
+          (rect.height < vh * 0.5 || rect.width < vw * 0.5)
+        if (isTopPinned && hasTop && !ownsTop && Number.isFinite(base.top) && base.top >= 0) {
           decls.push(imp("top", `calc(${round(base.top)}px + var(--fp-canvas-top))`))
         }
+        // Horizontal (left/right/width): docked panels and the vertical ruler span the full viewport height,
+        // so top, middle, and bottom fixed elements all clear the horizontal canvas insets.
         if ((hasLeft || hasRight) && !ownsX) {
-          const gapLeft = round(rect.left)
-          const gapRight = round(vw - rect.right)
+          const gapLeft = Math.max(0, round(rect.left))
+          const gapRight = Math.max(0, round(vw - rect.right))
           if (gapLeft <= 64 && gapRight <= 64 && rect.width >= vw * 0.6) {
-            // Full-width or symmetric edge-inset header (left: 0; right: 0, width: 100%, width: 100vw, or inset bars).
+            // Full-width or symmetric edge-inset bar (top navbars, bottom docks/footers, width: 100vw).
             decls.push(
               imp("left", `calc(${gapLeft}px + var(--fp-canvas-left))`),
               imp("right", `calc(${gapRight}px + var(--fp-canvas-right))`),
@@ -261,7 +267,7 @@ function scanPinnedHeaders(doc: Document, win: Window, room: Room, insets: Activ
               imp("max-width", "calc(100% - var(--fp-canvas-left) - var(--fp-canvas-right))"),
             )
           } else if (Math.abs((rect.left + rect.right) / 2 - vw / 2) <= 2 && gapLeft > 2 && gapRight > 2) {
-            // Horizontally centered floating pill or max-width header.
+            // Horizontally centered floating pill or max-width bar.
             if (Number.isFinite(base.left) && Math.abs(base.left - vw / 2) <= 2) {
               decls.push(
                 imp("left", "calc(50% + (var(--fp-canvas-left) - var(--fp-canvas-right)) / 2)"),
@@ -285,9 +291,11 @@ function scanPinnedHeaders(doc: Document, win: Window, room: Room, insets: Activ
               )
             }
           } else if (gapLeft <= gapRight) {
-            decls.push(imp("left", `calc(${gapLeft}px + var(--fp-canvas-left))`), imp("right", "auto"))
+            const leftPx = Number.isFinite(base.left) && Math.abs(base.left - rect.left) <= rect.width * 0.5 ? round(base.left) : gapLeft
+            decls.push(imp("left", `calc(${leftPx}px + var(--fp-canvas-left))`), imp("right", "auto"))
           } else {
-            decls.push(imp("right", `calc(${gapRight}px + var(--fp-canvas-right))`), imp("left", "auto"))
+            const rightPx = Number.isFinite(base.right) && Math.abs(base.right - (vw - rect.right)) <= rect.width * 0.5 ? round(base.right) : gapRight
+            decls.push(imp("right", `calc(${rightPx}px + var(--fp-canvas-right))`), imp("left", "auto"))
           }
         }
       }
@@ -325,19 +333,27 @@ function attachWatchers(doc: Document, win: Window & typeof globalThis, room: Ro
   }
   if (!room.observer && doc.body && typeof win.MutationObserver === "function") {
     const observer = new win.MutationObserver((records: MutationRecord[]) => {
-      let sawPageEl = false
+      let needsRescan = false
       for (const rec of records) {
+        if (rec.type === "attributes") {
+          const attr = rec.attributeName ?? ""
+          if (attr && !attr.startsWith("data-floatprompt") && attr !== "style" && attr !== "class") {
+            needsRescan = true
+            break
+          }
+          continue
+        }
         const target = rec.target instanceof win.Element ? rec.target : undefined
         if (target && (isOwnNode(target) || target.closest("[data-floatprompt], [data-floatprompt-overlay], floatprompt-move"))) continue
         for (const node of rec.addedNodes) {
           if (node instanceof win.Element && !isOwnNode(node) && !SKIP_TAGS.has(node.tagName)) {
-            sawPageEl = true
+            needsRescan = true
             break
           }
         }
-        if (sawPageEl) break
+        if (needsRescan) break
       }
-      if (!sawPageEl) return
+      if (!needsRescan) return
       if (room.rescanTimer) win.clearTimeout(room.rescanTimer)
       room.rescanTimer = win.setTimeout(() => {
         room.rescanTimer = undefined
@@ -348,6 +364,7 @@ function attachWatchers(doc: Document, win: Window & typeof globalThis, room: Ro
       }, 60)
     })
     observer.observe(doc.body, { childList: true, subtree: true })
+    observer.observe(doc.documentElement, { attributes: true })
     room.observer = observer
   }
 }
