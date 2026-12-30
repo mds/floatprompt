@@ -38,7 +38,7 @@ Total indexed source files: **105**
 | `src/panel/auto.ts` | 151 | floatprompt/auto: FloatPrompt for a dev page. floatPrompt() draws on local dev addresses in the top frame unless hidden for this site... |
 | `src/panel/bind.ts` | 750 | Values that drive the page: a value binds to a CSS property on an element with `target` and `property`, or to a CSS custom property. A bound value... |
 | `src/panel/choose-control.ts` | 794 | chooseControl: maps any value and hints to the right FloatPrompt control declaration, including short forms. Pick the control from what the value... |
-| `src/panel/cli.ts` | 909 | The `floatprompt` command (plain Node, no network, so an agent runs a rule instead of remembering it). bin/floatprompt.mjs runs main() from the... |
+| `src/panel/cli.ts` | 925 | The `floatprompt` command (plain Node, no network, so an agent runs a rule instead of remembering it). bin/floatprompt.mjs runs main() from the... |
 | `src/panel/code-values.ts` | 141 | A declaration's code values, with nothing drawn and nothing else imported: what a panel that doesn't draw (no `?float`, or a production build)... |
 | `src/panel/css-shorthands.ts` | 97 | Which CSS properties set which: one shared table for the token probe, the rule finder and the source lookup. |
 | `src/panel/declare-from.ts` | 1360 | declareFrom(element): builds a panel declaration for a picked element from its computed styles, grouped like a design inspector (Content, Layout,... |
@@ -102,7 +102,7 @@ Total indexed source files: **105**
 | `src/panel/render/bind-settings.ts` | 805 | Built-in Settings wiring: Snapping (lock, step, scope), Targeting (grips, padding, margin, element tag, outline), and page Grid overlay (regular... |
 | `src/panel/render/bind-versions.ts` | 269 | Built-in collapsible Versions section: Heading "Versions" with + icon beside the chevron, borderless version list (active row filled, zero hover... |
 | `src/panel/render/color-picker.ts` | 1155 | Color picker popover: WCAG contrast header with auto-fix + boundary curve canvas, 2D HSB area, existing eyedropper beside stacked Hue & Opacity... |
-| `src/panel/render/controls.ts` | 719 | Each control's markup: UI SDK's parts, named, with FloatPrompt's own classes and state attributes for the stylesheet. Composable markup helpers... |
+| `src/panel/render/controls.ts` | 738 | Each control's markup: UI SDK's parts, named, with FloatPrompt's own classes and state attributes for the stylesheet. Composable markup helpers... |
 | `src/panel/render/ghost.ts` | 203 | The real ghost: FloatPrompt's own moving ghost (src/vendor/ghost-live.js, from FloatPrompt's brand assets), drawn into every [data-ghost-live]... |
 | `src/panel/render/header.ts` | 644 | The header and the foot: the panel's first and last bands. |
 | `src/panel/render/html.ts` | 20 | Markup helpers. Every string from a declaration is page content: escaped before it reaches the markup, never run. |
@@ -110,7 +110,7 @@ Total indexed source files: **105**
 | `src/panel/render/launcher.ts` | 285 | The floating launcher: hosts a panel with a header as FloatPrompt's corner ghost using UI SDK's popover: floatprompt-move... |
 | `src/panel/render/model.ts` | 218 | The declaration, made ready to draw: short forms expanded, every value control given its id and label, and the panel's sections listed in the... |
 | `src/panel/render/pad.ts` | 213 | Interactive 2D Slider Pad wiring. |
-| `src/panel/render/panel.ts` | 2085 | renderPanel: a declaration goes in, UI SDK parts come out, and every value goes into one store. State moves one way: a UI SDK change event carries... |
+| `src/panel/render/panel.ts` | 2087 | renderPanel: a declaration goes in, UI SDK parts come out, and every value goes into one store. State moves one way: a UI SDK change event carries... |
 | `src/panel/render/registry.ts` | 614 | Control Registry: one descriptor per value control type holding its FloatValue type, storage validity check (`fits`), read fallback, DOM event... |
 | `src/panel/render/rich-controls.ts` | 1227 | Four rich design-tool controls composed 100% from FloatPrompt UI SDK parts (floatprompt-*): 1. Figma-style Gradient editor (Linear / Radial... |
 | `src/panel/render/room.ts` | 28 | Expands a slider's range dynamically when a value is set past its bounds (via spacing grip, typed number, or undo). UI SDK's slider clamps to its... |
