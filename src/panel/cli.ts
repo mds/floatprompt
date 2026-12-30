@@ -503,6 +503,22 @@ export function checkRules(declaration: unknown): RuleWarning[] {
               `Every vertical choice list alongside sibling controls should live in its own collapsible chevron well (type: "group") so it collapses independently.`,
             )
           }
+          const onFixedSpine = Boolean(label) || items.length > 1
+          if (onFixedSpine && node.layout !== "strip") {
+            const overflowOpt = opts.find((o) => {
+              const obj = typeof o === "object" && o !== null ? (o as Record<string, unknown>) : undefined
+              const leadChars = obj?.swatch || obj?.icon ? 3 : obj?.thumb ? 5 : 0
+              const endStr = typeof obj?.end === "string" ? obj.end : ""
+              const endChars = endStr ? endStr.length + 2 : 0
+              return optLabelOf(o).trim().length + leadChars + endChars > 14
+            })
+            if (overflowOpt) {
+              warn(
+                path,
+                `Option "${optLabelOf(overflowOpt).trim()}" will truncate on the 108px right spine. Shorten the label/end note or move this choice into its own unlabeled collapsible well.`,
+              )
+            }
+          }
         }
       }
 

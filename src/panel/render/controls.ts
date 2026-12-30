@@ -58,6 +58,8 @@ export interface Place {
   sliderIcons?: boolean
   /** Omit section-reset icons inside built-in Settings sections. */
   noReset?: boolean
+  /** True when this control is the sole child inside its group or chevron well. */
+  solo?: boolean
   /** Reports what couldn't be drawn, in plain words. */
   problem: (message: string) => void
   /** Renders an optional scoped Versions section at the top of a group when `versions: true` or `presets` is set. */
@@ -392,6 +394,18 @@ function option(o: ChoiceOption, place: Place, owner: string, iconOnly = false):
   })
 }
 
+/** Max combined character budget that fits cleanly inside the 108px right-spine choice column at Small scale. */
+const CHOICE_SPINE_CHAR_LIMIT = 14
+
+function optionOverflowsSpine(o: ChoiceOption): boolean {
+  if (typeof o === "string") return o.length > CHOICE_SPINE_CHAR_LIMIT
+  if ("heading" in o) return false
+  if (o.desc) return true
+  const leadChars = o.swatch || o.icon ? 3 : o.thumb ? 5 : 0
+  const endChars = o.end ? o.end.length + 2 : 0
+  return o.label.length + leadChars + endChars > CHOICE_SPINE_CHAR_LIMIT
+}
+
 function choice(c: ChoiceControl, place: Place): string {
   const hasLabel = Boolean(c.label)
   const name = c.label ?? c.name ?? c.id ?? ""
@@ -419,9 +433,13 @@ function choice(c: ChoiceControl, place: Place): string {
     ? `<floatprompt-scroll-area class="floatprompt-scroll"${capped ? attr("data-cap", cap) : ""}${flag("data-strip", layout === "strip")}><floatprompt-scroll-area-viewport${attr("aria-label", listName)}><floatprompt-scroll-area-content>${group}</floatprompt-scroll-area-content></floatprompt-scroll-area-viewport></floatprompt-scroll-area>`
     : group
   const edge = capped ? `<floatprompt-sizer class="floatprompt-sizer"${attr("aria-label", `${listName}: list height`)}></floatprompt-sizer>` : ""
+  // An unlabeled choice alone inside its own well expands to full well width when any option would truncate in 108px
+  // (long label + end note or two-line desc), instead of crushing text beside empty space. Compact choices and choices
+  // sharing a well with sibling controls stay locked on the 108px right spine.
+  const fullChoice = !hasLabel && Boolean(place.solo) && !iconOnly && layout !== "strip" && nonHeading.some(optionOverflowsSpine)
   const tag = hasLabel ? "floatprompt-field" : "div"
-  const lead = hasLabel ? label(c, "field") : `<span class="floatprompt-label" aria-hidden="true"></span>`
-  return `<${tag} class="floatprompt-row"${rowAttrs(c, place, "open", `${attr("data-align", "top")}${flag("data-sized", capped)}`)}>${lead}${body}${edge}</${tag}>`
+  const lead = fullChoice ? "" : hasLabel ? label(c, "field") : `<span class="floatprompt-label" aria-hidden="true"></span>`
+  return `<${tag} class="floatprompt-row"${rowAttrs(c, place, "open", `${attr("data-align", "top")}${flag("data-full", fullChoice)}${flag("data-sized", capped)}`)}>${lead}${body}${edge}</${tag}>`
 }
 
 // Select control: the field, its chevron on the icon line, and the list as wide as the panel's content.
@@ -669,9 +687,9 @@ export function control(c: Control, place: Place): string {
     case "token":
       return tokenMarkup(c, place.depth, label(c, "span"), rowAttrs(c, place))
     case "group": {
-      const inner = { ...place, depth: place.depth + 1 }
       const childControls = (c.controls as Control[]) ?? []
-      const scopedVer = place.versionsForGroup ? place.versionsForGroup({ ...c, controls: childControls }, inner.depth) : ""
+      const scopedVer = place.versionsForGroup ? place.versionsForGroup({ ...c, controls: childControls }, place.depth + 1) : ""
+      const inner = { ...place, depth: place.depth + 1, solo: childControls.length === 1 && !scopedVer }
       return groupMarkup(
         c as GroupControl,
         scopedVer + childControls.map((r) => control(r, inner)).join(""),
@@ -680,8 +698,9 @@ export function control(c: Control, place: Place): string {
       )
     }
     case "switchgroup": {
-      const inner = { ...place, depth: place.depth + 1 }
-      return switchGroup(c, ((c.controls as Control[]) ?? []).map((r) => control(r, inner)).join(""), place)
+      const childControls = (c.controls as Control[]) ?? []
+      const inner = { ...place, depth: place.depth + 1, solo: childControls.length === 1 }
+      return switchGroup(c, childControls.map((r) => control(r, inner)).join(""), place)
     }
     case "action":
       return actionButtonMarkup(c, place.depth, c.thumb ? thumbnailMarkup(c.thumb) : "")

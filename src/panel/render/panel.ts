@@ -2059,10 +2059,12 @@ function sectionsMarkup(
           const incHtml = stepping ? incrementsMarkup(increments, 1) : ""
           const hasSame = stepping && s.group.controls.some((c) => c.id === SAME_ID)
           const scopedVerHtml = s.group.picked ? "" : versionsForGroup(s.group, 1)
+          const soloChild = s.group.controls.length === 1 && !scopedVerHtml && !stepping
+          const childPlace = soloChild ? { ...place(1), solo: true } : place(1)
           const body =
             scopedVerHtml +
             (stepping && !hasSame ? incHtml : "") +
-            s.group.controls.map((c) => control(c, place(1)) + (stepping && c.id === SAME_ID ? incHtml : "")).join("")
+            s.group.controls.map((c) => control(c, childPlace) + (stepping && c.id === SAME_ID ? incHtml : "")).join("")
           return groupMarkup(s.group, body, false, place(0), {
             ...(s.group.picked ? { marks: ["data-element"] } : {}),
             ...(s.group.promoted ? { attrs: { "data-promoted": s.group.promoted } } : {}),

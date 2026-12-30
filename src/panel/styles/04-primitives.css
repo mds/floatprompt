@@ -345,6 +345,7 @@
   min-width: 0;
   min-height: var(--fp-row);
   padding: 0 var(--fp-field-pad-x);
+  overflow: hidden;
   border-radius: var(--fp-control-radius);
   background: var(--fp-control);
   color: var(--fp-label);
@@ -357,10 +358,10 @@
 [data-floatprompt] .floatprompt-option[data-ruled-out] { opacity: var(--fp-dimmed); }
 /* The radio itself is hidden; it keeps its role and focus. */
 [data-floatprompt] .floatprompt-option [data-slot="radio"] { position: absolute; width: var(--fp-line-width); height: var(--fp-line-width); overflow: hidden; clip-path: inset(50%); }
-[data-floatprompt] .floatprompt-optiontext { display: flex; flex-direction: column; min-width: 0; }
+[data-floatprompt] .floatprompt-optiontext { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
 [data-floatprompt] .floatprompt-optiontext > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 [data-floatprompt] .floatprompt-optiontext small { color: var(--fp-secondary); font-size: var(--fp-font-size); }
-[data-floatprompt] .floatprompt-end { margin-left: auto; color: var(--fp-secondary); }
+[data-floatprompt] .floatprompt-end { flex: none; margin-left: auto; color: var(--fp-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 [data-floatprompt] .floatprompt-choicehead { display: flex; align-items: center; min-height: var(--fp-list-heading); color: var(--fp-secondary); }
 [data-floatprompt] .floatprompt-swatch {
   display: block;

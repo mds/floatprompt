@@ -802,6 +802,106 @@ describe("checkRules: unwrapped vertical choice lists, option naming, and headin
     expect(text).toContain("/groups/0/controls/sg/controls/innerRo: Omit uneditable readout")
     expect(ws.filter((w) => w.words.includes("em dashes")).length).toBeGreaterThanOrEqual(6)
   })
+
+  it("warns on right-spine choice overflow and missing visual-fill swatches, while allowing solo unlabeled wide choices", () => {
+    const fixedOverflow = checkRules({
+      panel: "P",
+      groups: [
+        {
+          label: "Baseline",
+          controls: {
+            drop: {
+              type: "choice",
+              label: "Text drop",
+              value: "d075",
+              options: [
+                { label: "Original", value: "d0", end: "0 pt" },
+                { label: "Three quarter", value: "d075", end: "-0.75 pt" },
+                { label: "Current build", value: "d10", end: "-1.0 pt" },
+              ],
+            },
+          },
+        },
+      ],
+    })
+    expect(fixedOverflow.some((w) => w.words.includes("truncate on the 108px right spine"))).toBe(true)
+
+    // Solo unlabeled choice inside its own well expands to full well width at runtime, so no truncation warning.
+    const soloAutoWide = checkRules({
+      panel: "P",
+      groups: [
+        {
+          label: "Baseline",
+          controls: {
+            dropWell: {
+              type: "group",
+              label: "Text drop",
+              controls: {
+                drop: {
+                  type: "choice",
+                  name: "Text drop",
+                  value: "d075",
+                  options: [
+                    { label: "Original", value: "d0", end: "0 pt" },
+                    { label: "Three quarter", value: "d075", end: "-0.75 pt" },
+                    { label: "Current build", value: "d10", end: "-1.0 pt" },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      ],
+    })
+    expect(soloAutoWide).toEqual([])
+
+    // Visual-fill choices warn when swatches are missing and pass once swatches are provided.
+    const missingSwatch = checkRules({
+      panel: "P",
+      groups: [
+        {
+          label: "Stage",
+          controls: {
+            backdropWell: {
+              type: "group",
+              label: "Backdrop",
+              controls: {
+                backdrop: { type: "choice", name: "Backdrop", value: "holo", options: [{ label: "Holo", value: "holo" }, { label: "Dark", value: "dark" }, { label: "Sky", value: "sky" }] },
+              },
+            },
+          },
+        },
+      ],
+    })
+    expect(missingSwatch.some((w) => w.words.includes('pass a "swatch"'))).toBe(true)
+    const withSwatch = checkRules({
+      panel: "P",
+      groups: [
+        {
+          label: "Stage",
+          controls: {
+            backdropWell: {
+              type: "group",
+              label: "Backdrop",
+              controls: {
+                backdrop: {
+                  type: "choice",
+                  name: "Backdrop",
+                  value: "holo",
+                  options: [
+                    { label: "Holo", value: "holo", swatch: "linear-gradient(135deg, #9be7ff, #ffc2dc)" },
+                    { label: "Dark", value: "dark", swatch: "#12151d" },
+                    { label: "Sky", value: "sky", swatch: "linear-gradient(135deg, #c7e9ff, #e4ffe8)" },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      ],
+    })
+    expect(withSwatch).toEqual([])
+  })
 })
 
 describe("unified CLI init and build check", () => {

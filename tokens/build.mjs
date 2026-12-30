@@ -26,7 +26,7 @@ const HEADER = "Generated from tokens/tokens.json by `npm run build`. Do not edi
 // Numbers the way the lab writes them in a curve: .23, not 0.23.
 const short = (n) => String(n).replace(/^(-?)0\./, "$1.")
 const quoteFamily = (f) => (/\s/.test(f) ? `"${f}"` : f)
-const shadowPart = (s) => [s.offsetX, s.offsetY, s.blur, s.spread !== "0" ? s.spread : null, s.color].filter((p) => p != null).join(" ")
+const shadowPart = (s) => [s.inset ? "inset" : null, s.offsetX, s.offsetY, s.blur, s.spread !== "0" ? s.spread : null, s.color].filter((p) => p != null).join(" ")
 
 // One leaf's $value as the CSS it becomes.
 function cssValue(token) {

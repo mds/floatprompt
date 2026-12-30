@@ -9,6 +9,14 @@ This repository is the open-source MIT source of truth for the `floatprompt` npm
 3. If no pattern fits, identify what is missing. An explicitly requested new pattern belongs in the shared library with a gallery example and tests. Never fork a primitive in one consumer.
 4. Verify the rendered result against the reference, including hover, focus, dragging, keyboard and exact entry where applicable. Report which primitive you reused.
 
+## Shift left: structural fixes, never one-offs
+
+Push invariants down from prose into runtime, tokens, CSS, schema, and `npx floatprompt check --fix` so broken states become structurally impossible rather than relying on agents or consumers to remember extra instructions.
+
+1. **Fix the class of bug, not one page.** When an issue appears on a demo, exploration, or consumer site, ask what whole class of pages or declarations can trigger it and fix the shared mechanism in `floatprompt` once (for example: framing all non-backdrop `position: fixed` and `sticky` chrome in `page-room.ts`, making `.floatprompt-end` non-wrapping in `04-primitives.css`, auto-widening overflowing solo choices in `controls.ts`, or supporting `inset` shadows in `tokens/build.mjs`). Never ship a one-off CSS tweak in one consumer page when the package itself should handle it.
+2. **Prefer runtime enforcement over prose rules.** If the runtime can guarantee a layout, token, or rendering invariant deterministically without guessing user intent, enforce it in code. Reserve `SKILL.md` and `rules.md` for genuine judgment calls, and pair any author-supplied requirement (like `swatch` on keyword-valued backdrop presets) with a `checkRules` linter check in `src/panel/cli.ts`.
+3. **Lock it in with a regression test.** Every structural fix gets a unit or Playwright test covering the failure mode and its edge cases so the bug class stays closed.
+
 Start here when orienting to the codebase:
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): 2-minute overview of entry points, lazy panel loading, core flows, and critical runtime invariants.
 - [docs/CODE-MAP.md](docs/CODE-MAP.md): auto-generated index of every source file in `src/` and what it owns.
